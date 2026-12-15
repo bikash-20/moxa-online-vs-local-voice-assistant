@@ -32,7 +32,12 @@ from fastapi import APIRouter, HTTPException, Request
 from fastapi.responses import Response, StreamingResponse
 from pydantic import BaseModel, Field
 
-from moxa_persona.server.moxa_safety import log_action, recent_actions, redact
+from moxa_persona.server.moxa_safety import (
+    clear_actions,
+    log_action,
+    recent_actions,
+    redact,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -2948,6 +2953,25 @@ def ultron_speak(req: _SpeakRequest, request: Request) -> Response:
 def ultron_actions(request: Request, limit: int = 100) -> dict[str, Any]:
     _check(request)
     return {"actions": recent_actions(limit)}
+
+
+@ultron_router.delete("/v1/moxa/actions")
+@ultron_router.delete("/v1/ultron/actions")
+def ultron_actions_clear(request: Request) -> dict[str, Any]:
+    _check(request)
+    return {"cleared": clear_actions()}
+
+
+@ultron_router.post("/v1/moxa/reset")
+@ultron_router.post("/v1/ultron/reset")
+def ultron_reset_conversation(
+    request: Request, conversation_id: str = "voice"
+) -> dict[str, Any]:
+    """Reset any pending server-side draft/confirmation state for a fresh chat."""
+    _check(request)
+    _DRAFTS.pop(conversation_id, None)
+    _FINAL.pop(conversation_id, None)
+    return {"reset": True, "conversation_id": conversation_id}
 
 
 @ultron_router.get("/v1/moxa/bugbounty")

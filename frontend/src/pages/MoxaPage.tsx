@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type React from 'react';
 import { useNavigate } from 'react-router';
-import { History, Mic, MicOff, Send, Settings2, Square, X } from 'lucide-react';
+import { History, Mic, MicOff, Send, Settings2, Square, Trash2, X } from 'lucide-react';
 import { authHeaders, synthesizeSpeech, transcribeAudio } from '../lib/api';
 import { drawSphere, fire, makeMesh } from '../lib/neuralSphere';
 import { NeuralOrb } from '../lib/neuralOrb';
@@ -123,6 +123,7 @@ const HISTORY_LIMIT = 12;
 const FOLLOW_UP_MS = 30000; // wake word needed again after 30 s of quiet
 // Saying just one of these while Moxa talks stops it, with no reply.
 const LEARN_VOICE = /\b(learn|train on|record|set up|remember) my voice\b/i;
+const CLEAR_HISTORY_CMD = /^\s*(?:(?:hey|ok|okay)\s+)?(?:(?:moxa|moksha)\s+)?(?:please\s+|can you\s+|could you\s+)?(?:(?:clear|delete|reset|wipe|erase)\s+(?:my\s+|the\s+)?(?:chat|conversation|transcript|context|message)?\s*history|(?:clear|delete|reset|wipe)\s+(?:my\s+|the\s+)?(?:chat|conversation|transcript|context)|(?:start\s+(?:a\s+)?)?new\s+(?:chat|conversation)|start\s+fresh)\b[\s.!,]*(?:please|moxa|sir)?[\s.!]*$/i;
 const STOP_WORDS = /^\s*(ok(ay)?\s+)?((moxa|moksha)\s+)?(stop|wait|hold on|enough|shut up|quiet|ruko|bas|chup)\b[\s.!,]*(moxa|please)?[\s.!]*$/i;
 const THRESHOLDS = [0.035, 0.026, 0.018, 0.012, 0.008];
 
@@ -373,6 +374,11 @@ export function MoxaPage() {
       .then((r) => (r.ok ? r.json() : { actions: [] }))
       .then((d) => setActions(d.actions))
       .catch(() => setActions([]));
+  }, []);
+  const clearActivityLog = useCallback(() => {
+    fetch('/v1/moxa/actions', { method: 'DELETE', headers: authHeaders() })
+      .then((r) => (r.ok ? setActions([]) : undefined))
+      .catch(() => undefined);
   }, []);
 
   const [phase, setPhase] = useState<Phase>('idle');
@@ -800,9 +806,51 @@ export function MoxaPage() {
     }
   }, []);
 
+  const clearHistory = useCallback(() => {
+    interrupt();
+    historyRef.current = [];
+    setLog([]);
+    setHeardLive('');
+    void fetch('/v1/moxa/reset', { method: 'POST', headers: authHeaders() }).catch(() => undefined);
+    if (streamRef.current) go('listening');
+    else go('idle');
+  }, [go, interrupt]);
+
   // ------------------------------------------------------------- conversation
   const respond = useCallback(
     async (text: string) => {
+      if (CLEAR_HISTORY_CMD.test(text)) {
+        clearHistory();
+        const s = settingsRef.current;
+        const msg = 'Conversation history cleared. Starting fresh.';
+        const runId = ++runIdRef.current;
+        spokenRef.current = msg;
+        go('speaking');
+        if (s.engine !== 'browser') {
+          const voiceArg =
+            s.engine === 'kokoro'
+              ? s.kokoroVoice
+              : s.engine === 'moxa-local'
+                ? s.localVoice
+                : s.engine === 'elevenlabs'
+                  ? s.elevenLabsVoice
+                  : s.engine === 'edge'
+                    ? s.onlineVoice
+                    : '';
+          const res = await moxaSpeech(msg, {
+            offline: s.engine === 'moxa-local' || s.engine === 'kokoro',
+            voice: voiceArg,
+            speed: s.rate,
+          }).catch(() => null);
+          if (res?.blob) await playKokoro(res.blob, runId);
+          else await playBrowser(msg, runId);
+        } else {
+          await playBrowser(msg, runId);
+        }
+        spokeAtRef.current = Date.now();
+        if (runId === runIdRef.current) resume();
+        return;
+      }
       const runId = ++runIdRef.current;
       const abort = new AbortController();
       abortRef.current = abort;
@@ -950,15 +998,19 @@ export function MoxaPage() {
       if (runId !== runIdRef.current) return;
       if (full) orbBeat('doneAt');
       orbRef.current.effort = 'easy';
-      // History goes back to the cloud, so store it without the creator's name.
+      // History goes back to the cloud, so store it without the creator's name
+      // and keep only the bounded sliding window in memory.
       historyRef.current.push({ role: 'assistant', content: cleanForSpeech(full) });
+      if (historyRef.current.length > HISTORY_LIMIT) {
+        historyRef.current = historyRef.current.slice(-HISTORY_LIMIT);
+      }
       awakeRef.current = Date.now() + FOLLOW_UP_MS;
       spokeAtRef.current = Date.now();
       setAwakeUntil(awakeRef.current);
       abortRef.current = null;
       resume();
     },
-    [go, orbBeat, playBrowser, playKokoro, resume, say],
+    [clearHistory, go, orbBeat, playBrowser, playKokoro, resume, say],
   );
 
   /** Speak a server event (fired reminder, morning brief) without asking the model. */
@@ -1407,9 +1459,30 @@ export function MoxaPage() {
 
       <main className="jv-stage">
         <aside className={`jv-panel jv-log ${folded.log ? 'jv-folded' : ''}`} aria-label="Transcript">
-          <button className="jv-fold" onClick={() => fold('log')} aria-expanded={!folded.log}>
-            <h2>Transcript</h2><span aria-hidden>{folded.log ? '▸' : '▾'}</span>
-          </button>
+          <div className="jv-panel-head">
+            <button className="jv-fold" onClick={() => fold('log')} aria-expanded={!folded.log}>
+              <h2>
+                Transcript
+                {log.some((l) => l.role !== 'system') && (
+                  <span className="jv-ctx-badge" title={`Model keeps the latest ${HISTORY_LIMIT} messages in context`}>
+                    {Math.min(log.filter((l) => l.role !== 'system').length, HISTORY_LIMIT)}/{HISTORY_LIMIT}
+                  </span>
+                )}
+              </h2>
+              <span aria-hidden>{folded.log ? '▸' : '▾'}</span>
+            </button>
+            {log.some((l) => l.role !== 'system') && (
+              <button
+                type="button"
+                className="jv-clear-btn"
+                onClick={clearHistory}
+                aria-label="Clear transcript and model history"
+                title="Clear transcript & reset model context"
+              >
+                <Trash2 size={14} />
+              </button>
+            )}
+          </div>
           <div ref={logRef} className="jv-log-body" aria-live="polite" hidden={folded.log}>
             {!log.some((l) => l.role !== 'system') && <p className="jv-hint">Press Space or tap the core, then speak. You can also type below.</p>}
             {log.map((l, i) => l.role !== 'system' && (
@@ -1525,9 +1598,22 @@ export function MoxaPage() {
           <aside className="jv-drawer jv-actions" role="dialog" aria-label="Activity log" onClick={(e) => e.stopPropagation()}>
             <div className="jv-drawer-head">
               <h2>Activity</h2>
-              <button className="jv-icon" onClick={() => setActions(null)} aria-label="Close activity log">
-                <X size={18} />
-              </button>
+              <div className="jv-drawer-actions">
+                {actions.length > 0 && (
+                  <button
+                    type="button"
+                    className="jv-icon"
+                    onClick={clearActivityLog}
+                    aria-label="Clear activity history"
+                    title="Delete all activity history"
+                  >
+                    <Trash2 size={16} />
+                  </button>
+                )}
+                <button className="jv-icon" onClick={() => setActions(null)} aria-label="Close activity log">
+                  <X size={18} />
+                </button>
+              </div>
             </div>
             <p className="jv-hint">Every tool Moxa used, newest first. Secrets and codes are hidden.</p>
             {actions.length === 0 && <p className="jv-hint">Nothing yet.</p>}
@@ -1748,6 +1834,9 @@ export function MoxaPage() {
                 Reset my voice and start fresh
               </button>
             </fieldset>
+            <button className="jv-reset" onClick={() => (clearHistory(), setShowSettings(false))}>
+              Clear conversation history
+            </button>
             <button className="jv-reset" onClick={() => (setShowSettings(false), setTour(0))}>
               Replay the setup tour
             </button>
@@ -1838,6 +1927,13 @@ const CSS = `
 .jv-look-humanoid .jv-log{align-self:start}
 .jv-look-humanoid{background:#0b0503;--panel:rgba(28,15,9,.62)}
 .jv-top,.jv-stage,.jv-bar{z-index:1}
+.jv-panel-head{display:flex;align-items:center;gap:8px;width:100%}
+.jv-panel-head .jv-fold{flex:1;min-width:0}
+.jv-panel .jv-panel-head + *{margin-top:14px}
+.jv-ctx-badge{margin-left:8px;padding:2px 6px;border-radius:6px;border:1px solid var(--line);font:600 10px/1 "SF Mono","JetBrains Mono",ui-monospace,monospace;letter-spacing:.06em;color:var(--muted);vertical-align:middle}
+.jv-clear-btn{display:grid;place-items:center;width:28px;height:28px;flex-shrink:0;border:1px solid var(--line);border-radius:8px;background:rgba(48,28,18,.65);color:var(--muted);cursor:pointer;transition:background .2s,color .2s,border-color .2s}
+.jv-clear-btn:hover{background:rgba(168,56,42,.28);border-color:#ff8a7a;color:#fff}
+.jv-drawer-actions{display:flex;align-items:center;gap:8px}
 .jv-fold{display:flex;justify-content:space-between;align-items:center;width:100%;padding:0;border:0;background:none;color:var(--heading);cursor:pointer;font:inherit}
 .jv-fold h2{margin:0!important}
 .jv-panel .jv-fold + *{margin-top:14px}

@@ -149,6 +149,13 @@ def recent_actions(limit: int = 100) -> list[dict[str, Any]]:
     return [dict(zip(("ts", "channel", "tool", "args", "result"), r)) for r in rows]
 
 
+def clear_actions() -> int:
+    """Delete all stored entries from the local action history log."""
+    with _lock, db() as con:
+        cur = con.execute("DELETE FROM actions")
+        return int(cur.rowcount or 0)
+
+
 if __name__ == "__main__":
     os.environ["DEMO_API_KEY"] = "zzzz-my-own-key-value-123"
     cases = {

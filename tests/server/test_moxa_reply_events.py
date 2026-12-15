@@ -101,6 +101,20 @@ def test_route_sends_frames_only_when_asked(brain, monkeypatch):
     assert text.strip() == "Done, sir."
 
 
+def test_reset_and_clear_actions_routes(brain, monkeypatch):
+    monkeypatch.setattr(moxa_brain, "clear_actions", lambda: 7)
+    moxa_brain._DRAFTS["voice"] = {"to": "a@b.com", "subject": "hi", "body": "yo"}
+    client = _client()
+    r_reset = client.post("/v1/moxa/reset")
+    assert r_reset.status_code == 200
+    assert r_reset.json()["reset"] is True
+    assert "voice" not in moxa_brain._DRAFTS
+
+    r_clear = client.delete("/v1/moxa/actions")
+    assert r_clear.status_code == 200
+    assert r_clear.json() == {"cleared": 7}
+
+
 def _split(body: str, mark: str) -> tuple[str, list[dict]]:
     """Separate answer text from status frames (mark + one JSON line)."""
     head, *rest = body.split(mark)
