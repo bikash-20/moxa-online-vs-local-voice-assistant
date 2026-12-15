@@ -332,7 +332,7 @@ class TestMoxaConfigBrainAndPlatform:
         )
         assert msg["content"] == "Direct OpenRouter reply."
 
-    def test_weather_prefetch_uses_home_city_fallback(
+    def test_weather_prefetch_uses_home_city_and_ip_fallback(
         self, monkeypatch: pytest.MonkeyPatch
     ) -> None:
         from moxa_persona.server import ultron_brain
@@ -349,6 +349,54 @@ class TestMoxaConfigBrainAndPlatform:
         res = ultron_brain._prefetch("c1", "So what's the today's weather")
         assert res == "sunny 30C"
         assert captured == [("get_weather", {"location": "Dhaka"})]
+
+        # When MOXA_HOME_CITY is unset, fall back to free IP geolocation
+        captured.clear()
+        monkeypatch.delenv("MOXA_HOME_CITY", raising=False)
+        monkeypatch.delenv("ULTRON_HOME_CITY", raising=False)
+        monkeypatch.setattr(ultron_brain, "_detect_city", lambda: "Chittagong")
+        res2 = ultron_brain._prefetch("c1", "What's today's weather?")
+        assert res2 == "sunny 30C"
+        assert captured == [("get_weather", {"location": "Chittagong"})]
+
+    def test_live_news_topic_extraction_rss_parser_and_prefetch(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        from moxa_persona.server import ultron_brain
+
+        assert ultron_brain._extract_news_topic("about today's news.") == ""
+        assert (
+            ultron_brain._extract_news_topic("latest Bangladesh news today")
+            == "Bangladesh"
+        )
+        assert ultron_brain._extract_news_topic("AI tech headlines") == "AI tech"
+
+        sample_rss = (
+            "<rss><channel>"
+            "<item><title>AI breakthrough announced - Reuters</title>"
+            "<pubDate>Tue, 16 Dec 2026 00:00:00 GMT</pubDate></item>"
+            "<item><title>AI breakthrough announced - Reuters</title></item>"
+            "<item><title>Markets rally</title><source>BBC</source></item>"
+            "</channel></rss>"
+        )
+        parsed = ultron_brain._parse_rss_headlines(sample_rss, 5)
+        assert len(parsed) == 2
+        assert parsed[0]["title"] == "AI breakthrough announced"
+        assert parsed[0]["publisher"] == "Reuters"
+        assert parsed[1]["title"] == "Markets rally"
+        assert parsed[1]["publisher"] == "BBC"
+
+        captured: list[tuple[str, dict]] = []
+        monkeypatch.setattr(
+            ultron_brain,
+            "_run_tool",
+            lambda conv, name, args, said="": (
+                captured.append((name, args)) or "Live top headlines"
+            ),
+        )
+        out = ultron_brain._prefetch("c2", "Tell me about today's news.")
+        assert out == "Live top headlines"
+        assert captured == [("get_news", {"topic": "", "limit": 5})]
 
     def test_moxa_brain_wake_and_instant_commands(self) -> None:
         from moxa_persona.server import ultron_brain

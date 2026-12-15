@@ -16,7 +16,7 @@
 | **Visual Interface** | **Dark Chocolate & Caramel WebGL HUD** (`#120906` espresso canvas, `#24140c` cocoa glass, `#fff8f0` warm ivory WCAG AAA text, molten caramel neural orb, 7 curated chocolate/earth accents) | Same HUD — switches seamlessly to Local Offline mode |
 | **Audio Playback** | Browser WebAudio / PortAudio | Hardened **48 kHz Stereo `ContinuousAudioPlayer`** (`blocksize=2048`, `350 ms` MacBook Air speaker wake-up cushion, `220 ms` drain settle, polyphase resampling, Markdown speech normalizer) |
 | **Speaker Verification** | Local WeSpeaker ResNet34 ONNX voiceprint (`~/.moxa/voiceid/`) | Same (runs 100% locally) |
-| **Tools & Actions** | Web Search (DuckDuckGo), Open-Meteo Weather, Gmail (read + confirm-before-send), Google Calendar, Telegram, macOS/PC control | Instant local commands (time, date, apps, media/volume, lock, sleep, system status, files, clipboard, local memory & reminders) |
+| **Tools & Actions** | Live Breaking News (Zero-key Google News & BBC RSS + optional `GNEWS_API_KEY` / `NEWSAPI_KEY`), Live Weather (Zero-key Open-Meteo + auto IP city / `MOXA_HOME_CITY`), Web Search (DuckDuckGo), Gmail (read + confirm-before-send), Google Calendar, Telegram, macOS/PC control | Instant local commands (time, date, apps, media/volume, lock, sleep, system status, files, clipboard, local memory & reminders) |
 | **Privacy** | Reply text & search queries go to configured free cloud providers | **Zero bytes leave your Mac** — mic, STT, LLM, and TTS all execute locally |
 
 ---

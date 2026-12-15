@@ -18,11 +18,14 @@ import re
 import smtplib
 import sys
 import time
+import xml.etree.ElementTree as ET
 from datetime import datetime
 from email.header import decode_header, make_header
 from email.message import EmailMessage
 from email.utils import parseaddr
+from functools import lru_cache
 from typing import Any
+from urllib.parse import quote_plus
 
 import httpx
 from fastapi import APIRouter, HTTPException, Request
@@ -131,6 +134,29 @@ TOOLS = [
                         "type": "string",
                         "description": "'today', 'yesterday' or YYYY-MM-DD",
                     }
+                },
+            },
+        },
+    },
+    {
+        "type": "function",
+        "function": {
+            "name": "get_news",
+            "description": (
+                "Fetch live breaking news headlines (free Google News / BBC RSS, "
+                "or NewsAPI/GNews when configured). Pass an optional topic or region."
+            ),
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "topic": {
+                        "type": "string",
+                        "description": "Optional topic or country (e.g. 'technology', 'Bangladesh', 'AI', or '' for top world headlines)",
+                    },
+                    "limit": {
+                        "type": "integer",
+                        "description": "Number of headlines (1-8), default 5",
+                    },
                 },
             },
         },
@@ -260,6 +286,194 @@ _WMO = {
 }
 
 
+@lru_cache(maxsize=1)
+def _detect_city() -> str:
+    """Best-effort free IP geolocation fallback when MOXA_HOME_CITY is unset."""
+    for url, key in (
+        ("https://ipwho.is/", "city"),
+        ("https://ipapi.co/json/", "city"),
+    ):
+        try:
+            data = httpx.get(url, timeout=4, follow_redirects=True).json()
+            city = str(data.get(key) or "").strip()
+            if city:
+                return city
+        except Exception:
+            continue
+    return ""
+
+
+def _parse_rss_headlines(xml_text: str, limit: int) -> list[dict[str, str]]:
+    """Extract clean title/publisher/published tuples from standard RSS XML."""
+    root = ET.fromstring(xml_text)
+    out: list[dict[str, str]] = []
+    seen: set[str] = set()
+    for item in root.findall(".//item"):
+        title = re.sub(r"\s+", " ", (item.findtext("title") or "")).strip()
+        if not title:
+            continue
+        publisher = re.sub(r"\s+", " ", (item.findtext("source") or "")).strip()
+        # Google News titles often end with " - Publisher"; split cleanly if needed.
+        if not publisher and " - " in title:
+            base, tail = title.rsplit(" - ", 1)
+            if 1 <= len(tail) <= 45:
+                title, publisher = base.strip(), tail.strip()
+        elif publisher and title.endswith(f" - {publisher}"):
+            title = title[: -len(f" - {publisher}")].strip()
+        low = title.lower()
+        if low in seen:
+            continue
+        seen.add(low)
+        pub_date = re.sub(r"\s+", " ", (item.findtext("pubDate") or "")).strip()
+        out.append({"title": title, "publisher": publisher, "published": pub_date})
+        if len(out) >= limit:
+            break
+    return out
+
+
+def get_news(topic: str = "", limit: int = 5) -> dict[str, Any]:
+    """Fetch live breaking news headlines with zero API key required.
+
+    Tier 1 (optional keys in ~/.moxa/cloud-keys.env): GNEWS_API_KEY or NEWSAPI_KEY.
+    Tier 2 (free default, zero API key): Google News RSS -> BBC World RSS -> DDGS News.
+    """
+    topic = re.sub(r"\s+", " ", str(topic or "")).strip()[:80]
+    limit = max(1, min(int(limit or 5), 8))
+
+    # Optional Tier 1a: GNews API (free personal tier at gnews.io)
+    gnews_key = os.environ.get("GNEWS_API_KEY", "").strip()
+    if gnews_key:
+        try:
+            url = (
+                "https://gnews.io/api/v4/search"
+                if topic
+                else "https://gnews.io/api/v4/top-headlines"
+            )
+            params: dict[str, Any] = {
+                "lang": "en",
+                "max": limit,
+                "apikey": gnews_key,
+            }
+            if topic:
+                params["q"] = topic
+            r = httpx.get(url, params=params, timeout=8)
+            r.raise_for_status()
+            articles = r.json().get("articles") or []
+            if articles:
+                return {
+                    "topic": topic or "top headlines",
+                    "source": "gnews",
+                    "headlines": [
+                        {
+                            "title": (a.get("title") or "").strip(),
+                            "publisher": ((a.get("source") or {}).get("name") or "").strip(),
+                            "published": (a.get("publishedAt") or "").strip(),
+                        }
+                        for a in articles[:limit]
+                        if a.get("title")
+                    ],
+                }
+        except Exception as exc:
+            logger.warning("GNews API failed (%s); falling back to free RSS", exc)
+
+    # Optional Tier 1b: NewsAPI.org (free personal developer key at newsapi.org)
+    newsapi_key = os.environ.get("NEWSAPI_KEY", "").strip()
+    if newsapi_key:
+        try:
+            url = (
+                "https://newsapi.org/v2/everything"
+                if topic
+                else "https://newsapi.org/v2/top-headlines"
+            )
+            params = {
+                "language": "en",
+                "pageSize": limit,
+                "apiKey": newsapi_key,
+            }
+            if topic:
+                params["q"] = topic
+                params["sortBy"] = "publishedAt"
+            else:
+                params["country"] = "us"
+            r = httpx.get(url, params=params, timeout=8)
+            r.raise_for_status()
+            articles = r.json().get("articles") or []
+            if articles:
+                return {
+                    "topic": topic or "top headlines",
+                    "source": "newsapi",
+                    "headlines": [
+                        {
+                            "title": (a.get("title") or "").strip(),
+                            "publisher": ((a.get("source") or {}).get("name") or "").strip(),
+                            "published": (a.get("publishedAt") or "").strip(),
+                        }
+                        for a in articles[:limit]
+                        if a.get("title") and a.get("title") != "[Removed]"
+                    ],
+                }
+        except Exception as exc:
+            logger.warning("NewsAPI failed (%s); falling back to free RSS", exc)
+
+    # Tier 2a: Free Official Google News RSS (zero API key required)
+    rss_urls = (
+        [
+            (
+                "google_news_rss",
+                f"https://news.google.com/rss/search?q={quote_plus(topic)}&hl=en-US&gl=US&ceid=US:en",
+            ),
+            ("bbc_world_rss", "https://feeds.bbci.co.uk/news/world/rss.xml"),
+        ]
+        if topic
+        else [
+            ("google_news_rss", "https://news.google.com/rss?hl=en-US&gl=US&ceid=US:en"),
+            ("bbc_world_rss", "https://feeds.bbci.co.uk/news/world/rss.xml"),
+        ]
+    )
+    for src_name, rss_url in rss_urls:
+        try:
+            r = httpx.get(
+                rss_url,
+                headers={"User-Agent": "MoxaVoiceAssistant/1.0"},
+                timeout=8,
+                follow_redirects=True,
+            )
+            r.raise_for_status()
+            headlines = _parse_rss_headlines(r.text, limit)
+            if headlines:
+                return {
+                    "topic": topic or "top headlines",
+                    "source": src_name,
+                    "headlines": headlines,
+                }
+        except Exception as exc:
+            logger.warning("RSS source %s failed: %s", src_name, exc)
+
+    # Tier 2b: DuckDuckGo News fallback
+    try:
+        from ddgs import DDGS
+
+        hits = DDGS().news(topic or "world news today", max_results=limit) or []
+        if hits:
+            return {
+                "topic": topic or "top headlines",
+                "source": "ddgs_news",
+                "headlines": [
+                    {
+                        "title": (h.get("title") or "").strip(),
+                        "publisher": (h.get("source") or "").strip(),
+                        "published": (h.get("date") or "").strip(),
+                    }
+                    for h in hits[:limit]
+                    if h.get("title")
+                ],
+            }
+    except Exception as exc:
+        logger.warning("DDGS news fallback failed: %s", exc)
+
+    return {"error": "Live news feeds are currently unreachable"}
+
+
 def get_weather(location: str) -> dict[str, Any]:
     location = str(location or "").strip()[:100]
     if not location:
@@ -353,7 +567,7 @@ def web_search(query: str) -> list[dict[str, str]]:
 
 _GUARD_INTRO = (
     "You are Moxa, a capable personal AI voice assistant created by Bikash Talukder running in dual online/offline mode. "
-    "You have tools for live data (get_weather, web_search), Gmail (check_email, draft_email) and "
+    "You have tools for live data (get_weather, get_news, web_search), Gmail (check_email, draft_email) and "
     "the user's computer app usage (app_usage), and system control (open_app, open_website, system_status, close_app, "
     "clean_temp_files, startup_apps, set_startup_app), and Moxa's own browser (browser_open, browser_read, "
     "browser_click, browser_type, browser_key, browser_devtools) for clicking and typing on websites. "
@@ -472,10 +686,12 @@ def _merge_system_messages(
         local_guard = (
             "You are Moxa, a personal AI voice assistant created by Bikash Talukder, running locally. "
             "If asked who created or made you, say you were created by Bikash Talukder. "
-            "Answer directly and concisely in 1 to 3 natural spoken sentences. "
+            "Answer directly and concisely in 1 to 4 natural spoken sentences. "
             "Never output role prefixes like 'assistant', never write '(websearch)' or "
             "pretend to call tools, and never use markdown or bullet lists. "
-            "If live data is provided in the system context below, answer directly from it. "
+            "When LIVE DATA (breaking news headlines, weather, or search results) appears below, "
+            "you HAVE live real-time data — summarize those actual headlines or exact weather figures "
+            "directly, and NEVER say you lack real-time updates or web access. "
             f"Current local time: {datetime.now():%A %d %B %Y, %I:%M %p}."
         )
         sys_parts = [local_guard, *sys_parts]
@@ -807,9 +1023,33 @@ def _run_tool_raw(conv: str, name: str, args: dict[str, Any], said: str = "") ->
     )
     try:
         if name == "get_weather":
-            return untrusted.format(
-                "weather service", json.dumps(get_weather(args.get("location", "")))
+            wx = get_weather(args.get("location", ""))
+            if wx.get("error"):
+                return json.dumps(wx)
+            now = wx.get("now", {})
+            today = wx.get("today", {})
+            summary = (
+                f"Live weather for {wx.get('place')}: currently {now.get('temp_c')}°C "
+                f"(feels like {now.get('feels_like_c')}°C), {now.get('sky')}, "
+                f"humidity {now.get('humidity_pct')}%, wind {now.get('wind_kmh')} km/h. "
+                f"Today's high {today.get('max_c')}°C, low {today.get('min_c')}°C, "
+                f"rain chance {today.get('rain_chance_pct')}%."
             )
+            return untrusted.format("weather service", summary)
+        if name == "get_news":
+            news = get_news(args.get("topic", ""), int(args.get("limit") or 5))
+            if news.get("error"):
+                return json.dumps(news)
+            lines = [
+                f"{i + 1}. {h['title']}"
+                + (f" ({h['publisher']})" if h.get("publisher") else "")
+                for i, h in enumerate(news.get("headlines") or [])
+            ]
+            summary = (
+                f"Live {news.get('topic', 'top headlines')} "
+                f"(source: {news.get('source', 'rss')}):\n" + "\n".join(lines)
+            )
+            return untrusted.format("live news feed", summary)
         mod = next((m for m in _modules() if name in m.NAMES), None)
         if mod is not None:
             result = mod.run(name, args, said)
@@ -1162,6 +1402,25 @@ _WEATHER_Q = re.compile(
     r"\b(?:weather|temperature|forecast|raining|humidity)\b.*?\b(?:in|at|for|of)\s+([^?!.]+)",
     re.I,
 )
+_NEWS_Q = re.compile(
+    r"\b(news|headlines?|breaking|top stories|current events|what'?s happening)\b",
+    re.I,
+)
+_NEWS_STOP = re.compile(
+    r"\b(about|today'?s?|today|tonight|this (?:morning|evening|week)|latest|recent|"
+    r"top|breaking|current|the|some|any|give|tell|show|me|us|what'?s|what|is|are|"
+    r"news|headlines?|stories|updates?|events?|happening|right now|now|please|in|on|for|of|from)\b",
+    re.I,
+)
+
+
+def _extract_news_topic(ask: str) -> str:
+    topic = _NEWS_STOP.sub(" ", ask)
+    topic = re.sub(r"[^A-Za-z0-9\s-]", " ", topic)
+    topic = re.sub(r"\s+", " ", topic).strip()
+    return topic if len(topic) >= 2 else ""
+
+
 _LIVE_Q = re.compile(
     r"\b(latest|current(?:ly)?|today'?s?|tonight|tomorrow|yesterday|this (?:week|month|year)"
     r"|right now|news|headlines?|price|cost|rate|stocks?|shares?|score|won|winner|results?"
@@ -1184,7 +1443,7 @@ _PERSONAL = re.compile(
 
 
 def _prefetch(conv: str, said: str) -> str | None:
-    """Live data for the user's question (weather or web search), or None."""
+    """Live data for the user's question (weather, live news, or web search), or None."""
     ask = _ASK.sub("", said.strip())
     m = _WEATHER_Q.search(ask)
     if m:
@@ -1197,11 +1456,17 @@ def _prefetch(conv: str, said: str) -> str | None:
         if place:
             return _run_tool(conv, "get_weather", {"location": place}, said)
     if re.search(r"\b(weather|temperature|forecast|raining|humidity)\b", ask, re.I):
-        home_city = os.environ.get(
-            "MOXA_HOME_CITY", os.environ.get("ULTRON_HOME_CITY", "")
-        ).strip()
+        home_city = (
+            os.environ.get(
+                "MOXA_HOME_CITY", os.environ.get("ULTRON_HOME_CITY", "")
+            ).strip()
+            or _detect_city()
+        )
         if home_city:
             return _run_tool(conv, "get_weather", {"location": home_city}, said)
+    if _NEWS_Q.search(ask):
+        topic = _extract_news_topic(ask)
+        return _run_tool(conv, "get_news", {"topic": topic, "limit": 5}, said)
     if len(ask.split()) >= 2 and _LIVE_Q.search(ask) and not _PERSONAL.search(ask):
         return _run_tool(conv, "web_search", {"query": ask}, said)
     return None
