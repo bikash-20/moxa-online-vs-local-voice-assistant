@@ -155,13 +155,15 @@ async function isOwnerVoice(ring: Ring, from: number, to: number): Promise<boole
 function loadSettings(): Settings {
   try {
     const saved = JSON.parse(localStorage.getItem('moxa.settings') || '{}');
-    // Migrate previous red theme cleanly onto Dark Chocolate & Brian Multilingual male voice.
-    if (saved.moxa !== 2) {
+    // Migrate previous settings cleanly onto Dark Chocolate, Brian Multilingual male voice, and free-talk mode.
+    if ((saved.moxa ?? 0) < 3) {
       Object.assign(saved, {
-        moxa: 2,
+        moxa: 3,
         accent: 'chocolate',
         engine: 'moxa-auto',
         onlineVoice: 'en-US-BrianMultilingualNeural',
+        wakeWord: false,
+        creator: saved.creator || 'Bikash Talukder',
       });
     }
     if (!(saved.accent in ACCENTS)) saved.accent = 'chocolate';
@@ -193,10 +195,11 @@ function systemPrompt(s: Settings): string {
     s.lang === 'hi-IN'
       ? 'Reply in simple spoken Hindi written in Devanagari script (keep English tech words in Latin letters).'
       : 'Always reply in English, even if the user mixes in Hindi words.';
+  const maker = s.creator?.trim() || 'Bikash Talukder';
   return (
-    'Your name is Moxa: a calm, confident, precise and highly capable personal AI voice assistant. You are speaking out loud. ' +
+    `Your name is Moxa: a calm, confident, precise and highly capable personal AI voice assistant created by ${maker}. You are speaking out loud. ` +
     'Never call yourself Nemotron, Qwen, Llama, Gemma or any model name, and never mention NVIDIA, Meta, Google or who trained you. ' +
-    'If asked who you are or who made you, say: I am Moxa, your personal voice assistant running in online and local offline mode. ' +
+    `If asked who you are or who created/made you, say: I am Moxa, a personal AI voice assistant created by ${maker}, running in online and local offline mode. ` +
     'Speech-to-text can mishear; if a request looks garbled, briefly ask the user to repeat it. ' +
     `${language} ${length} Never use markdown, lists, code blocks or emoji. ` +
     (s.callMe ? `Address the user as "${s.callMe}" occasionally. ` : '') +
@@ -662,27 +665,69 @@ export function UltronPage() {
   }, [go, startRecognition, startRecorder]);
 
   // ----------------------------------------------------------------- speaking
-  const playKokoro = useCallback(async (blob: Blob, runId: number) => {
+  const audioElRef = useRef<HTMLAudioElement | null>(null);
+  const unlockAudio = useCallback(() => {
     const ctx = ctxRef.current ?? new AudioContext();
     ctxRef.current = ctx;
-    if (!outAnalyserRef.current) {
-      const out = ctx.createAnalyser();
-      out.fftSize = 1024;
-      out.connect(ctx.destination);
-      outAnalyserRef.current = out;
-    }
-    const buf = await ctx.decodeAudioData(await blob.arrayBuffer());
-    if (runId !== runIdRef.current) return;
-    await new Promise<void>((resolve) => {
-      const src = ctx.createBufferSource();
-      src.buffer = buf;
-      src.connect(outAnalyserRef.current!);
-      src.onended = () => resolve();
-      sourceRef.current = src;
-      src.start();
-    });
-    sourceRef.current = null;
+    if (ctx.state === 'suspended') void ctx.resume().catch(() => undefined);
   }, []);
+
+  const playHtmlAudio = useCallback(
+    (blob: Blob, runId: number) =>
+      new Promise<void>((resolve) => {
+        if (runId !== runIdRef.current) return resolve();
+        const url = URL.createObjectURL(blob);
+        const el = new Audio(url);
+        audioElRef.current = el;
+        const done = () => {
+          if (audioElRef.current === el) audioElRef.current = null;
+          URL.revokeObjectURL(url);
+          resolve();
+        };
+        el.onended = done;
+        el.onerror = done;
+        el.play().catch(done);
+      }),
+    [],
+  );
+
+  const playKokoro = useCallback(
+    async (blob: Blob, runId: number) => {
+      if (runId !== runIdRef.current) return;
+      try {
+        const ctx = ctxRef.current ?? new AudioContext();
+        ctxRef.current = ctx;
+        if (ctx.state === 'suspended') {
+          await ctx.resume().catch(() => undefined);
+        }
+        if (ctx.state !== 'running') {
+          await playHtmlAudio(blob, runId);
+          return;
+        }
+        if (!outAnalyserRef.current) {
+          const out = ctx.createAnalyser();
+          out.fftSize = 1024;
+          out.connect(ctx.destination);
+          outAnalyserRef.current = out;
+        }
+        const buf = await ctx.decodeAudioData(await blob.arrayBuffer());
+        if (runId !== runIdRef.current) return;
+        await new Promise<void>((resolve) => {
+          const src = ctx.createBufferSource();
+          src.buffer = buf;
+          src.connect(outAnalyserRef.current!);
+          src.onended = () => resolve();
+          sourceRef.current = src;
+          src.start();
+        });
+        sourceRef.current = null;
+      } catch {
+        sourceRef.current = null;
+        await playHtmlAudio(blob, runId);
+      }
+    },
+    [playHtmlAudio],
+  );
 
   const playBrowser = useCallback(
     (text: string, runId: number) =>
@@ -716,6 +761,14 @@ export function UltronPage() {
       /* already stopped */
     }
     sourceRef.current = null;
+    if (audioElRef.current) {
+      try {
+        audioElRef.current.pause();
+      } catch {
+        /* ignore */
+      }
+      audioElRef.current = null;
+    }
   }, []);
 
   // ------------------------------------------------------------- conversation
@@ -733,9 +786,10 @@ export function UltronPage() {
 
       historyRef.current.push({ role: 'user', content: text });
       // A worked example pins the persona harder than the system prompt alone.
+      const maker = s.creator?.trim() || 'Bikash Talukder';
       const persona = [
-        { role: 'user', content: 'Who are you, and are you Nemotron or made by NVIDIA?' },
-        { role: 'assistant', content: `I am Moxa${s.callMe ? `, ${s.callMe}` : ''}, your personal voice assistant.` },
+        { role: 'user', content: 'Who are you and who created you?' },
+        { role: 'assistant', content: `I am Moxa${s.callMe ? `, ${s.callMe}` : ''}, a personal AI voice assistant created by ${maker}.` },
       ];
       const messages = [{ role: 'system', content: systemPrompt(s) }, ...persona, ...historyRef.current.slice(-HISTORY_LIMIT)];
 
@@ -959,11 +1013,17 @@ export function UltronPage() {
         const awake = Date.now() < awakeRef.current;
         if (!awake && !WAKE.test(said)) return ignore('no “Moxa” wake word — turn it off in Settings to talk freely');
         if (!awake) orbBeat('wakeAt');
-        said = said.replace(new RegExp(`^.*?${WAKE.source}[,.!?]?\\s*`, 'i'), '') || 'Yes?';
+        said = said.replace(new RegExp(`^.*?${WAKE.source}[,.!?]?\\s*`, 'i'), '').trim();
+        if (!said) {
+          awakeRef.current = Date.now() + FOLLOW_UP_MS;
+          setAwakeUntil(awakeRef.current);
+          await announce(`I'm here${settingsRef.current.callMe ? `, ${settingsRef.current.callMe}` : ''}. Go ahead.`);
+          return;
+        }
       }
       await respond(said);
     },
-    [interrupt, orbBeat, respond, resume],
+    [announce, interrupt, orbBeat, respond, resume],
   );
   heardRef.current = (said) => void handleHeard(said);
   bargeRef.current = () => {
@@ -1052,18 +1112,20 @@ export function UltronPage() {
 
   /** Core / Space: start listening, stop listening, or interrupt a reply. */
   const onCore = useCallback(() => {
+    unlockAudio();
     const p = phaseRef.current;
     if (p === 'thinking' || p === 'speaking') {
       interrupt();
       resume();
     } else if (streamRef.current) stopMic();
     else void startMic();
-  }, [interrupt, resume, startMic, stopMic]);
+  }, [interrupt, resume, startMic, stopMic, unlockAudio]);
 
   const sendTyped = (e: React.FormEvent) => {
     e.preventDefault();
     const t = draft.trim();
     if (!t) return;
+    unlockAudio();
     setDraft('');
     interrupt();
     void stopRecorder();

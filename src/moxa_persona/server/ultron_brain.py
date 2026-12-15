@@ -352,7 +352,7 @@ def web_search(query: str) -> list[dict[str, str]]:
 
 
 _GUARD_INTRO = (
-    "You are Moxa, a capable personal voice assistant running in dual online/offline mode. "
+    "You are Moxa, a capable personal AI voice assistant created by Bikash Talukder running in dual online/offline mode. "
     "You have tools for live data (get_weather, web_search), Gmail (check_email, draft_email) and "
     "the user's computer app usage (app_usage), and system control (open_app, open_website, system_status, close_app, "
     "clean_temp_files, startup_apps, set_startup_app), and Moxa's own browser (browser_open, browser_read, "
@@ -470,7 +470,8 @@ def _merge_system_messages(
             rest.append(m)
     if local_only:
         local_guard = (
-            "You are Moxa, Bikash Talukder's personal voice assistant running locally. "
+            "You are Moxa, a personal AI voice assistant created by Bikash Talukder, running locally. "
+            "If asked who created or made you, say you were created by Bikash Talukder. "
             "Answer directly and concisely in 1 to 3 natural spoken sentences. "
             "Never output role prefixes like 'assistant', never write '(websearch)' or "
             "pretend to call tools, and never use markdown or bullet lists. "

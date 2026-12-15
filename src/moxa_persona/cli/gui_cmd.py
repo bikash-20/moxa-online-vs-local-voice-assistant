@@ -375,7 +375,7 @@ def _check_frontend_port(port: int) -> None:
     held_by = f" It is held by PID {owner}." if owner else ""
     raise click.ClickException(
         f"Frontend port {port} is unavailable and was not started by "
-        f"Ultron.{held_by} Stop it, or choose another port with "
+        f"Moxa.{held_by} Stop it, or choose another port with "
         f"--frontend-port."
     )
 
