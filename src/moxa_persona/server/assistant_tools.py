@@ -284,7 +284,9 @@ def _kv(key: str, value: str | None = None) -> str | None:
 
 def _scheduler() -> None:
     """Fire due reminders and the daily morning brief (checked every 15 s)."""
-    brief_at = os.environ.get("ULTRON_BRIEF_TIME", "08:00")
+    brief_at = os.environ.get(
+        "MOXA_BRIEF_TIME", os.environ.get("ULTRON_BRIEF_TIME", "08:00")
+    )
     while True:
         try:
             with _lock, db() as con:
@@ -759,17 +761,20 @@ def run(name: str, args: dict[str, Any], said: str) -> Any:
         from moxa_persona.server import ultron_brain
 
         brief: dict[str, Any] = {"date": f"{datetime.now():%A %d %B}"}
-        city = str(args.get("city") or os.environ.get("ULTRON_HOME_CITY", "")).strip()
+        city = (
+            str(
+                args.get("city")
+                or os.environ.get("MOXA_HOME_CITY", "")
+                or os.environ.get("ULTRON_HOME_CITY", "")
+            ).strip()
+            or ultron_brain._detect_city()
+        )
+        news_topic = os.environ.get("MOXA_NEWS_TOPIC", "").strip()
         parts = {
             "weather": (lambda: ultron_brain.get_weather(city)) if city else None,
             "email": lambda: ultron_brain.check_email(3),
             "calendar": lambda: calendar_events("today"),
-            "news": lambda: [
-                {"title": n.get("title"), "source": n.get("source")}
-                for n in __import__("ddgs")
-                .DDGS()
-                .news("India top news today", max_results=4)
-            ],
+            "news": lambda: ultron_brain.get_news(news_topic, limit=4),
         }
         for key, fn in parts.items():
             try:

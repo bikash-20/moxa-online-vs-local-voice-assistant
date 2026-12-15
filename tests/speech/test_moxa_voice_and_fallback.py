@@ -398,6 +398,52 @@ class TestMoxaConfigBrainAndPlatform:
         assert out == "Live top headlines"
         assert captured == [("get_news", {"topic": "", "limit": 5})]
 
+    def test_gmail_and_personal_tools_prefetch(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        from moxa_persona.server import ultron_brain
+
+        # Missing GMAIL_APP_PASSWORD -> clear guidance instead of hallucinating
+        monkeypatch.setenv("GMAIL_ADDRESS", "user@example.com")
+        monkeypatch.delenv("GMAIL_APP_PASSWORD", raising=False)
+        assert ultron_brain.gmail_configured() is False
+        guidance = ultron_brain._prefetch("c3", "Check my recent emails")
+        assert guidance and "GMAIL_APP_PASSWORD" in guidance
+
+        # When configured -> calls check_email (read-only), skips compose/send
+        monkeypatch.setenv("GMAIL_APP_PASSWORD", "abcd efgh ijkl mnop")
+        assert ultron_brain.gmail_configured() is True
+        captured: list[tuple[str, dict]] = []
+        monkeypatch.setattr(
+            ultron_brain,
+            "_run_tool",
+            lambda conv, name, args, said="": (
+                captured.append((name, args)) or f"ok:{name}"
+            ),
+        )
+        assert (
+            ultron_brain._prefetch("c3", "Check my recent emails") == "ok:check_email"
+        )
+        assert captured[-1] == ("check_email", {"limit": 5})
+
+        captured.clear()
+        assert ultron_brain._prefetch("c3", "Send an email to Alex") is None
+        assert captured == []
+
+        assert (
+            ultron_brain._prefetch("c3", "What's on my calendar tomorrow?")
+            == "ok:calendar_events"
+        )
+        assert captured[-1] == ("calendar_events", {"day": "tomorrow"})
+
+        assert (
+            ultron_brain._prefetch("c3", "Show my reminders") == "ok:list_reminders"
+        )
+        assert (
+            ultron_brain._prefetch("c3", "What is my CPU usage?")
+            == "ok:system_status"
+        )
+
     def test_moxa_brain_wake_and_instant_commands(self) -> None:
         from moxa_persona.server import ultron_brain
 
@@ -463,3 +509,5 @@ class TestMoxaConfigBrainAndPlatform:
         assert body["online"]["edge_voice"] == "en-US-BrianMultilingualNeural"
         assert body["online"]["openrouter_ready"] is False
         assert body["online"]["elevenlabs_ready"] is False
+        assert "integrations" in body
+        assert "gmail_configured" in body["integrations"]

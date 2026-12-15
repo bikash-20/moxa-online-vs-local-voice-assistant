@@ -199,12 +199,20 @@ TOOLS = [
 # -- Gmail ---------------------------------------------------------------------
 
 
+def gmail_configured() -> bool:
+    """True when both GMAIL_ADDRESS and GMAIL_APP_PASSWORD are set in env."""
+    return bool(
+        os.environ.get("GMAIL_ADDRESS", "").strip()
+        and os.environ.get("GMAIL_APP_PASSWORD", "").replace(" ", "").strip()
+    )
+
+
 def _creds() -> tuple[str, str]:
     addr = os.environ.get("GMAIL_ADDRESS", "").strip()
     pw = os.environ.get("GMAIL_APP_PASSWORD", "").replace(" ", "").strip()
     if not addr or not pw:
         raise RuntimeError(
-            "Gmail is not set up: add GMAIL_ADDRESS and GMAIL_APP_PASSWORD to cloud-keys.env"
+            "Gmail is not set up: add GMAIL_ADDRESS and GMAIL_APP_PASSWORD to ~/.moxa/cloud-keys.env"
         )
     return addr, pw
 
@@ -222,17 +230,27 @@ def _preview(msg: email.message.Message, limit: int = 300) -> str:
     return ""
 
 
-def check_email(limit: int = 5) -> dict[str, Any]:
-    """Latest unread inbox messages. Read-only: nothing is marked as read."""
+def check_email(limit: int = 5, *, include_read: bool = True) -> dict[str, Any]:
+    """Latest unread and recent inbox messages. Read-only: nothing is marked as read."""
     addr, pw = _creds()
     limit = max(1, min(int(limit or 5), 10))
     with imaplib.IMAP4_SSL("imap.gmail.com", timeout=20) as imap:
         imap.login(addr, pw)
         imap.select("INBOX", readonly=True)
-        _, data = imap.search(None, "UNSEEN")
-        ids = data[0].split()
+        _, unseen_data = imap.search(None, "UNSEEN")
+        unseen_ids = unseen_data[0].split()
+        unseen_set = set(unseen_ids)
+        chosen: list[bytes] = list(reversed(unseen_ids[-limit:]))
+        if include_read and len(chosen) < limit:
+            _, all_data = imap.search(None, "ALL")
+            all_ids = all_data[0].split()
+            for mid in reversed(all_ids[-limit * 2 :]):
+                if mid not in unseen_set and mid not in chosen:
+                    chosen.append(mid)
+                if len(chosen) >= limit:
+                    break
         out = []
-        for mid in reversed(ids[-limit:]):
+        for mid in chosen:
             _, parts = imap.fetch(mid, "(BODY.PEEK[])")
             msg = email.message_from_bytes(parts[0][1])
             out.append(
@@ -240,10 +258,11 @@ def check_email(limit: int = 5) -> dict[str, Any]:
                     "from": _text(msg.get("From")),
                     "subject": _text(msg.get("Subject")) or "(no subject)",
                     "date": msg.get("Date", ""),
+                    "unread": mid in unseen_set,
                     "preview": _preview(msg),
                 }
             )
-    return {"unread_total": len(ids), "messages": out}
+    return {"unread_total": len(unseen_ids), "messages": out}
 
 
 def send_email(to: str, subject: str, body: str) -> None:
@@ -1084,9 +1103,22 @@ def _run_tool_raw(conv: str, name: str, args: dict[str, Any], said: str = "") ->
                 "web search", json.dumps(web_search(args.get("query", "")))
             )
         if name == "check_email":
-            return untrusted.format(
-                "the user's inbox", json.dumps(check_email(args.get("limit", 5)))
-            )
+            inbox = check_email(int(args.get("limit") or 5))
+            msgs = inbox.get("messages") or []
+            if not msgs:
+                summary = "Inbox is empty (0 unread emails)."
+            else:
+                lines = [
+                    f"{i + 1}. [{'UNREAD' if m.get('unread') else 'READ'}] "
+                    f"From: {m.get('from')} | Subject: {m.get('subject')} | "
+                    f"Date: {m.get('date')} | Preview: {m.get('preview', '')[:160]}"
+                    for i, m in enumerate(msgs)
+                ]
+                summary = (
+                    f"Recent Gmail inbox ({inbox.get('unread_total', 0)} unread total):\n"
+                    + "\n".join(lines)
+                )
+            return untrusted.format("the user's inbox", summary)
         if name == "draft_email":
             raw_to = str(args.get("to", "")).strip()
             # "me"/"myself" -> the user's own Gmail. The address itself is never
@@ -1442,9 +1474,49 @@ _PERSONAL = re.compile(
 )
 
 
+_EMAIL_READ_Q = re.compile(
+    r"\b(e-?mails?|gmail|inbox|unread mail|new mail|recent mail|latest mail|messages? in (?:my )?mail)\b",
+    re.I,
+)
+_EMAIL_WRITE_Q = re.compile(
+    r"\b(send|draft|compose|write|reply to|forward)\b",
+    re.I,
+)
+_CAL_Q = re.compile(
+    r"\b(calendar|meetings?|appointments?|schedule|events? (?:today|tomorrow))\b",
+    re.I,
+)
+_BRIEF_Q = re.compile(r"\b(morning brief|daily brief(?:ing)?|day brief)\b", re.I)
+_REMINDER_READ_Q = re.compile(
+    r"\b(my reminders?|list reminders?|any reminders?|upcoming reminders?)\b",
+    re.I,
+)
+_SYS_STATUS_Q = re.compile(
+    r"\b(system status|cpu usage|ram usage|memory usage|disk space|storage left|how is my (?:mac|pc|laptop|computer))\b",
+    re.I,
+)
+
+
 def _prefetch(conv: str, said: str) -> str | None:
-    """Live data for the user's question (weather, live news, or web search), or None."""
+    """Live data for the user's question (weather, news, email, calendar, system, or web search)."""
     ask = _ASK.sub("", said.strip())
+    if _BRIEF_Q.search(ask):
+        return _run_tool(conv, "morning_brief", {}, said)
+    if _EMAIL_READ_Q.search(ask) and not _EMAIL_WRITE_Q.search(ask):
+        if not gmail_configured():
+            return (
+                "Gmail is not fully connected yet (GMAIL_APP_PASSWORD is missing in "
+                "~/.moxa/cloud-keys.env). Tell the user to add their 16-character Google "
+                "App Password to ~/.moxa/cloud-keys.env and restart Moxa."
+            )
+        return _run_tool(conv, "check_email", {"limit": 5}, said)
+    if _CAL_Q.search(ask) and not re.search(r"\b(add|create|schedule a|book)\b", ask, re.I):
+        day = "tomorrow" if re.search(r"\btomorrow\b", ask, re.I) else "today"
+        return _run_tool(conv, "calendar_events", {"day": day}, said)
+    if _REMINDER_READ_Q.search(ask):
+        return _run_tool(conv, "list_reminders", {}, said)
+    if _SYS_STATUS_Q.search(ask):
+        return _run_tool(conv, "system_status", {}, said)
     m = _WEATHER_Q.search(ask)
     if m:
         place = re.sub(
@@ -1774,6 +1846,22 @@ def moxa_status(request: Request) -> dict[str, Any]:
             "ollama_ready": ollama_ok,
             "local_model": LOCAL_MODEL,
             **ultron_voice.offline_status(),
+        },
+        "integrations": {
+            "gmail_configured": gmail_configured(),
+            "calendar_configured": bool(
+                os.environ.get("GOOGLE_CALENDAR_ICS", "").strip()
+            ),
+            "telegram_configured": bool(
+                os.environ.get("TELEGRAM_BOT_TOKEN", "").strip()
+            ),
+            "news_api_configured": bool(
+                os.environ.get("GNEWS_API_KEY", "").strip()
+                or os.environ.get("NEWSAPI_KEY", "").strip()
+            ),
+            "home_city": os.environ.get(
+                "MOXA_HOME_CITY", os.environ.get("ULTRON_HOME_CITY", "")
+            ).strip(),
         },
         "active_brain": active_brain,
     }
