@@ -16,13 +16,20 @@ from __future__ import annotations
 
 import queue
 import re
+import sys
 import threading
+import time
 from typing import Any, Callable
 from urllib.parse import urlparse
 
 from moxa_persona.core.paths import get_config_dir
 
-PROFILE_DIR = get_config_dir() / "ultron-edge-profile"
+_LEGACY_PROFILE = get_config_dir() / "ultron-edge-profile"
+PROFILE_DIR = (
+    _LEGACY_PROFILE
+    if _LEGACY_PROFILE.exists()
+    else get_config_dir() / "moxa-browser-profile"
+)
 
 TOOLS = [
     {
@@ -86,6 +93,29 @@ TOOLS = [
                 "type": "object",
                 "properties": {"key": {"type": "string"}},
                 "required": ["key"],
+            },
+        },
+    },
+    {
+        "type": "function",
+        "function": {
+            "name": "browser_scroll",
+            "description": (
+                "Smoothly scroll the current page in Moxa's browser (down, up, top, or bottom) — "
+                "ideal for scrolling Facebook, Instagram, LinkedIn, YouTube, or news feeds."
+            ),
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "direction": {
+                        "type": "string",
+                        "description": "'down', 'up', 'top', or 'bottom' (default 'down')",
+                    },
+                    "pages": {
+                        "type": "integer",
+                        "description": "How many screen steps to scroll (1-10), default 1",
+                    },
+                },
             },
         },
     },
@@ -158,19 +188,35 @@ class _Worker:
             if not hasattr(self, "_pw"):
                 self._pw = sync_playwright().start()
             PROFILE_DIR.mkdir(parents=True, exist_ok=True)
-            self._ctx = self._pw.chromium.launch_persistent_context(
-                str(PROFILE_DIR),
-                channel="msedge",
-                headless=False,
-                no_viewport=True,
-                # Keep Edge's sandbox ON (Playwright disables it by default):
-                # this browser visits untrusted pages.
-                chromium_sandbox=True,
-                # No "Restore pages" bubble after an unclean exit: it's a separate
-                # window that can steal keys meant for the page.
-                args=["--start-maximized", "--hide-crash-restore-bubble"]
-                + (["--auto-open-devtools-for-tabs"] if devtools else []),
+            channels = (
+                ("chrome", "msedge", None)
+                if sys.platform == "darwin"
+                else ("msedge", "chrome", None)
             )
+            launch_args = ["--start-maximized", "--hide-crash-restore-bubble"] + (
+                ["--auto-open-devtools-for-tabs"] if devtools else []
+            )
+            last_err: Exception | None = None
+            self._ctx = None
+            for ch in channels:
+                try:
+                    kwargs: dict[str, Any] = {
+                        "headless": False,
+                        "no_viewport": True,
+                        "chromium_sandbox": True,
+                        "args": launch_args,
+                    }
+                    if ch is not None:
+                        kwargs["channel"] = ch
+                    self._ctx = self._pw.chromium.launch_persistent_context(
+                        str(PROFILE_DIR), **kwargs
+                    )
+                    break
+                except Exception as exc:
+                    last_err = exc
+                    continue
+            if self._ctx is None:
+                raise last_err or RuntimeError("Could not launch Moxa browser")
             self._devtools = devtools
             # One clean tab: drop tabs restored from the last session so Ultron
             # never acts on a tab the user can't see.
@@ -415,10 +461,54 @@ def run(name: str, args: dict[str, Any], said: str) -> Any:
             lambda w: (w._page().keyboard.press(canon), f"Pressed {canon}.")[1]
         )
 
+    if name == "browser_scroll":
+        direction = str(args.get("direction") or "down").strip().lower()
+        if direction not in ("down", "up", "top", "bottom"):
+            direction = "down"
+        pages = max(1, min(int(args.get("pages") or 1), 10))
+
+        def do_scroll(w: _Worker) -> str:
+            page = w._page()
+            page.bring_to_front()
+            if direction == "top":
+                page.evaluate("window.scrollTo({top: 0, behavior: 'smooth'})")
+                return "Scrolled to the top in the Moxa browser."
+            if direction == "bottom":
+                page.evaluate(
+                    "window.scrollTo({top: document.body.scrollHeight, behavior: 'smooth'})"
+                )
+                return "Scrolled to the bottom in the Moxa browser."
+            px = (680 if direction == "down" else -680) * pages
+            page.evaluate(
+                "dy => window.scrollBy({top: dy, behavior: 'smooth'})",
+                px,
+            )
+            time.sleep(0.35)
+            return f"Scrolled {direction} in the Moxa browser."
+
+        return _w().call(do_scroll)
+
     if name == "browser_devtools":
         return execute("browser_devtools", {})
 
     return f"Unknown browser tool {name}"
+
+
+def has_open_page() -> bool:
+    """True when Moxa's own Playwright browser already has an active visible page."""
+    w = _worker
+    if w is None or w._ctx is None:
+        return False
+    try:
+        active = getattr(w, "_active", None)
+        if active is not None and not active.is_closed():
+            return active.url not in ("", "about:blank")
+        return any(
+            not p.is_closed() and p.url not in ("", "about:blank")
+            for p in w._ctx.pages
+        )
+    except Exception:
+        return False
 
 
 def execute(action: str, args: dict[str, Any]) -> str:

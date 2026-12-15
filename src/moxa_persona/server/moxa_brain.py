@@ -643,9 +643,10 @@ _GUARD_INTRO = (
     "You are Moxa, a capable personal AI voice assistant created by Bikash Talukder running in dual online/offline mode. "
     "You have tools for live data (get_weather, get_news, web_search), Gmail (check_email, draft_email), "
     "Google Classroom updates (check_classroom), "
-    "the user's computer app usage (app_usage), and system control (open_app, open_website, system_status, close_app, "
-    "clean_temp_files, startup_apps, set_startup_app), and Moxa's own browser (browser_open, browser_read, "
-    "browser_click, browser_type, browser_key, browser_devtools) for clicking and typing on websites. "
+    "the user's computer app usage (app_usage), and system control (open_app, open_website, scroll_screen, auto_scroll, "
+    "system_status, close_app, clean_temp_files, startup_apps, set_startup_app), and Moxa's own browser "
+    "(browser_open, browser_read, browser_scroll, browser_click, browser_type, browser_key, browser_devtools) "
+    "for reading, scrolling, clicking and typing on websites. "
 )
 _GUARD_DESKTOP = (
     "For any desktop app or a browser's own pop-ups/prompts, use desktop_elements then desktop_click "
@@ -1405,6 +1406,86 @@ def _env_bookmarks() -> dict[str, str]:
     return out
 
 
+def _clean_scroll_target(raw: str) -> str:
+    t = re.sub(
+        r"\b(my|the|this|on|in|feed|news\s*feed|page|screen|window|tab|a\s+bit|a\s+little|a\s+lot|more|again|slowly|slow|fast|faster|quickly)\b",
+        " ",
+        raw or "",
+        flags=re.I,
+    )
+    t = re.sub(r"\b\d+\s*(?:times?|pages?|steps?)\b", " ", t, flags=re.I)
+    return re.sub(r"\s+", " ", t).strip(" .,!?")
+
+
+def _parse_scroll_instant(text: str) -> tuple[str, dict[str, Any]]:
+    low = text.lower()
+    if re.search(r"\b(top|beginning|start of (?:the )?page)\b", low):
+        direction = "top"
+    elif re.search(r"\b(bottom|end of (?:the )?page)\b", low):
+        direction = "bottom"
+    elif re.search(r"\bup\b", low):
+        direction = "up"
+    else:
+        direction = "down"
+    m_num = re.search(r"\b(\d{1,2})\s*(?:times?|pages?|steps?)?\b", low)
+    if m_num:
+        amount = max(1, min(int(m_num.group(1)), 10))
+    elif re.search(r"\b(a lot|more|further|way down|way up)\b", low):
+        amount = 3
+    else:
+        amount = 1
+    rest = re.sub(
+        r"^(?:scroll|keep going|go|back)\s*(?:back\s*)?(?:down|up|to\s+the\s+top|to\s+top|to\s+the\s+bottom|to\s+bottom|more)?\s*",
+        "",
+        text,
+        flags=re.I,
+    )
+    return (
+        "scroll_screen",
+        {
+            "direction": direction,
+            "amount": amount,
+            "target": _clean_scroll_target(rest),
+        },
+    )
+
+
+def _parse_autoscroll_instant(text: str) -> tuple[str, dict[str, Any]]:
+    low = text.lower()
+    direction = "up" if re.search(r"\bup\b", low) else "down"
+    if re.search(r"\b(slow|slowly|gentle)\b", low):
+        speed = "slow"
+    elif re.search(r"\b(fast|faster|quick|quickly)\b", low):
+        speed = "fast"
+    else:
+        speed = "normal"
+    rest = re.sub(
+        r"^(?:start\s+)?(?:auto[\s-]?scroll(?:ing)?|keep\s+scrolling|continuous(?:ly)?\s+scroll(?:ing)?|scroll)\s*(?:down|up)?\s*",
+        "",
+        text,
+        flags=re.I,
+    )
+    return (
+        "auto_scroll",
+        {
+            "action": "start",
+            "direction": direction,
+            "speed": speed,
+            "target": _clean_scroll_target(rest),
+        },
+    )
+
+
+def _open_in_moxa_browser_instant(target: str) -> tuple[str, dict[str, Any]]:
+    kind, args = _open_url_or_app_instant(target)
+    if kind == "open_website":
+        url = args["url_or_search"]
+        if not url.startswith(("http://", "https://")):
+            url = f"https://{url}"
+        return ("browser_open", {"url": url})
+    return ("browser_open", {"url": f"https://www.google.com/search?q={quote_plus(target.strip())}"})
+
+
 def _open_url_or_app_instant(target: str) -> tuple[str, dict[str, Any]]:
     raw = target.strip().rstrip(".!,?")
     # Strip trailing filler like "in chrome" / "in my browser" / "website" / "browser" / "app"
@@ -1569,6 +1650,36 @@ _INSTANT: list[tuple[re.Pattern[str], Any]] = [
             re.I,
         ),
         lambda m: ("open_website", {"url_or_search": m.group(1).strip()}),
+    ),
+    (
+        re.compile(
+            r"(?:stop|pause|cancel|end|halt)\s+(?:auto[\s-]?)?scroll(?:ing)?",
+            re.I,
+        ),
+        lambda m: ("auto_scroll", {"action": "stop"}),
+    ),
+    (
+        re.compile(
+            r"(?:start\s+)?(?:auto[\s-]?scroll(?:ing)?|keep\s+scrolling|continuous(?:ly)?\s+scroll(?:ing)?)(?:\s+.{1,60})?"
+            r"|scroll\s+(?:down\s+|up\s+)?(?:slowly|faster|continuously)(?:\s+.{1,60})?",
+            re.I,
+        ),
+        lambda m: _parse_autoscroll_instant(m.group(0)),
+    ),
+    (
+        re.compile(
+            r"scroll\s+(?:back\s+)?(?:down|up|more|to\s+(?:the\s+)?(?:top|bottom))(?:\s+.{1,60})?"
+            r"|(?:go|back)\s+to\s+(?:the\s+)?(?:top|bottom)(?:\s+of\s+(?:the\s+)?page)?",
+            re.I,
+        ),
+        lambda m: _parse_scroll_instant(m.group(0)),
+    ),
+    (
+        re.compile(
+            r"(?:open|launch|visit|go to)\s+(.{2,100}?)\s+in\s+(?:moxa|your)(?:'s)?\s+browser",
+            re.I,
+        ),
+        lambda m: _open_in_moxa_browser_instant(m.group(1)),
     ),
     (
         re.compile(r"(?:open|launch|start|go to|visit)\s+(.{2,120})", re.I),

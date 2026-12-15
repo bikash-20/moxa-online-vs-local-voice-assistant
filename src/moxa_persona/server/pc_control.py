@@ -16,6 +16,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import threading
 import time
 import webbrowser
 from pathlib import Path
@@ -79,6 +80,65 @@ TOOLS = [
             "name": "clean_temp_files",
             "description": "Free disk space by deleting temporary files older than a day (shows the size and asks the user to confirm first).",
             "parameters": {"type": "object", "properties": {}},
+        },
+    },
+    {
+        "type": "function",
+        "function": {
+            "name": "scroll_screen",
+            "description": (
+                "Scroll the active browser or app window (e.g. Facebook, Instagram, LinkedIn, "
+                "YouTube, or any news feed) down, up, to top, or to bottom."
+            ),
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "direction": {
+                        "type": "string",
+                        "description": "'down', 'up', 'top', or 'bottom' (default 'down')",
+                    },
+                    "amount": {
+                        "type": "integer",
+                        "description": "How many scroll steps (1-10), default 1",
+                    },
+                    "target": {
+                        "type": "string",
+                        "description": "Optional site/tab/app name (e.g. 'facebook', 'instagram', 'linkedin', 'chrome')",
+                    },
+                },
+            },
+        },
+    },
+    {
+        "type": "function",
+        "function": {
+            "name": "auto_scroll",
+            "description": (
+                "Start or stop hands-free continuous auto-scrolling of the current feed "
+                "(e.g. Facebook, Instagram, LinkedIn, news feed)."
+            ),
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "action": {
+                        "type": "string",
+                        "description": "'start' or 'stop'",
+                    },
+                    "direction": {
+                        "type": "string",
+                        "description": "'down' or 'up' (default 'down')",
+                    },
+                    "speed": {
+                        "type": "string",
+                        "description": "'slow', 'normal', or 'fast' (default 'normal')",
+                    },
+                    "target": {
+                        "type": "string",
+                        "description": "Optional site/tab name to scroll (e.g. 'facebook')",
+                    },
+                },
+                "required": ["action"],
+            },
         },
     },
     {
@@ -337,6 +397,252 @@ def _open_local_path(target: str) -> None:
 # -- tools (called by the brain) ------------------------------------------------
 
 
+_AUTO_SCROLL_LOCK = threading.Lock()
+_AUTO_SCROLL_STOP = threading.Event()
+_AUTO_SCROLL_THREAD: threading.Thread | None = None
+_AUTO_SCROLL_SPEEDS = {"slow": 2.6, "normal": 1.5, "fast": 0.8}
+
+_SITE_HOST_HINTS: dict[str, str] = {
+    "facebook": "facebook.com",
+    "fb": "facebook.com",
+    "instagram": "instagram.com",
+    "insta": "instagram.com",
+    "ig": "instagram.com",
+    "linkedin": "linkedin.com",
+    "youtube": "youtube.com",
+    "yt": "youtube.com",
+    "twitter": "x.com",
+    "x": "x.com",
+    "reddit": "reddit.com",
+    "github": "github.com",
+    "gmail": "mail.google.com",
+    "classroom": "classroom.google.com",
+    "google classroom": "classroom.google.com",
+    "news": "news",
+}
+
+
+def stop_auto_scroll() -> bool:
+    """Stop any active hands-free auto-scroll loop. Returns True if one was running."""
+    global _AUTO_SCROLL_THREAD
+    with _AUTO_SCROLL_LOCK:
+        was_running = bool(_AUTO_SCROLL_THREAD and _AUTO_SCROLL_THREAD.is_alive())
+        _AUTO_SCROLL_STOP.set()
+        _AUTO_SCROLL_THREAD = None
+        return was_running
+
+
+def _escape_applescript(s: str) -> str:
+    return s.replace("\\", "\\\\").replace('"', '\\"')
+
+
+def _mac_chrome_find_and_scroll(
+    direction: str, amount: int, target: str
+) -> tuple[bool, str]:
+    """Focus the requested (or active non-Moxa) Chrome tab and scroll via JS if allowed.
+
+    Returns ``(scrolled_via_js, matched_tab_label)``. Even when Chrome blocks
+    JavaScript from Apple Events, switching to the matching tab still positions
+    Chrome on the right feed tab for OS-level scroll keys.
+    """
+    hint = _SITE_HOST_HINTS.get(target.lower(), target.lower()) if target else ""
+    safe_hint = _escape_applescript(hint)
+    px = (680 if direction == "down" else -680) * amount
+    if direction == "top":
+        js_cmd = "window.scrollTo({top: 0, behavior: 'smooth'});"
+    elif direction == "bottom":
+        js_cmd = "window.scrollTo({top: document.body.scrollHeight, behavior: 'smooth'});"
+    else:
+        js_cmd = f"window.scrollBy({{top: {px}, behavior: 'smooth'}});"
+
+    script = f'''
+tell application "System Events"
+  if not (exists process "Google Chrome") then return "NO_CHROME"
+end tell
+tell application "Google Chrome"
+  if (count of windows) is 0 then return "NO_WINDOW"
+  set targetWin to missing value
+  set targetTabIdx to 0
+  set targetLabel to ""
+  set hintStr to "{safe_hint}"
+  if hintStr is not "" then
+    repeat with w in windows
+      set idx to 0
+      repeat with t in tabs of w
+        set idx to idx + 1
+        set u to URL of t
+        set ttl to title of t
+        if (u contains hintStr) or (ttl contains hintStr) then
+          set targetWin to w
+          set targetTabIdx to idx
+          set targetLabel to ttl
+          exit repeat
+        end if
+      end repeat
+      if targetWin is not missing value then exit repeat
+    end repeat
+  end if
+  if targetWin is missing value then
+    set w1 to front window
+    set activeU to URL of active tab of w1
+    if (activeU contains "127.0.0.1:5173/moxa") or (activeU contains "localhost:5173/moxa") then
+      repeat with w in windows
+        set idx to 0
+        repeat with t in tabs of w
+          set idx to idx + 1
+          set u to URL of t
+          if (u does not contain "127.0.0.1:5173/moxa") and (u does not contain "localhost:5173/moxa") and (u starts with "http") then
+            set targetWin to w
+            set targetTabIdx to idx
+            set targetLabel to title of t
+            exit repeat
+          end if
+        end repeat
+        if targetWin is not missing value then exit repeat
+      end repeat
+    else
+      set targetWin to w1
+      set targetTabIdx to active tab index of w1
+      set targetLabel to title of active tab of w1
+    end if
+  end if
+  if targetWin is missing value then return "NO_FEED_TAB"
+  set active tab index of targetWin to targetTabIdx
+  set index of targetWin to 1
+  activate
+  try
+    execute tab targetTabIdx of targetWin javascript "{js_cmd}"
+    return "JS_OK:" & targetLabel
+  on error
+    return "FOCUSED:" & targetLabel
+  end try
+end tell
+'''
+    try:
+        proc = subprocess.run(
+            ["osascript", "-e", script],
+            capture_output=True,
+            text=True,
+            timeout=6,
+            check=False,
+        )
+        out = (proc.stdout or "").strip()
+        if out.startswith("JS_OK:"):
+            return True, out[6:].strip()
+        if out.startswith("FOCUSED:"):
+            return False, out[8:].strip()
+    except Exception:
+        pass
+    return False, ""
+
+
+def _mac_send_scroll_keys(direction: str, amount: int) -> tuple[bool, str]:
+    """Send native macOS PageDown/PageUp/Home/End scroll keys to the focused window."""
+    key_code = {"down": 121, "up": 116, "top": 115, "bottom": 119}.get(direction, 121)
+    reps = 1 if direction in ("top", "bottom") else max(1, min(amount, 10))
+    script = (
+        'tell application "System Events"\n'
+        f"  repeat {reps} times\n"
+        f"    key code {key_code}\n"
+        "    delay 0.14\n"
+        "  end repeat\n"
+        "end tell"
+    )
+    try:
+        proc = subprocess.run(
+            ["osascript", "-e", script],
+            capture_output=True,
+            text=True,
+            timeout=8,
+            check=False,
+        )
+        if proc.returncode == 0:
+            return True, ""
+        return False, (proc.stderr or "").strip()
+    except Exception as exc:
+        return False, str(exc)
+
+
+def _scroll_once(direction: str = "down", amount: int = 1, target: str = "") -> str:
+    """Perform one scroll action across Moxa browser, Chrome tab, or active OS window."""
+    direction = direction.strip().lower()
+    if direction not in ("down", "up", "top", "bottom"):
+        direction = "down"
+    amount = max(1, min(int(amount or 1), 10))
+    target = target.strip()
+
+    # 1. If Moxa's own Playwright browser is open and no separate desktop app is requested,
+    #    scroll it smoothly with zero OS permissions needed.
+    from moxa_persona.server import browser_control
+
+    if browser_control.has_open_page() and target.lower() not in (
+        "finder",
+        "notes",
+        "safari",
+        "terminal",
+        "vs code",
+        "vscode",
+    ):
+        return str(
+            browser_control.run(
+                "browser_scroll", {"direction": direction, "pages": amount}, ""
+            )
+        )
+
+    if sys.platform == "darwin":
+        non_chrome_app = target.lower() in (
+            "safari",
+            "notes",
+            "finder",
+            "terminal",
+            "vs code",
+            "vscode",
+            "messages",
+            "mail",
+            "spotify",
+        )
+        label = ""
+        if non_chrome_app:
+            app_name = _MAC_ALIASES.get(target.lower(), target)
+            subprocess.run(["open", "-a", app_name], check=False)
+            time.sleep(0.25)
+            label = app_name
+        else:
+            js_ok, label = _mac_chrome_find_and_scroll(direction, amount, target)
+            if js_ok:
+                where = f" on {label}" if label else ""
+                return f"Scrolled {direction}{where}."
+            if label:
+                time.sleep(0.18)
+
+        ok, err = _mac_send_scroll_keys(direction, amount)
+        if ok:
+            where = f" on {label}" if label else ""
+            return f"Scrolled {direction}{where}."
+        if "1002" in err or "not allowed" in err.lower():
+            return (
+                "macOS blocked scrolling your active Chrome window. Enable Accessibility for Terminal "
+                "in System Settings > Privacy & Security > Accessibility (or turn on Chrome > View > "
+                "Developer > Allow JavaScript from Apple Events), or say 'open Facebook in Moxa browser' "
+                "which scrolls with zero macOS permissions."
+            )
+        return f"Couldn't scroll right now: {err or 'no active feed window found'}."
+
+    # Windows fallback via desktop_control
+    try:
+        from moxa_persona.server import desktop_control
+
+        key = {"down": "pagedown", "up": "pageup", "top": "home", "bottom": "end"}[
+            direction
+        ]
+        for _ in range(1 if direction in ("top", "bottom") else amount):
+            desktop_control.press(key)
+            time.sleep(0.12)
+        return f"Scrolled {direction}."
+    except Exception as exc:
+        return f"Couldn't scroll right now: {exc}"
+
+
 def run(name: str, args: dict[str, Any], said: str) -> Any:
     """Run a tool. Returns a result, or {"confirm": text, "action": ..., "args": ...}."""
     if name == "open_app":
@@ -453,6 +759,54 @@ def run(name: str, args: dict[str, Any], said: str) -> Any:
             "action": "clean_temp",
             "args": {},
         }
+
+    if name == "scroll_screen":
+        return _scroll_once(
+            direction=str(args.get("direction") or "down"),
+            amount=int(args.get("amount") or 1),
+            target=str(args.get("target") or ""),
+        )
+
+    if name == "auto_scroll":
+        global _AUTO_SCROLL_THREAD
+        action = str(args.get("action") or "stop").strip().lower()
+        if action != "start":
+            stopped = stop_auto_scroll()
+            return (
+                "Stopped scrolling."
+                if stopped
+                else "Auto-scroll wasn't running."
+            )
+        direction = str(args.get("direction") or "down").strip().lower()
+        if direction not in ("down", "up"):
+            direction = "down"
+        speed = str(args.get("speed") or "normal").strip().lower()
+        interval = _AUTO_SCROLL_SPEEDS.get(speed, _AUTO_SCROLL_SPEEDS["normal"])
+        target = str(args.get("target") or "").strip()
+
+        # Perform the first scroll immediately so permission/window issues surface right away.
+        first = _scroll_once(direction=direction, amount=1, target=target)
+        if not first.startswith("Scrolled"):
+            return first
+
+        stop_auto_scroll()
+        _AUTO_SCROLL_STOP.clear()
+
+        def _loop() -> None:
+            deadline = time.monotonic() + 300.0  # 5-minute safety cap
+            while (
+                not _AUTO_SCROLL_STOP.wait(interval)
+                and time.monotonic() < deadline
+            ):
+                res = _scroll_once(direction=direction, amount=1, target=target)
+                if not res.startswith("Scrolled"):
+                    break
+
+        with _AUTO_SCROLL_LOCK:
+            t = threading.Thread(target=_loop, name="moxa-autoscroll", daemon=True)
+            _AUTO_SCROLL_THREAD = t
+            t.start()
+        return f"Auto-scrolling {direction} ({speed}). Say 'stop scrolling' anytime to pause."
 
     if name == "startup_apps":
         return {"startup_apps": _startup_entries()}

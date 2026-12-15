@@ -527,6 +527,82 @@ class TestMoxaConfigBrainAndPlatform:
             {"fact": "I study at Metropolitan University"},
         )
 
+    def test_instant_scroll_autoscroll_and_moxa_browser_commands(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        from moxa_persona.server import moxa_brain, pc_control
+
+        calls: list[tuple[str, dict]] = []
+        monkeypatch.setattr(
+            moxa_brain,
+            "_run_tool",
+            lambda conv, name, args, said="": (
+                calls.append((name, args)) or f"ran:{name}"
+            ),
+        )
+
+        assert (
+            moxa_brain._instant("t", "Scroll down my Facebook") == "ran:scroll_screen"
+        )
+        assert calls[-1] == (
+            "scroll_screen",
+            {"direction": "down", "amount": 1, "target": "Facebook"},
+        )
+
+        assert moxa_brain._instant("t", "Scroll down 3 times") == "ran:scroll_screen"
+        assert calls[-1] == (
+            "scroll_screen",
+            {"direction": "down", "amount": 3, "target": ""},
+        )
+
+        assert moxa_brain._instant("t", "Scroll up a lot") == "ran:scroll_screen"
+        assert calls[-1] == (
+            "scroll_screen",
+            {"direction": "up", "amount": 3, "target": ""},
+        )
+
+        assert moxa_brain._instant("t", "Go to top") == "ran:scroll_screen"
+        assert calls[-1] == (
+            "scroll_screen",
+            {"direction": "top", "amount": 1, "target": ""},
+        )
+
+        assert (
+            moxa_brain._instant("t", "Keep scrolling my Instagram slowly")
+            == "ran:auto_scroll"
+        )
+        assert calls[-1] == (
+            "auto_scroll",
+            {
+                "action": "start",
+                "direction": "down",
+                "speed": "slow",
+                "target": "Instagram",
+            },
+        )
+
+        assert moxa_brain._instant("t", "Stop scrolling") == "ran:auto_scroll"
+        assert calls[-1] == ("auto_scroll", {"action": "stop"})
+
+        assert (
+            moxa_brain._instant("t", "Open Facebook in Moxa browser")
+            == "ran:browser_open"
+        )
+        assert calls[-1] == ("browser_open", {"url": "https://facebook.com"})
+
+        # Verify pc_control._scroll_once delegates to Moxa browser when open
+        from moxa_persona.server import browser_control
+
+        monkeypatch.setattr(browser_control, "has_open_page", lambda: True)
+        monkeypatch.setattr(
+            browser_control,
+            "run",
+            lambda name, args, said="": f"bscroll:{args['direction']}:{args['pages']}",
+        )
+        assert (
+            pc_control._scroll_once("down", 2, "facebook") == "bscroll:down:2"
+        )
+
     def test_moxa_brain_wake_and_instant_commands(self) -> None:
         from moxa_persona.server import moxa_brain
 
