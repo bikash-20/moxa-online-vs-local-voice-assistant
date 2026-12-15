@@ -73,8 +73,8 @@ def _openrouter_headers() -> dict[str, str]:
     }
 
 _YES = re.compile(
-    r"^\s*(yes|yeah|yep|yup|ok(ay)?|sure|send( it| now)?|go ahead|confirm(ed)?|do it|"
-    r"haan?|ha|ji|bhej( do|o)?|haan bhej( do)?)\b[\s.!,]*(please|sir|moxa)?[\s.!]*$",
+    r"^\s*(yes|yeah|yep|yup|ok(ay)?|sure|send( it| now)?|delete( it| now)?|remove( it| now)?|"
+    r"go ahead|confirm(ed)?|do it|haan?|ha|ji|bhej( do|o)?|haan bhej( do)?)\b[\s.!,]*(please|sir|moxa)?[\s.!]*$",
     re.I,
 )
 _NO = re.compile(r"^\s*(no|nope|nah|cancel|stop|don'?t|mat|nahi|rehne do)\b", re.I)
@@ -649,8 +649,8 @@ _GUARD_INTRO = (
     "switch_chrome_tab, chrome_new_tab, chrome_search, youtube_play, chrome_click_item, youtube_control, chrome_read_tab, "
     "scroll_screen, auto_scroll, system_status, close_app, clean_temp_files, startup_apps, set_startup_app), "
     "VS Code coding automation (vscode_open, vscode_create_folder, vscode_create_file, vscode_write_code, "
-    "vscode_list_files, vscode_run_file) for creating folders/files (.cpp, .py, .java, etc.), writing runnable code "
-    "on any topic, and running/verifying it in VS Code, and Moxa's own browser "
+    "vscode_list_files, vscode_run_file, vscode_delete_file, vscode_delete_folder) for creating, editing, running, "
+    "and safely deleting folders/files (.cpp, .py, .java, etc.) in VS Code, and Moxa's own browser "
     "(browser_open, browser_read, browser_scroll, browser_click, browser_type, browser_key, browser_devtools) "
     "for reading, scrolling, clicking and typing on websites. "
 )
@@ -2279,6 +2279,61 @@ _INSTANT: list[tuple[re.Pattern[str], Any]] = [
     ),
     (
         re.compile(
+            r"(?:delete|remove)\s+(?:this|the\s+(?:current|active))\s+(?:folder|directory)",
+            re.I,
+        ),
+        lambda m: ("vscode_delete_folder", {"name": ""}),
+    ),
+    (
+        re.compile(
+            r"(?:delete|remove)\s+(?:the\s+)?(?:project\s+)?(?:folder|directory)\s+(?:called\s+|named\s+)?([A-Za-z0-9 _-]{1,50}?)"
+            r"(?:\s+(?:from|in|inside|on)\s+(coding|desktop|documents|downloads|projects|vs\s*code|visual\s+studio\s+code))?"
+            r"|(?:delete|remove)\s+(?:the\s+)?([A-Za-z0-9 _-]{1,50}?)\s+(?:folder|directory)"
+            r"(?:\s+(?:from|in|inside|on)\s+(coding|desktop|documents|downloads|projects|vs\s*code|visual\s+studio\s+code))?",
+            re.I,
+        ),
+        lambda m: (
+            "vscode_delete_folder",
+            {
+                "name": (m.group(1) or m.group(3) or "").strip(),
+                "parent": ""
+                if (m.group(2) or m.group(4) or "").lower()
+                in ("", "vs code", "vscode", "visual studio code")
+                else (m.group(2) or m.group(4) or "").strip(),
+            },
+        ),
+    ),
+    (
+        re.compile(
+            r"(?:delete|remove)\s+(?:this|the\s+(?:current|active))\s+file",
+            re.I,
+        ),
+        lambda m: ("vscode_delete_file", {"filename": ""}),
+    ),
+    (
+        re.compile(
+            r"(?:delete|remove)\s+(?:the\s+)?(?:"
+            + _CODE_LANG_RE
+            + r"\s+)?file\s+(?:called\s+|named\s+)?(.{1,70}?)"
+            r"(?:\s+(?:from|in|inside)\s+(?:the\s+)?(?:folder\s+)?([A-Za-z0-9 _-]{1,50}))?"
+            r"|(?:delete|remove)\s+(?:the\s+)?("
+            + _CODE_EXT_TOKEN_RE
+            + r")(?:\s+(?:from|in|inside)\s+(?:the\s+)?(?:folder\s+)?([A-Za-z0-9 _-]{1,50}))?",
+            re.I,
+        ),
+        lambda m: (
+            "vscode_delete_file",
+            {
+                "filename": (m.group(2) or m.group(4) or "").strip(),
+                "folder": ""
+                if (m.group(3) or m.group(5) or "").lower()
+                in ("", "vs code", "vscode", "visual studio code")
+                else (m.group(3) or m.group(5) or "").strip(),
+            },
+        ),
+    ),
+    (
+        re.compile(
             r"(?:list|show|what)\s+(?:the\s+)?(?:coding\s+|vs\s*code\s+)?files(?:\s+are)?(?:\s+in\s+(?:this\s+folder|vs\s*code|my\s+workspace))?",
             re.I,
         ),
@@ -2360,6 +2415,8 @@ def _instant(conv: str, said: str) -> str | None:
                         return clicked
                 return None
         result = _run_tool(conv, name, args, said)
+        if conv in _DRAFTS:
+            return _announce(_DRAFTS[conv])
         return _FINAL.pop(conv, result)  # read_screen's private answer
     return None
 

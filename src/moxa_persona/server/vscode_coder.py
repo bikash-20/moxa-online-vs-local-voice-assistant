@@ -149,6 +149,36 @@ TOOLS = [
         "Compile (for C++/C/Java) and run the active or named code file safely and return its output.",
         {"filename": _S, "folder": _S},
     ),
+    _fn(
+        "vscode_delete_file",
+        "Delete a code file inside the user's coding workspace by moving it to Trash "
+        "(asks the user to confirm first). Omit filename to target the active file.",
+        {
+            "filename": {
+                "type": "string",
+                "description": "File name to delete (e.g. 'main.cpp', 'app.py', 'QuickSort.java', or empty for current file)",
+            },
+            "folder": {
+                "type": "string",
+                "description": "Optional folder name containing the file",
+            },
+        },
+    ),
+    _fn(
+        "vscode_delete_folder",
+        "Delete a project folder inside the user's coding workspace by moving it to Trash "
+        "(asks the user to confirm first; never deletes workspace roots like Coding/Desktop/Documents).",
+        {
+            "name": {
+                "type": "string",
+                "description": "Folder name to delete (e.g. 'DSA', 'Algorithms', or empty for current subfolder)",
+            },
+            "parent": {
+                "type": "string",
+                "description": "Optional parent location ('Coding', 'Desktop', 'Documents', 'projects')",
+            },
+        },
+    ),
 ]
 NAMES = {t["function"]["name"] for t in TOOLS}
 
@@ -271,6 +301,138 @@ def _is_within_allowed(path: Path) -> bool:
         except ValueError:
             continue
     return False
+
+
+def _is_safe_to_delete(path: Path) -> bool:
+    """True only when *path* is a non-hidden file/folder strictly inside an allowed workspace root."""
+    if not path.exists():
+        return False
+    rp = path.resolve()
+    home = Path.home().resolve()
+    if rp == home or rp in _allowed_roots():
+        return False
+    if rp.name.startswith(".") or _BLOCKED_NAMES.search(rp.name):
+        return False
+    # Never delete Moxa's own codebase or config directory
+    for protected in (home / "Moxa", home / ".moxa"):
+        pr = protected.resolve()
+        if rp == pr or pr in rp.parents or rp in pr.parents:
+            return False
+    return _is_within_allowed(rp)
+
+
+def _move_to_trash(target: Path) -> str:
+    """Move *target* to macOS Trash (recoverable) or delete safely on other OSes."""
+    rp = target.resolve()
+    if sys.platform == "darwin":
+        trash_dir = Path.home() / ".Trash"
+        if trash_dir.is_dir() and os.access(trash_dir, os.W_OK):
+            dest = trash_dir / rp.name
+            if dest.exists():
+                import time as _t
+
+                stem = rp.stem if rp.is_file() else rp.name
+                suf = rp.suffix if rp.is_file() else ""
+                dest = trash_dir / f"{stem}_{int(_t.time())}{suf}"
+            try:
+                shutil.move(str(rp), str(dest))
+                return "Trash"
+            except OSError:
+                pass
+        # Fallback: macOS Finder trash via AppleScript
+        safe_p = str(rp).replace("\\", "\\\\").replace('"', '\\"')
+        proc = subprocess.run(
+            [
+                "osascript",
+                "-e",
+                f'tell application "Finder" to delete POSIX file "{safe_p}"',
+            ],
+            capture_output=True,
+            text=True,
+            timeout=8,
+            check=False,
+        )
+        if proc.returncode == 0 and not rp.exists():
+            return "Trash"
+    # Non-macOS or fallback when Trash is unavailable (e.g. sandboxed tmp_path in tests)
+    if rp.is_dir():
+        shutil.rmtree(rp)
+    else:
+        rp.unlink()
+    return "deleted"
+
+
+def _clear_active_if_deleted(deleted: Path) -> None:
+    dr = deleted.resolve()
+    cur_file = _active_file()
+    if cur_file is not None:
+        cr = cur_file.resolve()
+        if cr == dr or dr in cr.parents:
+            _kv("vscode_active_file", "")
+    cur_dir = _kv("vscode_active_folder")
+    if cur_dir:
+        cd = Path(cur_dir).resolve()
+        if cd == dr or dr in cd.parents:
+            parent = dr.parent
+            if parent.is_dir() and _is_within_allowed(parent):
+                _set_active_folder(parent)
+            else:
+                _set_active_folder(workspace_root())
+
+
+def _find_existing_file(raw_file: str, folder_arg: str = "") -> Path | None:
+    if not raw_file.strip():
+        return _active_file()
+    target_dir = _resolve_folder(folder_arg) if folder_arg else _active_folder()
+    if not target_dir.is_dir():
+        return None
+    raw = raw_file.strip().strip("'\"`.,!?")
+    clean_name, _ = normalize_filename(raw)
+    for cand in (target_dir / raw, target_dir / clean_name):
+        if cand.is_file() and _is_within_allowed(cand):
+            return cand.resolve()
+    # Case-insensitive exact or stem match in target_dir
+    want_raw = raw.lower()
+    want_snake = re.sub(r"\s+", "_", want_raw)
+    want_stem = Path(clean_name).stem.lower()
+    for p in sorted(target_dir.iterdir()):
+        if not p.is_file() or p.name.startswith("."):
+            continue
+        low = p.name.lower()
+        if low in (want_raw, want_snake, clean_name.lower()) or p.stem.lower() == want_stem:
+            return p.resolve()
+    return None
+
+
+def _find_existing_folder(raw_name: str, parent: str = "") -> Path | None:
+    if not raw_name.strip():
+        return _active_folder()
+    folder_name = sanitize_folder_name(raw_name)
+    home = Path.home().resolve()
+    parent_key = (parent or "").strip().lower()
+    search_bases: list[Path] = []
+    if parent_key in _SAFE_PARENT_ALIASES:
+        search_bases.append((home / _SAFE_PARENT_ALIASES[parent_key]).resolve())
+    else:
+        cur = _active_folder()
+        search_bases.extend([cur, workspace_root()])
+        if cur.parent != cur and _is_within_allowed(cur.parent):
+            search_bases.append(cur.parent)
+    seen: set[Path] = set()
+    for base in search_bases:
+        if base in seen or not base.is_dir():
+            continue
+        seen.add(base)
+        direct = (base / folder_name).resolve()
+        if direct.is_dir() and _is_within_allowed(direct):
+            return direct
+        want = folder_name.lower()
+        raw_low = raw_name.strip().lower()
+        for child in sorted(base.iterdir()):
+            if child.is_dir() and not child.name.startswith("."):
+                if child.name.lower() in (want, raw_low):
+                    return child.resolve()
+    return None
 
 
 def _active_folder() -> Path:
@@ -975,8 +1137,68 @@ def run(name: str, args: dict[str, Any], said: str) -> Any:
             return f"I couldn't find {raw_file or 'the active file'} in your workspace."
         return _run_code_file(file_path)
 
+    if name == "vscode_delete_file":
+        raw_file = str(args.get("filename") or "").strip()
+        folder_arg = str(args.get("folder") or "").strip()
+        if raw_file and _BLOCKED_NAMES.search(raw_file):
+            return "I won't delete hidden or secret files automatically."
+        file_path = _find_existing_file(raw_file, folder_arg=folder_arg)
+        if file_path is None:
+            where = f" in {folder_arg}" if folder_arg else f" in {_active_folder().name}"
+            return f"I couldn't find {raw_file or 'an active file'}{where}."
+        if not _is_safe_to_delete(file_path):
+            return f"I won't delete {file_path.name} because it is protected or outside your coding workspace."
+        return {
+            "confirm": (
+                f"I'm about to move {file_path.name} in {file_path.parent.name} to Trash. "
+                "Say yes to delete it, or cancel."
+            ),
+            "action": "delete_file",
+            "args": {"path": str(file_path)},
+        }
+
+    if name == "vscode_delete_folder":
+        raw_name = str(args.get("name") or "").strip()
+        parent = str(args.get("parent") or "").strip()
+        if raw_name and _BLOCKED_NAMES.search(raw_name):
+            return "I won't delete hidden or protected folders automatically."
+        target_dir = _find_existing_folder(raw_name, parent=parent)
+        if target_dir is None:
+            return f"I couldn't find a folder called {raw_name or 'that'} in your coding workspace."
+        if not _is_safe_to_delete(target_dir):
+            return (
+                f"I won't delete {target_dir.name} because it is a protected root directory."
+            )
+        item_count = sum(1 for p in target_dir.iterdir() if not p.name.startswith("."))
+        detail = (
+            f" ({item_count} item{'s' if item_count != 1 else ''})"
+            if item_count
+            else " (empty)"
+        )
+        return {
+            "confirm": (
+                f"I'm about to move folder {target_dir.name}{detail} at {_rel_display(target_dir)} to Trash. "
+                "Say yes to delete it, or cancel."
+            ),
+            "action": "delete_folder",
+            "args": {"path": str(target_dir)},
+        }
+
     return f"Unknown VS Code tool {name}"
 
 
 def execute(action: str, args: dict[str, Any]) -> str:
+    if action in ("delete_file", "delete_folder"):
+        target = Path(str(args.get("path") or ""))
+        if not target.exists():
+            return f"{target.name or 'That item'} was already removed."
+        if not _is_safe_to_delete(target):
+            return f"Refused to delete protected path {target.name}."
+        kind = "folder" if target.is_dir() else "file"
+        label = target.name
+        where = _move_to_trash(target)
+        _clear_active_if_deleted(target)
+        if where == "Trash":
+            return f"Moved {kind} {label} to Trash."
+        return f"Deleted {kind} {label}."
     return f"Unknown VS Code action {action}"

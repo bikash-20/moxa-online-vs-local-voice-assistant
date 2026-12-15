@@ -156,6 +156,17 @@ def test_vscode_create_folder_files_and_run_all_three_languages(tmp_path, monkey
         ("run this code", "vscode_run_file", {"filename": ""}),
         ("compile and run main.cpp", "vscode_run_file", {"filename": "main.cpp"}),
         ("list files in vs code", "vscode_list_files", {}),
+        ("delete file main.cpp", "vscode_delete_file", {"filename": "main.cpp"}),
+        ("delete main.cpp", "vscode_delete_file", {"filename": "main.cpp"}),
+        (
+            "delete binary search dot cpp from DSA",
+            "vscode_delete_file",
+            {"filename": "binary search dot cpp", "folder": "DSA"},
+        ),
+        ("delete this file", "vscode_delete_file", {"filename": ""}),
+        ("delete folder DSA", "vscode_delete_folder", {"name": "DSA"}),
+        ("delete the DSA folder", "vscode_delete_folder", {"name": "DSA"}),
+        ("delete this folder", "vscode_delete_folder", {"name": ""}),
     ],
 )
 def test_instant_vscode_voice_routing(monkeypatch, phrase, want_tool, want_subset):
@@ -199,3 +210,83 @@ def test_email_writing_not_hijacked_by_coding_rules(monkeypatch):
     monkeypatch.setattr(moxa_brain, "_run_tool", lambda *a, **kw: "SHOULD_NOT_RUN")
     assert moxa_brain._instant("test", "write an email to John in English") is None
     assert moxa_brain._instant("test", "write a message in whatsapp") is None
+
+
+def test_delete_file_and_folder_confirmation_flow(tmp_path, monkeypatch):
+    monkeypatch.setenv("MOXA_CODE_WORKSPACE", str(tmp_path))
+    state: dict[str, str] = {}
+
+    def fake_kv(key: str, value: str | None = None):
+        if value is not None:
+            state[key] = value
+            return value
+        return state.get(key)
+
+    def fake_trash(target):
+        if target.is_dir():
+            shutil.rmtree(target)
+        else:
+            target.unlink()
+        return "Trash"
+
+    monkeypatch.setattr(vscode_coder, "_kv", fake_kv)
+    monkeypatch.setattr(vscode_coder, "_open_in_vscode", lambda **kw: True)
+    monkeypatch.setattr(vscode_coder, "_move_to_trash", fake_trash)
+    moxa_brain._DRAFTS.clear()
+
+    # Create folder + file
+    vscode_coder.run(
+        "vscode_create_folder", {"name": "TempProj"}, "create folder TempProj"
+    )
+    vscode_coder.run("vscode_create_file", {"filename": "demo.cpp"}, "create demo.cpp")
+    f_path = tmp_path / "TempProj" / "demo.cpp"
+    assert f_path.is_file()
+
+    # Step 1: Request delete -> asks confirmation, file still exists
+    prompt, pending = moxa_brain.reply(
+        "del_test", [{"role": "user", "content": "delete file demo.cpp"}]
+    )
+    assert pending is True
+    assert "demo.cpp" in prompt and "Trash" in prompt
+    assert f_path.is_file()
+
+    # Step 2a: Cancel -> keeps file intact
+    cancelled, pending = moxa_brain.reply(
+        "del_test", [{"role": "user", "content": "cancel"}]
+    )
+    assert pending is False
+    assert "cancelled" in cancelled.lower()
+    assert f_path.is_file()
+
+    # Step 2b: Ask again & confirm with "delete it" -> deletes file
+    _, pending = moxa_brain.reply(
+        "del_test", [{"role": "user", "content": "delete demo.cpp"}]
+    )
+    assert pending is True
+    done, pending = moxa_brain.reply(
+        "del_test", [{"role": "user", "content": "delete it"}]
+    )
+    assert pending is False
+    assert "demo.cpp" in done and "Trash" in done
+    assert not f_path.exists()
+
+    # Step 3: Delete folder with "yes" confirmation
+    prompt_dir, pending = moxa_brain.reply(
+        "del_test", [{"role": "user", "content": "delete folder TempProj"}]
+    )
+    assert pending is True
+    assert "TempProj" in prompt_dir
+    done_dir, pending = moxa_brain.reply(
+        "del_test", [{"role": "user", "content": "yes"}]
+    )
+    assert pending is False
+    assert "TempProj" in done_dir
+    assert not (tmp_path / "TempProj").exists()
+
+    # Safety: refuse deleting workspace root itself
+    state["vscode_active_folder"] = str(tmp_path)
+    root_res = vscode_coder.run(
+        "vscode_delete_folder", {"name": ""}, "delete this folder"
+    )
+    assert "protected" in root_res.lower()
+    assert tmp_path.is_dir()
