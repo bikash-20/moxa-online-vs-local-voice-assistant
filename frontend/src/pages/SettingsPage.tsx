@@ -1013,7 +1013,7 @@ export function SettingsPage() {
                 <span className="font-semibold" style={{ color: 'var(--color-text)' }}>Moxa</span> — Online &amp; Local Offline Male-Voiced AI Assistant.
               </p>
               <p className="text-xs" style={{ color: 'var(--color-text-tertiary)' }}>
-                Built &amp; configured by Bikash Talukder for macOS Apple Silicon (Ollama llama3.2:3b + Faster-Whisper + MLX Qwen3-TTS / Kokoro CPU).
+                Built &amp; configured by Bikash Talukder for macOS Apple Silicon (local Ollama + Faster-Whisper + MLX Qwen3-TTS / Kokoro CPU).
               </p>
               <div className="flex gap-3 mt-3 text-xs">
                 <a

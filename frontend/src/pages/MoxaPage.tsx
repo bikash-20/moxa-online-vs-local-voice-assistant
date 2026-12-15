@@ -82,7 +82,7 @@ type Settings = {
   browserVoice: string; // '' = best male voice available
   kokoroVoice: string;
   rate: number;
-  model: 'ultron-free' | 'llama3.2:3b';
+  model: 'ultron-free' | 'local';
   replyStyle: 'short' | 'detailed';
   callMe: string;
   creator: string;
@@ -115,7 +115,7 @@ const DEFAULTS: Settings = {
   orb: 'neural',
 };
 
-const LOCAL_MODEL = 'llama3.2:3b';
+const LOCAL_MODEL_KEY = 'local';
 const ONSET_MS = 120;
 const MAX_UTTERANCE_MS = 20000;
 const IDLE_RECORDER_RESET_MS = 12000;
@@ -168,7 +168,8 @@ function loadSettings(): Settings {
     }
     if (!(saved.accent in ACCENTS)) saved.accent = 'chocolate';
     if (saved.orb !== 'neural' && saved.orb !== 'classic') delete saved.orb;
-    if (saved.model !== 'ultron-free' && saved.model !== LOCAL_MODEL) saved.model = 'ultron-free';
+    if (saved.model === 'llama3.2:3b') saved.model = LOCAL_MODEL_KEY;
+    if (saved.model !== 'ultron-free' && saved.model !== LOCAL_MODEL_KEY) saved.model = 'ultron-free';
     if (!['moxa-auto', 'elevenlabs', 'edge', 'moxa-local', 'kokoro', 'browser'].includes(saved.engine)) {
       saved.engine = 'moxa-auto';
     }
@@ -325,18 +326,44 @@ export function MoxaPage() {
   const [activeVoiceMeta, setActiveVoiceMeta] = useState<string>('');
   const [brainStatus, setBrainStatus] = useState<'omniroute' | 'openrouter' | 'local_fallback' | ''>('');
   const [openRouterModel, setOpenRouterModel] = useState<string>('');
-  const [localModelName, setLocalModelName] = useState<string>(LOCAL_MODEL);
+  const [localModelName, setLocalModelName] = useState<string>('');
+  const localModelRef = useRef<string>('');
+  localModelRef.current = localModelName;
   const [elevenLabsReady, setElevenLabsReady] = useState<boolean>(false);
   useEffect(() => {
-    fetch('/v1/moxa/status', { headers: authHeaders() })
-      .then((r) => (r.ok ? r.json() : null))
-      .then((d) => {
-        if (d?.active_brain) setBrainStatus(d.active_brain);
-        if (d?.online?.openrouter_model) setOpenRouterModel(d.online.openrouter_model);
-        if (d?.offline?.local_model) setLocalModelName(d.offline.local_model);
-        if (typeof d?.online?.elevenlabs_ready === 'boolean') setElevenLabsReady(d.online.elevenlabs_ready);
-      })
-      .catch(() => undefined);
+    let alive = true;
+    let retryTimer: ReturnType<typeof setTimeout> | null = null;
+    const loadStatus = () => {
+      fetch('/v1/moxa/status', { headers: authHeaders(), cache: 'no-store' })
+        .then((r) => (r.ok ? r.json() : null))
+        .then((d) => {
+          if (!alive) return;
+          if (!d) {
+            retryTimer = setTimeout(loadStatus, 2500);
+            return;
+          }
+          if (d?.active_brain) setBrainStatus(d.active_brain);
+          if (d?.online?.openrouter_model) setOpenRouterModel(d.online.openrouter_model);
+          if (d?.offline?.local_model) setLocalModelName(d.offline.local_model);
+          if (typeof d?.online?.elevenlabs_ready === 'boolean') setElevenLabsReady(d.online.elevenlabs_ready);
+        })
+        .catch(() => {
+          if (alive) retryTimer = setTimeout(loadStatus, 2500);
+        });
+    };
+    loadStatus();
+    const poll = setInterval(loadStatus, 30000);
+    const onFocus = () => loadStatus();
+    const onVis = () => { if (!document.hidden) loadStatus(); };
+    window.addEventListener('focus', onFocus);
+    document.addEventListener('visibilitychange', onVis);
+    return () => {
+      alive = false;
+      if (retryTimer) clearTimeout(retryTimer);
+      clearInterval(poll);
+      window.removeEventListener('focus', onFocus);
+      document.removeEventListener('visibilitychange', onVis);
+    };
   }, []);
   type Action = { ts: number; channel: string; tool: string; args: string; result: string };
   const [actions, setActions] = useState<Action[] | null>(null);
@@ -832,13 +859,19 @@ export function MoxaPage() {
         });
       };
 
-      const body = { model: s.model, messages, temperature: 0.6, max_tokens: s.replyStyle === 'short' ? 300 : 900 };
+      const fallbackLocal = localModelRef.current || undefined;
+      const body = {
+        model: s.model === LOCAL_MODEL_KEY ? fallbackLocal : s.model,
+        messages,
+        temperature: 0.6,
+        max_tokens: s.replyStyle === 'short' ? 300 : 900,
+      };
       const routes: Array<[string, object, HeadersInit]> =
-        s.model === LOCAL_MODEL
+        s.model === LOCAL_MODEL_KEY
           ? [['/v1/chat/completions', body, authHeaders()]]
           : [
               ['/omni/v1/chat/completions', { ...body, reasoning_effort: 'none' }, {}],
-              ['/v1/chat/completions', { ...body, model: LOCAL_MODEL }, authHeaders()],
+              ['/v1/chat/completions', { ...body, model: fallbackLocal }, authHeaders()],
             ];
 
       let full = '';
@@ -857,8 +890,8 @@ export function MoxaPage() {
           pending = pending.slice(m[0].length);
         }
       };
-      // The Moxa brain streams cloud (OmniRoute) with automatic local Ollama
-      // (llama3.2:3b) fallback, or forced local when LOCAL_MODEL is selected.
+      // The Moxa brain streams cloud (OmniRoute / OpenRouter) with automatic local Ollama
+      // fallback, or forced local when LOCAL_MODEL_KEY is selected.
       try {
         const r = await fetch('/v1/moxa/reply/stream', {
           method: 'POST',
@@ -867,7 +900,7 @@ export function MoxaPage() {
             conversation_id: 'voice',
             messages,
             events: true,
-            offline: s.model === LOCAL_MODEL,
+            offline: s.model === LOCAL_MODEL_KEY,
           }),
           signal: abort.signal,
         });
@@ -1423,8 +1456,12 @@ export function MoxaPage() {
                   ? 'OmniRoute · cloud'
                   : brainStatus === 'openrouter'
                     ? `OpenRouter · ${openRouterModel.split('/').pop() || 'cloud'}`
-                    : `Local · ${localModelName}`
-                : `Local · ${localModelName}`}
+                    : brainStatus === 'local_fallback'
+                      ? `Local · ${localModelName || 'Ollama'}`
+                      : localModelName
+                        ? `Local · ${localModelName}`
+                        : 'Connecting…'
+                : `Local · ${localModelName || 'Ollama'}`}
             </dd>
             <dt>Ears</dt>
             <dd>{settings.ears === 'browser' ? `Browser · ${settings.lang}` : 'Whisper · local'}</dd>
@@ -1558,8 +1595,8 @@ export function MoxaPage() {
             <label>
               Brain
               <select value={settings.model} onChange={(e) => update({ model: e.target.value as Settings['model'] })}>
-                <option value="ultron-free">Online first (OmniRoute / OpenRouter → local {localModelName})</option>
-                <option value={LOCAL_MODEL}>Local offline only (Ollama {localModelName})</option>
+                <option value="ultron-free">Online first (OmniRoute / OpenRouter → local {localModelName || 'Ollama'})</option>
+                <option value={LOCAL_MODEL_KEY}>Local offline only (Ollama {localModelName || 'local'})</option>
               </select>
             </label>
 

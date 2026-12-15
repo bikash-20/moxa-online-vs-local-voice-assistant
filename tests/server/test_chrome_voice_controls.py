@@ -1,0 +1,185 @@
+"""Unit tests for Moxa Chrome control, scrolling, new tab, search, and links."""
+
+from __future__ import annotations
+
+import json
+import shutil
+import subprocess
+
+import pytest
+
+from moxa_persona.server import moxa_brain, pc_control
+
+
+@pytest.mark.parametrize(
+    ("phrase", "want_tool", "want_subset"),
+    [
+        ("open a new tab", "chrome_new_tab", {}),
+        ("new tab", "chrome_new_tab", {}),
+        ("chrome new tab", "chrome_new_tab", {}),
+        ("open a new tab in chrome", "chrome_new_tab", {}),
+        ("open github in a new tab", "chrome_new_tab", {"url": "github"}),
+        (
+            "open a new tab and search python",
+            "chrome_search",
+            {"query": "python", "new_tab": True},
+        ),
+        (
+            "search python tutorial on chrome",
+            "chrome_search",
+            {"query": "python tutorial", "new_tab": True},
+        ),
+        (
+            "search on chrome machine learning",
+            "chrome_search",
+            {"query": "machine learning", "new_tab": True},
+        ),
+        (
+            "chrome search system design",
+            "chrome_search",
+            {"query": "system design", "new_tab": True},
+        ),
+        (
+            "open chrome and search fastapi",
+            "chrome_search",
+            {"query": "fastapi", "new_tab": True},
+        ),
+        (
+            "google react hooks",
+            "chrome_search",
+            {"query": "react hooks", "new_tab": True},
+        ),
+        (
+            "search youtube for lo-fi beats",
+            "youtube_play",
+            {"query": "lo-fi beats", "open_first": False},
+        ),
+        (
+            "play lo-fi beats on youtube",
+            "youtube_play",
+            {"query": "lo-fi beats", "open_first": True},
+        ),
+        ("open the first link", "chrome_click_item", {"index": 1, "target": ""}),
+        ("click the second result", "chrome_click_item", {"index": 2, "target": ""}),
+        ("open 3rd google result", "chrome_click_item", {"index": 3, "target": ""}),
+        ("open link 4", "chrome_click_item", {"index": 4, "target": ""}),
+        (
+            "open the link about python docs",
+            "chrome_click_item",
+            {"query": "python docs", "target": ""},
+        ),
+        ("click wikipedia", "chrome_click_item", {"query": "wikipedia", "target": ""}),
+        (
+            "open the first video",
+            "chrome_click_item",
+            {"index": 1, "target": "youtube"},
+        ),
+        (
+            "scroll down",
+            "scroll_screen",
+            {"direction": "down", "amount": 1, "target": ""},
+        ),
+        ("go down", "scroll_screen", {"direction": "down", "amount": 1, "target": ""}),
+        ("go up", "scroll_screen", {"direction": "up", "amount": 1, "target": ""}),
+        (
+            "next reel",
+            "scroll_screen",
+            {"direction": "down", "amount": 1, "target": ""},
+        ),
+        (
+            "previous reel",
+            "scroll_screen",
+            {"direction": "up", "amount": 1, "target": ""},
+        ),
+        (
+            "scroll down facebook",
+            "scroll_screen",
+            {"direction": "down", "target": "facebook"},
+        ),
+        (
+            "scroll down on linkedin",
+            "scroll_screen",
+            {"direction": "down", "target": "linkedin"},
+        ),
+        (
+            "scroll down instagram",
+            "scroll_screen",
+            {"direction": "down", "target": "instagram"},
+        ),
+        (
+            "scroll linkedin",
+            "scroll_screen",
+            {"direction": "down", "target": "linkedin"},
+        ),
+        ("scroll down on chrome", "scroll_screen", {"direction": "down", "target": ""}),
+        ("scroll down chrome", "scroll_screen", {"direction": "down", "target": ""}),
+        ("stop scrolling", "auto_scroll", {"action": "stop"}),
+        ("what are you watching on my screen", "read_screen", {}),
+        ("what do you see on my screen", "read_screen", {}),
+        ("go back to moxa ui", "focus_moxa_ui", {}),
+    ],
+)
+def test_instant_chrome_and_scroll_routing(monkeypatch, phrase, want_tool, want_subset):
+    captured: list[tuple[str, dict]] = []
+
+    def fake_run(conv, name, args, said=""):
+        captured.append((name, args))
+        return f"OK:{name}"
+
+    monkeypatch.setattr(moxa_brain, "_run_tool", fake_run)
+    out = moxa_brain._instant("test", phrase)
+    assert out == f"OK:{want_tool}", (phrase, out, captured)
+    assert len(captured) == 1
+    got_tool, got_args = captured[0]
+    assert got_tool == want_tool
+    for k, v in want_subset.items():
+        assert got_args.get(k) == v, (phrase, k, got_args)
+
+
+def test_normalize_chrome_hint():
+    assert pc_control._normalize_chrome_hint("chrome") == ""
+    assert pc_control._normalize_chrome_hint("Google Chrome") == ""
+    assert pc_control._normalize_chrome_hint("this page") == ""
+    assert pc_control._normalize_chrome_hint("facebook") == "facebook.com"
+    assert pc_control._normalize_chrome_hint("insta") == "instagram.com"
+    assert pc_control._normalize_chrome_hint("linkedin") == "linkedin.com"
+
+
+def test_news_topic_extraction_strips_conversational_fillers():
+    assert moxa_brain._extract_news_topic("and could you tell me today's news") == ""
+    assert (
+        moxa_brain._extract_news_topic("hey moxa check latest news about Bangladesh")
+        == "Bangladesh"
+    )
+
+
+def test_scroll_and_click_compound(monkeypatch):
+    calls: list[tuple[str, dict]] = []
+
+    def fake_pc_run(name, args, said):
+        calls.append((name, args))
+        if name == "scroll_screen":
+            return "Scrolled down on Google."
+        return "Opened Example Site."
+
+    monkeypatch.setattr(pc_control, "run", fake_pc_run)
+    out = moxa_brain._instant("test", "scroll down and open the first link")
+    assert out == "Scrolled down on Google. Opened Example Site."
+    assert calls[0][0] == "scroll_screen"
+    assert calls[1][0] == "chrome_click_item"
+    assert calls[1][1]["index"] == 1
+
+
+def test_universal_scroll_js_is_valid_javascript():
+    node = shutil.which("node")
+    if not node:
+        pytest.skip("node not installed")
+    for direction in ("down", "up", "top", "bottom"):
+        js = pc_control._build_universal_scroll_js(direction, 2)
+        proc = subprocess.run(
+            [node, "-e", f"new Function({json.dumps(js)})"],
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        assert proc.returncode == 0, proc.stderr

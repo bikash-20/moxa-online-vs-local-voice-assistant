@@ -1098,7 +1098,7 @@ class UltronApp:
                 checked=lambda _i: self.s["private_voice"],
             ),
             Item(
-                "Offline brain (local Ollama llama3.2:3b)",
+                f"Offline brain (local Ollama {os.environ.get('OMNIROUTE_LOCAL_FALLBACK', 'local')})",
                 self._toggle("offline_brain"),
                 checked=lambda _i: self.s.get("offline_brain", False),
             ),

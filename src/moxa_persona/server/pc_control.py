@@ -205,25 +205,68 @@ TOOLS = [
     {
         "type": "function",
         "function": {
-            "name": "chrome_click_item",
+            "name": "chrome_new_tab",
             "description": (
-                "Click or open a specific video (by ordinal 1..10 or title keywords) on YouTube, "
-                "or click a visible link/button by text on the active Google Chrome tab."
+                "Open a brand new tab in Google Chrome (optionally navigating to a specific website or URL)."
+            ),
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "url": {
+                        "type": "string",
+                        "description": "Optional website or URL to load in the new tab (leave empty for Chrome New Tab)",
+                    }
+                },
+            },
+        },
+    },
+    {
+        "type": "function",
+        "function": {
+            "name": "chrome_search",
+            "description": (
+                "Search Google in Google Chrome (reusing an empty New Tab if open, or opening a new Chrome tab) "
+                "and bring Chrome to the front so the user can scroll results and open links."
             ),
             "parameters": {
                 "type": "object",
                 "properties": {
                     "query": {
                         "type": "string",
-                        "description": "Title keywords or button/link text to click",
+                        "description": "What to search for on Google in Chrome",
+                    },
+                    "new_tab": {
+                        "type": "boolean",
+                        "description": "True to open in a new tab (or reuse an empty New Tab), False to reuse an existing Google search tab",
+                    },
+                },
+                "required": ["query"],
+            },
+        },
+    },
+    {
+        "type": "function",
+        "function": {
+            "name": "chrome_click_item",
+            "description": (
+                "Click or open a visible link, Google search result, social post, or YouTube video "
+                "(by ordinal 1..10 like 'first link' / 'second result' / 'third video', or by title/link keywords) "
+                "on the active Google Chrome tab."
+            ),
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "query": {
+                        "type": "string",
+                        "description": "Title keywords, domain, or button/link text to click",
                     },
                     "index": {
                         "type": "integer",
-                        "description": "1-based video/item index (e.g. 1 for first video, 2 for second)",
+                        "description": "1-based link/result/video index (e.g. 1 for first, 2 for second)",
                     },
                     "target": {
                         "type": "string",
-                        "description": "Optional Chrome tab hint (e.g. 'youtube', 'facebook')",
+                        "description": "Optional Chrome tab hint (e.g. 'youtube', 'facebook', 'google', 'linkedin')",
                     },
                 },
             },
@@ -543,10 +586,65 @@ _SITE_HOST_HINTS: dict[str, str] = {
     "reddit": "reddit.com",
     "github": "github.com",
     "gmail": "mail.google.com",
+    "google": "google.com",
     "classroom": "classroom.google.com",
     "google classroom": "classroom.google.com",
+    "chatgpt": "chatgpt.com",
+    "deepseek": "deepseek.com",
+    "wikipedia": "wikipedia.org",
     "news": "news",
 }
+
+_GENERIC_CHROME_TARGETS: set[str] = {
+    "",
+    "chrome",
+    "google chrome",
+    "browser",
+    "tab",
+    "this tab",
+    "current tab",
+    "active tab",
+    "page",
+    "this page",
+    "current page",
+    "screen",
+    "window",
+    "feed",
+    "news feed",
+    "newsfeed",
+    "site",
+    "website",
+    "web",
+    "reel",
+    "reels",
+    "post",
+    "posts",
+    "short",
+    "shorts",
+    "results",
+    "search results",
+}
+
+_LAST_CHROME_TAB_URL: str = ""
+
+
+def _normalize_chrome_hint(target: str) -> str:
+    low = re.sub(r"\s+", " ", (target or "").strip().lower())
+    if low in _GENERIC_CHROME_TARGETS:
+        return ""
+    return _SITE_HOST_HINTS.get(low, low)
+
+
+def _remember_chrome_url(url: str) -> None:
+    global _LAST_CHROME_TAB_URL
+    u = (url or "").strip()
+    if (
+        u.startswith(("http://", "https://"))
+        and "127.0.0.1:5173/moxa" not in u
+        and "localhost:5173/moxa" not in u
+        and ":5173/ultron" not in u
+    ):
+        _LAST_CHROME_TAB_URL = u
 
 
 def stop_auto_scroll() -> bool:
@@ -563,104 +661,313 @@ def _escape_applescript(s: str) -> str:
     return s.replace("\\", "\\\\").replace('"', '\\"')
 
 
-def _mac_chrome_find_and_scroll(
-    direction: str, amount: int, target: str
-) -> tuple[bool, str]:
-    """Focus the requested (or active non-Moxa) Chrome tab and scroll via JS if allowed.
+_MAC_CHROME_TARGET_JS_APPLESCRIPT = r'''
+on run argv
+  set hintStr to item 1 of argv
+  set lastUrl to item 2 of argv
+  set jsCode to item 3 of argv
+  set doActivate to (item 4 of argv) is "1"
 
-    Returns ``(scrolled_via_js, matched_tab_label)``. Even when Chrome blocks
-    JavaScript from Apple Events, switching to the matching tab still positions
-    Chrome on the right feed tab for OS-level scroll keys.
-    """
-    hint = _SITE_HOST_HINTS.get(target.lower(), target.lower()) if target else ""
-    safe_hint = _escape_applescript(hint)
-    px = (680 if direction == "down" else -680) * amount
-    if direction == "top":
-        js_cmd = "window.scrollTo({top: 0, behavior: 'smooth'});"
-    elif direction == "bottom":
-        js_cmd = "window.scrollTo({top: document.body.scrollHeight, behavior: 'smooth'});"
-    else:
-        js_cmd = f"window.scrollBy({{top: {px}, behavior: 'smooth'}});"
+  tell application "System Events"
+    if not (exists process "Google Chrome") then return "ERR:NO_CHROME"
+  end tell
+  tell application "Google Chrome"
+    if (count of windows) is 0 then return "ERR:NO_WINDOW"
+    set targetWin to missing value
+    set targetTabIdx to 0
+    set targetLabel to ""
+    set targetUrl to ""
 
-    script = f'''
-tell application "System Events"
-  if not (exists process "Google Chrome") then return "NO_CHROME"
-end tell
-tell application "Google Chrome"
-  if (count of windows) is 0 then return "NO_WINDOW"
-  set targetWin to missing value
-  set targetTabIdx to 0
-  set targetLabel to ""
-  set hintStr to "{safe_hint}"
-  if hintStr is not "" then
-    repeat with w in windows
-      set idx to 0
-      repeat with t in tabs of w
-        set idx to idx + 1
-        set u to URL of t
-        set ttl to title of t
-        if (u contains hintStr) or (ttl contains hintStr) then
-          set targetWin to w
-          set targetTabIdx to idx
-          set targetLabel to ttl
-          exit repeat
-        end if
-      end repeat
-      if targetWin is not missing value then exit repeat
-    end repeat
-  end if
-  if targetWin is missing value then
-    set w1 to front window
-    set activeU to URL of active tab of w1
-    if (activeU contains "127.0.0.1:5173/moxa") or (activeU contains "localhost:5173/moxa") then
-      repeat with w in windows
-        set idx to 0
-        repeat with t in tabs of w
-          set idx to idx + 1
-          set u to URL of t
-          if (u does not contain "127.0.0.1:5173/moxa") and (u does not contain "localhost:5173/moxa") and (u starts with "http") then
-            set targetWin to w
-            set targetTabIdx to idx
-            set targetLabel to title of t
-            exit repeat
-          end if
+    -- 1. If a specific site/tab hint was given, prefer the active tab if it matches,
+    --    then scan all non-internal tabs across all Chrome windows.
+    if hintStr is not "" then
+      set w1 to front window
+      set aIdx to active tab index of w1
+      set aTab to active tab of w1
+      set aUrl to URL of aTab
+      set aTitle to title of aTab
+      if ((aUrl starts with "http") and (((aUrl contains hintStr) or (aTitle contains hintStr)))) then
+        set targetWin to w1
+        set targetTabIdx to aIdx
+        set targetLabel to aTitle
+        set targetUrl to aUrl
+      end if
+      if targetWin is missing value then
+        repeat with w in windows
+          set idx to 0
+          repeat with t in tabs of w
+            set idx to idx + 1
+            set u to URL of t
+            set ttl to title of t
+            if (u starts with "http") and ((u contains hintStr) or (ttl contains hintStr)) then
+              set targetWin to w
+              set targetTabIdx to idx
+              set targetLabel to ttl
+              set targetUrl to u
+              exit repeat
+            end if
+          end repeat
+          if targetWin is not missing value then exit repeat
         end repeat
-        if targetWin is not missing value then exit repeat
-      end repeat
+      end if
+      if targetWin is missing value then return "ERR:NOT_OPEN:" & hintStr
     else
-      set targetWin to w1
-      set targetTabIdx to active tab index of w1
-      set targetLabel to title of active tab of w1
+      -- 2. No specific site hint: use the active tab unless it's Moxa HUD.
+      set w1 to front window
+      set aIdx to active tab index of w1
+      set aTab to active tab of w1
+      set activeU to URL of aTab
+      set activeT to title of aTab
+      if (activeU starts with "chrome://") or (activeU starts with "devtools://") or (activeU starts with "chrome-extension://") then
+        return "ERR:CHROME_INTERNAL:" & activeT
+      end if
+      if (activeU contains "127.0.0.1:5173/moxa") or (activeU contains "localhost:5173/moxa") or (activeU contains ":5173/ultron") then
+        -- 2a. Prefer the most recently controlled non-Moxa Chrome tab if still open.
+        if lastUrl is not "" then
+          repeat with w in windows
+            set idx to 0
+            repeat with t in tabs of w
+              set idx to idx + 1
+              set u to URL of t
+              if u is lastUrl then
+                set targetWin to w
+                set targetTabIdx to idx
+                set targetLabel to title of t
+                set targetUrl to u
+                exit repeat
+              end if
+            end repeat
+            if targetWin is not missing value then exit repeat
+          end repeat
+        end if
+        -- 2b. Otherwise check tabs adjacent to Moxa HUD (right then left) before scanning.
+        if targetWin is missing value then
+          set tabCount to count of tabs of w1
+          repeat with cand in {aIdx + 1, aIdx - 1}
+            if (cand >= 1) and (cand <= tabCount) then
+              set t to tab cand of w1
+              set u to URL of t
+              if (u starts with "http") and (u does not contain "127.0.0.1:5173/moxa") and (u does not contain "localhost:5173/moxa") and (u does not contain ":5173/ultron") then
+                set targetWin to w1
+                set targetTabIdx to cand
+                set targetLabel to title of t
+                set targetUrl to u
+                exit repeat
+              end if
+            end if
+          end repeat
+        end if
+        -- 2c. Final fallback: any open non-Moxa HTTP tab.
+        if targetWin is missing value then
+          repeat with w in windows
+            set idx to 0
+            repeat with t in tabs of w
+              set idx to idx + 1
+              set u to URL of t
+              if (u starts with "http") and (u does not contain "127.0.0.1:5173/moxa") and (u does not contain "localhost:5173/moxa") and (u does not contain ":5173/ultron") then
+                set targetWin to w
+                set targetTabIdx to idx
+                set targetLabel to title of t
+                set targetUrl to u
+                exit repeat
+              end if
+            end repeat
+            if targetWin is not missing value then exit repeat
+          end repeat
+        end if
+      else
+        set targetWin to w1
+        set targetTabIdx to aIdx
+        set targetLabel to activeT
+        set targetUrl to activeU
+      end if
     end if
-  end if
-  if targetWin is missing value then return "NO_FEED_TAB"
-  set active tab index of targetWin to targetTabIdx
-  set index of targetWin to 1
-  activate
-  try
-    execute tab targetTabIdx of targetWin javascript "{js_cmd}"
-    return "JS_OK:" & targetLabel
-  on error
-    return "FOCUSED:" & targetLabel
-  end try
-end tell
+
+    if targetWin is missing value then return "ERR:NO_FEED_TAB"
+    if doActivate then
+      set active tab index of targetWin to targetTabIdx
+      set index of targetWin to 1
+      activate
+    end if
+    try
+      set res to execute tab targetTabIdx of targetWin javascript jsCode
+      return "OK:" & targetUrl & "|||" & targetLabel & "|||" & (res as text)
+    on error errMsg
+      return "FOCUSED:" & targetUrl & "|||" & targetLabel & "|||" & errMsg
+    end try
+  end tell
+end run
 '''
+
+
+def _mac_chrome_exec_js(
+    js_code: str, target: str = "", *, activate: bool = False
+) -> tuple[str, str, str, str]:
+    """Execute *js_code* in a targeted or active non-Moxa Chrome tab.
+
+    Returns ``(status, tab_url, tab_title, result_or_err)`` where ``status`` is
+    one of ``"OK"``, ``"FOCUSED"``, ``"ERR"``.
+    """
+    if sys.platform != "darwin":
+        return "ERR", "", "", "macOS Chrome only"
+    hint = _normalize_chrome_hint(target)
     try:
         proc = subprocess.run(
-            ["osascript", "-e", script],
+            [
+                "osascript",
+                "-",
+                hint,
+                _LAST_CHROME_TAB_URL,
+                js_code,
+                "1" if activate else "0",
+            ],
+            input=_MAC_CHROME_TARGET_JS_APPLESCRIPT,
             capture_output=True,
             text=True,
-            timeout=6,
+            timeout=8,
             check=False,
         )
         out = (proc.stdout or "").strip()
-        if out.startswith("JS_OK:"):
-            return True, out[6:].strip()
+        if out.startswith("OK:"):
+            parts = out[3:].split("|||", 2)
+            url = parts[0] if len(parts) > 0 else ""
+            title = parts[1] if len(parts) > 1 else ""
+            res = parts[2] if len(parts) > 2 else ""
+            _remember_chrome_url(url)
+            return "OK", url, title.strip(), res.strip()
         if out.startswith("FOCUSED:"):
-            return False, out[8:].strip()
-    except Exception:
-        pass
-    return False, ""
+            parts = out[8:].split("|||", 2)
+            url = parts[0] if len(parts) > 0 else ""
+            title = parts[1] if len(parts) > 1 else ""
+            err = parts[2] if len(parts) > 2 else ""
+            _remember_chrome_url(url)
+            return "FOCUSED", url, title.strip(), err.strip()
+        if out.startswith("ERR:"):
+            return "ERR", "", "", out[4:].strip()
+        return "ERR", "", "", (proc.stderr or "AppleScript error").strip()
+    except Exception as exc:
+        return "ERR", "", "", str(exc)
+
+
+def _build_universal_scroll_js(direction: str, amount: int) -> str:
+    """JS scroller supporting window, inner SPA containers (LinkedIn, Facebook, Instagram),
+    dialogs/modals, and Reels/Shorts snap feeds.
+
+    Uses ``behavior: 'instant'`` so Chrome never drops smooth-scroll animation frames
+    right after tab activation or under CSS ``scroll-behavior: smooth`` + ``scroll-snap-type``.
+    """
+    cfg = json.dumps({"dir": direction, "amount": amount})
+    return (
+        f"(() => {{ const cfg = {cfg}; "
+        "const dir = cfg.dir, amt = cfg.amount; "
+        "const isReel = /\\/(reel|reels|shorts)\\b/i.test(location.pathname); "
+        "const clickReelBtn = () => { "
+        "  if (dir !== 'down' && dir !== 'up') return ''; "
+        "  const re = dir === 'down' ? /^(next card|next reel|next video|next short)$/i : /^(previous card|prev card|previous reel|prev reel|previous video|previous short)$/i; "
+        "  const btn = Array.from(document.querySelectorAll('button, [role=button]')).find(b => { "
+        "    const r = b.getBoundingClientRect(); "
+        "    return r.width >= 10 && r.height >= 10 && re.test((b.getAttribute('aria-label') || b.title || b.innerText || '').trim()); "
+        "  }); "
+        "  if (!btn) return ''; "
+        "  for (let i = 0; i < amt; i++) btn.click(); "
+        "  return 'REEL_BTN:' + (btn.getAttribute('aria-label') || 'ok'); "
+        "}; "
+        "const isScrollable = el => { "
+        "  if (!el || el === document.body || el === document.documentElement) return false; "
+        "  const st = getComputedStyle(el); "
+        "  const oy = st.overflowY; "
+        "  if (oy !== 'auto' && oy !== 'scroll' && oy !== 'overlay') return false; "
+        "  const r = el.getBoundingClientRect(); "
+        "  if (r.width < 180 || r.height < 180) return false; "
+        "  if (r.bottom <= 0 || r.top >= window.innerHeight || r.right <= 0 || r.left >= window.innerWidth) return false; "
+        "  return el.scrollHeight > el.clientHeight + 30; "
+        "}; "
+        "const cands = []; "
+        "const cx = window.innerWidth / 2, cy = window.innerHeight / 2; "
+        "for (const el of document.querySelectorAll('main, [role=main], [role=dialog], [role=feed], section, article, div')) { "
+        "  if (!isScrollable(el)) continue; "
+        "  const r = el.getBoundingClientRect(); "
+        "  const vw = Math.max(0, Math.min(r.right, window.innerWidth) - Math.max(r.left, 0)); "
+        "  const vh = Math.max(0, Math.min(r.bottom, window.innerHeight) - Math.max(r.top, 0)); "
+        "  const visArea = vw * vh; "
+        "  if (visArea < 40000) continue; "
+        "  const canDown = el.scrollTop + el.clientHeight < el.scrollHeight - 4; "
+        "  const canUp = el.scrollTop > 4; "
+        "  const canMove = (dir === 'down' || dir === 'bottom') ? canDown : (dir === 'up' || dir === 'top') ? canUp : true; "
+        "  const inDialog = el.closest('[role=dialog]') ? 1 : 0; "
+        "  const coversCenter = (r.left <= cx && r.right >= cx && r.top <= cy && r.bottom >= cy) ? 1 : 0; "
+        "  cands.push({ el, canMove, inDialog, score: (canMove ? 1e10 : 0) + inDialog * 1e9 + coversCenter * 1e8 + visArea + Math.min(el.scrollHeight, 60000) }); "
+        "} "
+        "cands.sort((a, b) => b.score - a.score); "
+        "const se = document.scrollingElement || document.documentElement; "
+        "const winScrollable = !!(se && se.scrollHeight > window.innerHeight + 30); "
+        "const winCanMove = winScrollable && ((dir === 'down' || dir === 'bottom') ? (window.scrollY + window.innerHeight < se.scrollHeight - 4) : (window.scrollY > 4)); "
+        "const doScrollEl = el => { "
+        "  const step = isReel ? Math.max(Math.round(el.clientHeight), 600) : Math.max(420, Math.round(el.clientHeight * 0.82)); "
+        "  const before = el.scrollTop; "
+        "  let targetTop = before; "
+        "  if (dir === 'top') targetTop = 0; "
+        "  else if (dir === 'bottom') targetTop = el.scrollHeight; "
+        "  else targetTop = Math.max(0, Math.min(el.scrollHeight, before + (dir === 'up' ? -1 : 1) * step * amt)); "
+        "  el.scrollTo({ top: targetTop, behavior: 'instant' }); "
+        "  const moved = Math.abs(el.scrollTop - before); "
+        "  return moved > 2 ? ('MOVED_EL:' + el.tagName + ':' + Math.round(moved)) : ''; "
+        "}; "
+        "const doScrollWin = () => { "
+        "  const step = isReel ? Math.max(window.innerHeight, 600) : Math.max(450, Math.round(window.innerHeight * 0.82)); "
+        "  const before = window.scrollY; "
+        "  let targetTop = before; "
+        "  if (dir === 'top') targetTop = 0; "
+        "  else if (dir === 'bottom') targetTop = se.scrollHeight; "
+        "  else targetTop = Math.max(0, Math.min(se.scrollHeight, before + (dir === 'up' ? -1 : 1) * step * amt)); "
+        "  window.scrollTo({ top: targetTop, behavior: 'instant' }); "
+        "  const moved = Math.abs(window.scrollY - before); "
+        "  return moved > 2 ? ('MOVED_WIN:' + Math.round(moved)) : ''; "
+        "}; "
+        "if (cands.length && cands[0].inDialog && cands[0].canMove) { "
+        "  const m = doScrollEl(cands[0].el); if (m) return m; "
+        "} "
+        "if (isReel) { "
+        "  for (const c of cands.slice(0, 3)) { if (c.canMove) { const m = doScrollEl(c.el); if (m) return m; } } "
+        "  const rb = clickReelBtn(); if (rb) return rb; "
+        "} "
+        "if (!winScrollable && cands.length) { "
+        "  for (const c of cands.slice(0, 4)) { if (c.canMove) { const m = doScrollEl(c.el); if (m) return m; } } "
+        "  return 'AT_EDGE:' + dir; "
+        "} "
+        "if (winScrollable && winCanMove) { "
+        "  const m = doScrollWin(); if (m) return m; "
+        "} "
+        "for (const c of cands.slice(0, 4)) { if (c.canMove) { const m = doScrollEl(c.el); if (m) return m; } } "
+        "if (isReel) { const rb = clickReelBtn(); if (rb) return rb; } "
+        "if (winScrollable) return 'AT_EDGE:' + dir; "
+        "const centerEl = document.elementFromPoint(cx, cy) || document.body; "
+        "if (centerEl) centerEl.dispatchEvent(new WheelEvent('wheel', { deltaY: (dir === 'up' ? -1 : 1) * 650 * amt, bubbles: true, cancelable: true })); "
+        "return 'WHEEL'; })()"
+    )
+
+
+def _mac_chrome_find_and_scroll(
+    direction: str, amount: int, target: str
+) -> tuple[str, str]:
+    """Focus the requested (or active non-Moxa) Chrome tab and scroll via universal JS.
+
+    Returns ``(outcome, detail)`` where outcome is one of
+    ``"JS_OK"``, ``"AT_EDGE"``, ``"NOT_OPEN"``, ``"CHROME_INTERNAL"``, ``"FOCUSED"``, ``"NONE"``.
+    """
+    js_cmd = _build_universal_scroll_js(direction, amount)
+    status, _url, label, res = _mac_chrome_exec_js(js_cmd, target=target, activate=True)
+    if status == "OK":
+        if res.startswith("AT_EDGE:"):
+            return "AT_EDGE", label
+        return "JS_OK", label
+    if status == "FOCUSED":
+        return "FOCUSED", label
+    if res.startswith("NOT_OPEN:"):
+        return "NOT_OPEN", target or res[9:]
+    if res.startswith("CHROME_INTERNAL:"):
+        return "CHROME_INTERNAL", res[16:] or "New Tab"
+    return "NONE", ""
 
 
 def _mac_send_scroll_keys(direction: str, amount: int) -> tuple[bool, str]:
@@ -735,11 +1042,25 @@ def _scroll_once(direction: str = "down", amount: int = 1, target: str = "") -> 
             time.sleep(0.25)
             label = app_name
         else:
-            js_ok, label = _mac_chrome_find_and_scroll(direction, amount, target)
-            if js_ok:
+            outcome, label = _mac_chrome_find_and_scroll(direction, amount, target)
+            if outcome == "JS_OK":
                 where = f" on {label}" if label else ""
                 return f"Scrolled {direction}{where}."
-            if label:
+            if outcome == "AT_EDGE":
+                edge = "bottom" if direction in ("down", "bottom") else "top"
+                where = f" of {label}" if label else ""
+                return f"You're already at the {edge}{where}."
+            if outcome == "NOT_OPEN":
+                return (
+                    f"{label} isn't open in Chrome right now. "
+                    f"Say 'open {label}' first, or ask me to open {label} and scroll down."
+                )
+            if outcome == "CHROME_INTERNAL":
+                return (
+                    f"You're currently on Chrome's {label} page, which doesn't scroll. "
+                    "Tell me what to search or which site to open."
+                )
+            if outcome == "FOCUSED" and label:
                 time.sleep(0.18)
 
         ok, err = _mac_send_scroll_keys(direction, amount)
@@ -947,59 +1268,154 @@ def _youtube_find_top_video(query: str) -> tuple[str, str] | None:
     return None
 
 
-def _mac_open_in_chrome_tab(url: str, reuse_host: str = "") -> bool:
+_MAC_OPEN_CHROME_TAB_APPLESCRIPT = r'''
+on run argv
+  set targetUrl to item 1 of argv
+  set reuseHost to item 2 of argv
+  set keepPath to (item 3 of argv) is "1"
+  set reuseNewTab to (item 4 of argv) is "1"
+
+  tell application "Google Chrome"
+    activate
+    if (count of windows) is 0 then
+      make new window
+      if targetUrl is not "" then
+        set URL of active tab of front window to targetUrl
+      end if
+      return "NEW_WIN"
+    end if
+    if reuseHost is not "" then
+      repeat with w in windows
+        set idx to 0
+        repeat with t in tabs of w
+          set idx to idx + 1
+          set u to URL of t
+          if (u starts with "http") and (u contains reuseHost) then
+            if (not keepPath) and (targetUrl is not "") then
+              set URL of t to targetUrl
+            end if
+            set active tab index of w to idx
+            set index of w to 1
+            return "REUSED:" & (URL of t)
+          end if
+        end repeat
+      end repeat
+    end if
+    if reuseNewTab and (targetUrl is not "") then
+      set w1 to front window
+      set activeU to URL of active tab of w1
+      if (activeU starts with "chrome://newtab") or (activeU is "about:blank") then
+        set URL of active tab of w1 to targetUrl
+        return "REUSED_NEWTAB:" & targetUrl
+      end if
+    end if
+    tell front window
+      if targetUrl is not "" then
+        make new tab with properties {URL:targetUrl}
+      else
+        make new tab
+      end if
+    end tell
+    return "NEW_TAB:" & targetUrl
+  end tell
+end run
+'''
+
+
+def _mac_open_in_chrome_tab(
+    url: str,
+    reuse_host: str = "",
+    *,
+    keep_existing_path: bool = False,
+    reuse_newtab: bool = True,
+) -> bool:
     """Open *url* in an existing Chrome tab matching *reuse_host* (or a new tab) and focus it."""
     if sys.platform != "darwin":
-        webbrowser.open(url)
+        if url:
+            webbrowser.open(url)
         return True
-    safe_url = _escape_applescript(url)
-    safe_host = _escape_applescript(reuse_host)
-    script = f'''
-tell application "Google Chrome"
-  activate
-  if (count of windows) is 0 then
-    make new window
-    set URL of active tab of front window to "{safe_url}"
-    return "NEW_WIN"
-  end if
-  if "{safe_host}" is not "" then
-    repeat with w in windows
-      set idx to 0
-      repeat with t in tabs of w
-        set idx to idx + 1
-        if (URL of t) contains "{safe_host}" then
-          set URL of t to "{safe_url}"
-          set active tab index of w to idx
-          set index of w to 1
-          return "REUSED"
-        end if
-      end repeat
-    end repeat
-  end if
-  tell front window
-    make new tab with properties {{URL:"{safe_url}"}}
-  end tell
-  return "NEW_TAB"
-end tell
-'''
     try:
         proc = subprocess.run(
-            ["osascript", "-e", script],
+            [
+                "osascript",
+                "-",
+                url,
+                reuse_host,
+                "1" if keep_existing_path else "0",
+                "1" if reuse_newtab else "0",
+            ],
+            input=_MAC_OPEN_CHROME_TAB_APPLESCRIPT,
             capture_output=True,
             text=True,
             timeout=6,
             check=False,
         )
+        out = (proc.stdout or "").strip()
+        if ":" in out:
+            _remember_chrome_url(out.split(":", 1)[1].strip())
+        elif url:
+            _remember_chrome_url(url)
         return proc.returncode == 0
     except Exception:
-        webbrowser.open(url)
+        if url:
+            webbrowser.open(url)
         return True
+
+
+def _chrome_new_tab(url: str = "") -> str:
+    raw = str(url or "").strip()[:300]
+    target_url = ""
+    if raw:
+        if raw.startswith(("http://", "https://")):
+            target_url = raw
+        elif "." in raw.split()[0] and " " not in raw:
+            target_url = f"https://{raw}"
+        else:
+            mapped = _SITE_HOST_HINTS.get(raw.lower())
+            if mapped and "." in mapped:
+                target_url = f"https://www.{mapped}"
+            else:
+                target_url = f"https://www.google.com/search?q={quote_plus(raw)}"
+    _mac_open_in_chrome_tab(target_url, reuse_host="", reuse_newtab=False)
+    if target_url:
+        host = urlparse(target_url).hostname or raw
+        return f"Opened {host} in a new Chrome tab."
+    return "Opened a new tab in Chrome."
+
+
+def _chrome_search(query: str, new_tab: bool = True) -> str:
+    q = re.sub(
+        r"\s+(?:on|in)\s+(?:google\s+chrome|chrome|google|my\s+browser|the\s+browser|browser)\s*$",
+        "",
+        str(query or "").strip(),
+        flags=re.I,
+    )
+    q = re.sub(
+        r"^(?:on|in)\s+(?:google\s+chrome|chrome|google)\s+(?:for\s+)?",
+        "",
+        q,
+        flags=re.I,
+    ).strip(" .,!?")
+    if not q:
+        return _chrome_new_tab()
+    search_url = f"https://www.google.com/search?q={quote_plus(q)}"
+    _mac_open_in_chrome_tab(
+        search_url,
+        reuse_host="" if new_tab else "google.com/search",
+        keep_existing_path=False,
+        reuse_newtab=True,
+    )
+    return f"Searching Chrome for {q}."
 
 
 def _youtube_play(query: str, open_first: bool = True) -> str:
     query = str(query or "").strip()[:180]
     if not query:
-        _mac_open_in_chrome_tab("https://www.youtube.com", reuse_host="youtube.com")
+        _mac_open_in_chrome_tab(
+            "https://www.youtube.com",
+            reuse_host="youtube.com",
+            keep_existing_path=True,
+        )
         return "Opened YouTube."
     if open_first:
         hit = _youtube_find_top_video(query)
@@ -1019,86 +1435,17 @@ def _mac_chrome_run_js(
     js_code: str, target: str = "", *, activate: bool = False
 ) -> tuple[bool, str]:
     """Run *js_code* on a matching (or active non-Moxa) Google Chrome tab."""
-    if sys.platform != "darwin":
-        return False, "macOS Chrome only"
-    hint = _SITE_HOST_HINTS.get(target.lower(), target.lower()) if target else ""
-    safe_hint = _escape_applescript(hint)
-    safe_js = _escape_applescript(js_code)
-    act_line = "set active tab index of targetWin to targetTabIdx\n  set index of targetWin to 1\n  activate" if activate else ""
-    script = f'''
-tell application "System Events"
-  if not (exists process "Google Chrome") then return "ERR:Google Chrome is not open"
-end tell
-tell application "Google Chrome"
-  if (count of windows) is 0 then return "ERR:No Chrome window is open"
-  set targetWin to missing value
-  set targetTabIdx to 0
-  set hintStr to "{safe_hint}"
-  if hintStr is not "" then
-    repeat with w in windows
-      set idx to 0
-      repeat with t in tabs of w
-        set idx to idx + 1
-        if ((URL of t) contains hintStr) or ((title of t) contains hintStr) then
-          set targetWin to w
-          set targetTabIdx to idx
-          exit repeat
-        end if
-      end repeat
-      if targetWin is not missing value then exit repeat
-    end repeat
-  end if
-  if targetWin is missing value then
-    set w1 to front window
-    set activeU to URL of active tab of w1
-    if (activeU contains "127.0.0.1:5173/moxa") or (activeU contains "localhost:5173/moxa") then
-      repeat with w in windows
-        set idx to 0
-        repeat with t in tabs of w
-          set idx to idx + 1
-          set u to URL of t
-          if (u does not contain "127.0.0.1:5173/moxa") and (u does not contain "localhost:5173/moxa") and (u starts with "http") then
-            set targetWin to w
-            set targetTabIdx to idx
-            exit repeat
-          end if
-        end repeat
-        if targetWin is not missing value then exit repeat
-      end repeat
-    else
-      set targetWin to w1
-      set targetTabIdx to active tab index of w1
-    end if
-  end if
-  if targetWin is missing value then return "ERR:No matching Chrome tab found"
-  {act_line}
-  try
-    set res to execute tab targetTabIdx of targetWin javascript "{safe_js}"
-    return "OK:" & (res as text)
-  on error errMsg
-    return "ERR:" & errMsg
-  end try
-end tell
-'''
-    try:
-        proc = subprocess.run(
-            ["osascript", "-e", script],
-            capture_output=True,
-            text=True,
-            timeout=8,
-            check=False,
-        )
-        out = (proc.stdout or "").strip()
-        if out.startswith("OK:"):
-            return True, out[3:].strip()
-        if out.startswith("ERR:"):
-            return False, out[4:].strip()
-        return False, (proc.stderr or "AppleScript error").strip()
-    except Exception as exc:
-        return False, str(exc)
+    status, _url, _title, res = _mac_chrome_exec_js(
+        js_code, target=target, activate=activate
+    )
+    if status == "OK":
+        return True, res
+    return False, res or status
 
 
-def _chrome_click_item(query: str = "", index: int = 0, target: str = "") -> str:
+def _chrome_click_item(
+    query: str = "", index: int = 0, target: str = "", *, strict: bool = False
+) -> str:
     query = str(query or "").strip()[:140]
     index = int(index or 0)
     if query and _RISKY_CLICK_RE.search(query):
@@ -1106,10 +1453,42 @@ def _chrome_click_item(query: str = "", index: int = 0, target: str = "") -> str
             f"I won't automatically click '{query}' because it looks like a purchase, "
             "post, send, or destructive action. Please click that one yourself."
         )
-    js_payload = json.dumps({"query": query.lower(), "index": index})
+    js_payload = json.dumps({"query": query.lower(), "index": index, "strict": strict})
     js = (
         f"(() => {{ const cfg = {js_payload}; "
-        "const vis = el => { const r = el.getBoundingClientRect(); return r.width > 5 && r.height > 5; }; "
+        "const vis = el => { "
+        "  const r = el.getBoundingClientRect(); "
+        "  if (r.width < 12 || r.height < 12) return false; "
+        "  const st = getComputedStyle(el); "
+        "  return st.visibility !== 'hidden' && st.display !== 'none' && parseFloat(st.opacity || '1') > 0; "
+        "}; "
+        "const inView = el => { const r = el.getBoundingClientRect(); return r.bottom > 30 && r.top < window.innerHeight - 15; }; "
+        "const stopW = new Set(['the','a','an','of','to','in','on','for','and','or','my','this','that','with','about','from','at','by','is','are']); "
+        "const qWords = cfg.query ? cfg.query.split(/[^a-z0-9]+/).filter(w => w.length >= 2 && !stopW.has(w)) : []; "
+        "const scoreText = (label, href) => { "
+        "  if (!cfg.query) return 0; "
+        "  const t = (label || '').toLowerCase(); "
+        "  const h = (href || '').toLowerCase(); "
+        "  if (t === cfg.query) return 1000; "
+        "  if (t.includes(cfg.query)) return 500 + cfg.query.length; "
+        "  if (!qWords.length) return 0; "
+        "  const titleHits = qWords.filter(w => t.includes(w)).length; "
+        "  const allHits = qWords.filter(w => t.includes(w) || h.includes(w)).length; "
+        "  if (cfg.strict) { "
+        "    if (titleHits === qWords.length) return 300 + titleHits * 20; "
+        "    if (qWords.length >= 2 && titleHits >= qWords.length - 1 && allHits === qWords.length) return 220; "
+        "    return 0; "
+        "  } "
+        "  if (allHits === 0) return 0; "
+        "  const ratio = allHits / qWords.length; "
+        "  if (qWords.length >= 2 && ratio < 0.5) return 0; "
+        "  return titleHits * 40 + allHits * 15; "
+        "}; "
+        "const openPick = pick => { "
+        "  pick.el.scrollIntoView({ block: 'center', behavior: 'instant' }); "
+        "  pick.el.click(); "
+        "  return 'Opened ' + pick.label.slice(0, 110); "
+        "}; "
         "const isYT = location.hostname.includes('youtube.com'); "
         "if (isYT) { "
         "  const badT = t => !t || t.length < 5 || /^(watch|\\d+:\\d+(:\\d+)?)$/i.test(t); "
@@ -1119,37 +1498,88 @@ def _chrome_click_item(query: str = "", index: int = 0, target: str = "") -> str
         "    const label = (v.title || v.innerText || v.getAttribute('aria-label') || '').replace(/\\s+/g, ' ').trim(); "
         "    if (badT(label)) continue; "
         "    const key = v.href.split('&')[0]; "
-        "    if (!seen.has(key)) { seen.add(key); dedup.push({el: v, label}); } "
+        "    if (!seen.has(key)) { seen.add(key); dedup.push({el: v, label, href: v.href}); } "
         "  } "
-        "  if (cfg.index >= 1 && dedup[cfg.index - 1]) { "
-        "    const pick = dedup[cfg.index - 1]; "
-        "    pick.el.click(); return 'Opened ' + pick.label; "
+        "  if (cfg.index >= 1) { "
+        "    const viewList = window.scrollY > 300 ? dedup.filter(d => inView(d.el)) : dedup; "
+        "    const pick = viewList[cfg.index - 1] || dedup[cfg.index - 1]; "
+        "    if (pick) return openPick(pick); "
         "  } "
         "  if (cfg.query) { "
-        "    const words = cfg.query.split(/\\s+/).filter(w => w.length >= 2); "
-        "    let best = null, bestScore = 0; "
+        "    let best = null, bestSc = 0; "
         "    for (const v of dedup) { "
-        "      const t = v.label.toLowerCase(); "
-        "      const sc = words.filter(w => t.includes(w)).length; "
-        "      if (sc > bestScore) { bestScore = sc; best = v; } "
+        "      const sc = scoreText(v.label, v.href) + (inView(v.el) ? 10 : 0); "
+        "      if (sc > bestSc) { bestSc = sc; best = v; } "
         "    } "
-        "    if (best) { best.el.click(); return 'Opened ' + best.label; } "
+        "    if (best && bestSc > 0) return openPick(best); "
         "  } "
         "} "
+        "const isGoogle = /(^|\\.)google\\./i.test(location.hostname) && location.pathname.startsWith('/search'); "
+        "const links = []; const seenHref = new Set(); "
+        "if (isGoogle) { "
+        "  const h3s = Array.from(document.querySelectorAll('#rso a h3, #search a h3, main a h3, a h3')); "
+        "  for (const h3 of h3s) { "
+        "    const a = h3.closest('a[href]'); "
+        "    if (!a || !vis(a) || !a.href || !a.href.startsWith('http')) continue; "
+        "    if (/^https?:\\/\\/(www\\.)?google\\.[^/]+\\/(search|preferences|advanced_search|imgres)/i.test(a.href)) continue; "
+        "    const label = (h3.innerText || a.innerText || '').replace(/\\s+/g, ' ').trim(); "
+        "    const key = a.href.split('#')[0]; "
+        "    if (label.length >= 2 && !seenHref.has(key)) { seenHref.add(key); links.push({el: a, label, href: a.href}); } "
+        "  } "
+        "} "
+        "if (!links.length) { "
+        "  const navJunk = /^(skip to|home|menu|sign in|log in|login|sign up|privacy|terms|cookies|help|about|settings|more|next|previous|close|cancel|back)$/i; "
+        "  const root = document.querySelector('main, [role=\"main\"], article, #content, #rso') || document.body; "
+        "  const collectFrom = container => { "
+        "    for (const a of container.querySelectorAll('a[href]')) { "
+        "      if (!vis(a)) continue; "
+        "      const href = a.href || ''; "
+        "      if (!href.startsWith('http')) continue; "
+        "      if (a.closest('header, nav, footer') && container === document.body) continue; "
+        "      const heading = a.querySelector('h1, h2, h3, h4, span[dir=\"auto\"]'); "
+        "      const label = ((heading ? heading.innerText : '') || a.innerText || a.getAttribute('aria-label') || a.title || '').replace(/\\s+/g, ' ').trim(); "
+        "      if (label.length < 3 || navJunk.test(label)) continue; "
+        "      const key = href.split('#')[0]; "
+        "      if (!seenHref.has(key)) { seenHref.add(key); links.push({el: a, label, href}); } "
+        "    } "
+        "  }; "
+        "  collectFrom(root); "
+        "  if (!links.length && root !== document.body) collectFrom(document.body); "
+        "} "
+        "if (cfg.index >= 1) { "
+        "  const viewLinks = window.scrollY > 250 ? links.filter(d => inView(d.el)) : links; "
+        "  const pick = viewLinks[cfg.index - 1] || links[cfg.index - 1]; "
+        "  if (pick) return openPick(pick); "
+        "} "
         "if (cfg.query) { "
-        "  const els = Array.from(document.querySelectorAll('a, button, [role=\"button\"], [role=\"link\"]')).filter(vis); "
-        "  const hit = els.find(el => (el.innerText || el.getAttribute('aria-label') || el.title || '').toLowerCase().includes(cfg.query)); "
-        "  if (hit) { const label = (hit.innerText || hit.getAttribute('aria-label') || hit.title || cfg.query).trim().slice(0, 80); hit.click(); return 'Clicked ' + label; } "
+        "  let best = null, bestSc = 0; "
+        "  for (const item of links) { "
+        "    const sc = scoreText(item.label, item.href) + (inView(item.el) ? 10 : 0); "
+        "    if (sc > bestSc) { bestSc = sc; best = item; } "
+        "  } "
+        "  if (best && bestSc > 0) return openPick(best); "
+        "  const btns = Array.from(document.querySelectorAll('a, button, [role=\"button\"], [role=\"link\"]')).filter(vis); "
+        "  for (const b of btns) { "
+        "    const label = (b.innerText || b.getAttribute('aria-label') || b.title || '').replace(/\\s+/g, ' ').trim(); "
+        "    if (!label) continue; "
+        "    const sc = scoreText(label, b.href || ''); "
+        "    if (sc > bestSc) { bestSc = sc; best = { el: b, label }; } "
+        "  } "
+        "  if (best && bestSc > 0) { best.el.click(); return 'Clicked ' + best.label.slice(0, 90); } "
         "} "
         "return 'NOT_FOUND'; })()"
     )
     ok, res = _mac_chrome_run_js(js, target=target, activate=True)
     if ok and res and res != "NOT_FOUND":
         return f"{res}."
-    if query and (target.lower() in ("youtube", "yt") or not target):
-        # Fallback: search YouTube directly and play the matching video
+    if strict:
+        return ""
+    if query and target.lower() in ("youtube", "yt"):
+        # Fallback only when explicitly targeting YouTube
         return _youtube_play(query, open_first=True)
-    return f"I couldn't find that item on the current page ({res})."
+    if not ok and res.startswith("CHROME_INTERNAL:"):
+        return "You're on Chrome's New Tab page — search for something first before opening a link."
+    return "I couldn't find that link on the current Chrome page."
 
 
 def _youtube_control(action: str) -> str:
@@ -1188,6 +1618,18 @@ def _chrome_read_tab(target: str = "") -> dict[str, Any]:
         "    if (vids.length >= 12) break; "
         "  } "
         "  out.videos = vids; "
+        "} else { "
+        "  const seen = new Set(); const links = []; "
+        "  const sel = /(^|\\.)google\\./i.test(location.hostname) && location.pathname.startsWith('/search') ? '#rso a h3, #search a h3, a h3' : 'main a[href], article a[href], a[href]'; "
+        "  for (const node of document.querySelectorAll(sel)) { "
+        "    const a = node.tagName === 'A' ? node : node.closest('a[href]'); "
+        "    if (!a || !a.href || !a.href.startsWith('http')) continue; "
+        "    const t = (node.innerText || a.innerText || a.title || '').replace(/\\s+/g, ' ').trim(); "
+        "    const k = a.href.split('#')[0]; "
+        "    if (t.length >= 3 && !seen.has(k)) { seen.add(k); links.push({ index: links.length + 1, title: t.slice(0, 100), url: k }); } "
+        "    if (links.length >= 10) break; "
+        "  } "
+        "  if (links.length) out.links = links; "
         "} "
         "out.text = (document.body.innerText || '').replace(/\\s+/g, ' ').trim().slice(0, 2800); "
         "return JSON.stringify(out); })()"
@@ -1237,11 +1679,14 @@ def run(name: str, args: dict[str, Any], said: str) -> Any:
             return "Nothing to open."
         looks_url = "." in raw.split()[0] and " " not in raw
         if not looks_url:
+            if sys.platform == "darwin":
+                return _chrome_search(raw, new_tab=True)
             webbrowser.open(f"https://www.google.com/search?q={quote_plus(raw)}")
             return f"Searching Google for {raw}."
         url = raw if raw.startswith(("http://", "https://")) else f"https://{raw}"
-        host = (urlparse(url).hostname or "").lower()
-        if urlparse(url).scheme not in ("http", "https") or not host:
+        parsed = urlparse(url)
+        host = (parsed.hostname or "").lower()
+        if parsed.scheme not in ("http", "https") or not host:
             return "That isn't a web address I can open."
         base = host.removeprefix("www.")
         host_parts = [p for p in base.split(".")[:-1] if len(p) >= 2]
@@ -1257,7 +1702,16 @@ def run(name: str, args: dict[str, Any], said: str) -> Any:
             or base.split(".")[0] in said.lower()
             or any(p in said.lower() for p in host_parts)
         ):
-            webbrowser.open(url)
+            if sys.platform == "darwin":
+                is_home = parsed.path in ("", "/") and not parsed.query
+                _mac_open_in_chrome_tab(
+                    url,
+                    reuse_host=base if is_home else "",
+                    keep_existing_path=is_home,
+                    reuse_newtab=True,
+                )
+            else:
+                webbrowser.open(url)
             return f"Opened {host}."
         # Not named by the user: could be injected (data exfiltration via URL).
         return {
@@ -1381,11 +1835,21 @@ def run(name: str, args: dict[str, Any], said: str) -> Any:
             open_first=bool(args.get("open_first", True)),
         )
 
+    if name == "chrome_new_tab":
+        return _chrome_new_tab(str(args.get("url") or ""))
+
+    if name == "chrome_search":
+        return _chrome_search(
+            query=str(args.get("query") or ""),
+            new_tab=bool(args.get("new_tab", True)),
+        )
+
     if name == "chrome_click_item":
         return _chrome_click_item(
             query=str(args.get("query") or ""),
             index=int(args.get("index") or 0),
             target=str(args.get("target") or ""),
+            strict=bool(args.get("strict", False)),
         )
 
     if name == "youtube_control":

@@ -644,8 +644,8 @@ _GUARD_INTRO = (
     "You have tools for live data (get_weather, get_news, web_search), Gmail (check_email, draft_email), "
     "Google Classroom updates (check_classroom), "
     "the user's computer app usage (app_usage), and system control (open_app, open_website, focus_moxa_ui, "
-    "switch_chrome_tab, youtube_play, chrome_click_item, youtube_control, chrome_read_tab, scroll_screen, auto_scroll, "
-    "system_status, close_app, clean_temp_files, startup_apps, set_startup_app), and Moxa's own browser "
+    "switch_chrome_tab, chrome_new_tab, chrome_search, youtube_play, chrome_click_item, youtube_control, chrome_read_tab, "
+    "scroll_screen, auto_scroll, system_status, close_app, clean_temp_files, startup_apps, set_startup_app), and Moxa's own browser "
     "(browser_open, browser_read, browser_scroll, browser_click, browser_type, browser_key, browser_devtools) "
     "for reading, scrolling, clicking and typing on websites. "
 )
@@ -1436,19 +1436,97 @@ _ORDINAL_MAP: dict[str, int] = {
     "5": 5,
     "sixth": 6,
     "6th": 6,
+    "six": 6,
     "6": 6,
+    "seventh": 7,
+    "7th": 7,
+    "seven": 7,
+    "7": 7,
+    "eighth": 8,
+    "8th": 8,
+    "eight": 8,
+    "8": 8,
+    "ninth": 9,
+    "9th": 9,
+    "nine": 9,
+    "9": 9,
+    "tenth": 10,
+    "10th": 10,
+    "ten": 10,
+    "10": 10,
 }
+
+_ORD_RE = r"(first|second|third|fourth|fifth|sixth|seventh|eighth|ninth|tenth|1st|2nd|3rd|4th|5th|6th|7th|8th|9th|10th|10|[1-9])"
 
 
 def _clean_scroll_target(raw: str) -> str:
     t = re.sub(
-        r"\b(my|the|this|on|in|feed|news\s*feed|page|screen|window|tab|a\s+bit|a\s+little|a\s+lot|more|again|slowly|slow|fast|faster|quickly)\b",
+        r"\b(my|the|this|current|active|on|in|google\s+chrome|chrome|browser|feed|news\s*feed|newsfeed|"
+        r"page|screen|window|tab|site|website|web|reel|reels|post|posts|short|shorts|results?|search\s+results?|"
+        r"a\s+bit|a\s+little|a\s+lot|more|again|slowly|slow|fast|faster|quickly)\b",
         " ",
         raw or "",
         flags=re.I,
     )
     t = re.sub(r"\b\d+\s*(?:times?|pages?|steps?)\b", " ", t, flags=re.I)
     return re.sub(r"\s+", " ", t).strip(" .,!?")
+
+
+def _open_and_scroll_instant(
+    site_raw: str, direction: str = "down", *, auto: bool = False
+) -> str:
+    from moxa_persona.server import pc_control
+
+    site = site_raw.strip().lower()
+    kind, args = _open_url_or_app_instant(site)
+    if kind == "open_website":
+        pc_control.run("open_website", args, f"open {site}")
+        time.sleep(0.45)
+    hint = pc_control._normalize_chrome_hint(site) or site
+    if auto:
+        return str(
+            pc_control.run(
+                "auto_scroll",
+                {"action": "start", "direction": direction, "speed": "normal", "target": hint},
+                f"auto scroll {direction} {site}",
+            )
+        )
+    return str(
+        pc_control.run(
+            "scroll_screen",
+            {"direction": direction, "amount": 1, "target": hint},
+            f"scroll {direction} {site}",
+        )
+    )
+
+
+def _scroll_and_click_instant(
+    direction: str,
+    *,
+    index: int = 0,
+    query: str = "",
+    target: str = "",
+) -> str:
+    from moxa_persona.server import pc_control
+
+    s_res = str(
+        pc_control.run(
+            "scroll_screen",
+            {"direction": direction, "amount": 1, "target": target},
+            f"scroll {direction}",
+        )
+    )
+    time.sleep(0.2)
+    c_res = str(
+        pc_control.run(
+            "chrome_click_item",
+            {"index": index, "query": query, "target": target},
+            f"open {query or index}",
+        )
+    )
+    if s_res.startswith("Scrolled"):
+        return f"{s_res} {c_res}"
+    return c_res
 
 
 def _parse_scroll_instant(text: str) -> tuple[str, dict[str, Any]]:
@@ -1628,8 +1706,10 @@ _INSTANT: list[tuple[re.Pattern[str], Any]] = [
     ),
     (
         re.compile(
-            r"(what('?s| is) on|describe|read|look at|check) (my |the )?screen( right now| now)?"
-            r"|what am i (looking at|seeing)( right now)?",
+            r"(?:tell me )?(what('?s| is) on|describe|read|look at|check) (my |the )?screen( right now| now)?"
+            r"|what (?:am i|are you) (?:looking at|seeing|watching)(?: on (?:my |the )?screen)?( right now)?"
+            r"|what do you see(?: on (?:my |the )?screen)?( right now)?"
+            r"|can you see (?:my |the )?screen",
             re.I,
         ),
         lambda m: ("read_screen", {"question": "What is on this screen?"}),
@@ -1738,6 +1818,32 @@ _INSTANT: list[tuple[re.Pattern[str], Any]] = [
     ),
     (
         re.compile(
+            r"(?:open|create|make|start)\s+(?:a\s+)?new\s+(?:chrome\s+)?tab\s+and\s+search(?:\s+for)?\s+(.{2,160})"
+            r"|new\s+(?:chrome\s+)?tab\s+and\s+search(?:\s+for)?\s+(.{2,160})",
+            re.I,
+        ),
+        lambda m: (
+            "chrome_search",
+            {"query": (m.group(1) or m.group(2) or "").strip(), "new_tab": True},
+        ),
+    ),
+    (
+        re.compile(
+            r"(?:open|load|visit)\s+(.{2,120}?)\s+in\s+(?:a\s+)?new\s+(?:chrome\s+)?tab",
+            re.I,
+        ),
+        lambda m: ("chrome_new_tab", {"url": m.group(1).strip()}),
+    ),
+    (
+        re.compile(
+            r"(?:(?:open|create|make|start)\s+)?(?:a\s+)?(?:new\s+(?:google\s+)?(?:chrome\s+)?tab|chrome\s+new\s+tab)"
+            r"(?:\s+(?:in|on)\s+(?:google\s+)?chrome)?",
+            re.I,
+        ),
+        lambda m: ("chrome_new_tab", {}),
+    ),
+    (
+        re.compile(
             r"(?:play|open|watch)\s+(?:the\s+)?(?:video\s+(?:about|called|named|titled)\s+)?(.{2,140}?)\s+on\s+youtube"
             r"|search\s+(?:youtube\s+for\s+)?(.{2,140}?)(?:\s+on\s+youtube)?\s+and\s+(?:play|open|watch)(?:\s+(?:it|the\s+first\s+video|the\s+top\s+video))?"
             r"|youtube\s+(?:play|watch)\s+(.{2,140})",
@@ -1766,7 +1872,31 @@ _INSTANT: list[tuple[re.Pattern[str], Any]] = [
     ),
     (
         re.compile(
-            r"(?:open|play|click|watch)\s+(?:the\s+)?(first|second|third|fourth|fifth|sixth|1st|2nd|3rd|4th|5th|6th|[1-6])\s+(?:youtube\s+)?video",
+            rf"scroll\s+(down|up)\s+and\s+(?:open|click|play|watch)\s+(?:the\s+)?{_ORD_RE}\s+"
+            r"(?:(?:youtube|google|chrome|search)\s+)?(video|link|result|website|site|post|article|item)",
+            re.I,
+        ),
+        lambda m: _scroll_and_click_instant(
+            m.group(1).lower(),
+            index=_ORDINAL_MAP.get(m.group(2).lower(), 1),
+            target="youtube" if m.group(3).lower() == "video" else "",
+        ),
+    ),
+    (
+        re.compile(
+            r"(?:open|go\s+to|switch\s+to|visit)\s+(?:my\s+)?(facebook|fb|linkedin|instagram|insta|ig|youtube|yt|reddit|twitter|x)"
+            r"(?:\s+(?:feed|news\s*feed|page|reels?))?\s+and\s+(?:(auto[\s-]?))?scroll(?:\s+(down|up))?",
+            re.I,
+        ),
+        lambda m: _open_and_scroll_instant(
+            m.group(1),
+            direction=(m.group(3) or "down").lower(),
+            auto=bool(m.group(2)),
+        ),
+    ),
+    (
+        re.compile(
+            rf"(?:open|play|click|watch)\s+(?:the\s+)?{_ORD_RE}\s+(?:youtube\s+)?video",
             re.I,
         ),
         lambda m: (
@@ -1786,10 +1916,57 @@ _INSTANT: list[tuple[re.Pattern[str], Any]] = [
     ),
     (
         re.compile(
-            r"(?:search(?:\s+google)?|google)\s+(?:for\s+)?(.{2,160})",
+            rf"(?:open|click|select|visit|go\s+to)\s+(?:the\s+)?{_ORD_RE}\s+"
+            r"(?:(?:chrome|google|search|web)\s+)?(?:link|result|website|site|page|post|article|item)"
+            r"(?:\s+(?:on|in)\s+(?:google\s+)?chrome)?",
             re.I,
         ),
-        lambda m: ("open_website", {"url_or_search": m.group(1).strip()}),
+        lambda m: (
+            "chrome_click_item",
+            {"index": _ORDINAL_MAP.get(m.group(1).lower(), 1), "target": ""},
+        ),
+    ),
+    (
+        re.compile(
+            r"(?:open|click)\s+(?:the\s+)?(?:link|result)\s+(?:number\s+)?(10|[1-9])",
+            re.I,
+        ),
+        lambda m: (
+            "chrome_click_item",
+            {"index": int(m.group(1)), "target": ""},
+        ),
+    ),
+    (
+        re.compile(
+            r"(?:open|click|visit)\s+(?:the\s+)?(?:chrome\s+|google\s+|web\s+)?(?:link|result|post|article|button)\s+"
+            r"(?:for\s+|about\s+|called\s+|named\s+|titled\s+|to\s+|on\s+)?(.{2,120})"
+            r"|(?:open|click)\s+(?:the\s+)?(.{2,100}?)\s+(?:link|result|button)"
+            r"|click\s+(?:on\s+)?(?:the\s+)?(.{2,100})",
+            re.I,
+        ),
+        lambda m: (
+            "chrome_click_item",
+            {"query": (m.group(1) or m.group(2) or m.group(3) or "").strip(), "target": ""},
+        ),
+    ),
+    (
+        re.compile(
+            r"(?:open|go\s+to)\s+(?:google\s+)?chrome\s+and\s+search(?:\s+for)?\s+(.{2,160})"
+            r"|(?:google\s+)?chrome\s+search(?:\s+for)?\s+(.{2,160})"
+            r"|search\s+(?:on|in)\s+(?:google\s+)?chrome(?:\s+for)?\s+(.{2,160})"
+            r"|search(?:\s+for)?\s+(.{2,160}?)\s+(?:on|in)\s+(?:google\s+)?chrome"
+            r"|(?:search(?:\s+google)?|google)\s+(?:for\s+)?(.{2,160})",
+            re.I,
+        ),
+        lambda m: (
+            "chrome_search",
+            {
+                "query": (
+                    m.group(1) or m.group(2) or m.group(3) or m.group(4) or m.group(5) or ""
+                ).strip(),
+                "new_tab": True,
+            },
+        ),
     ),
     (
         re.compile(
@@ -1805,6 +1982,37 @@ _INSTANT: list[tuple[re.Pattern[str], Any]] = [
             re.I,
         ),
         lambda m: _parse_autoscroll_instant(m.group(0)),
+    ),
+    (
+        re.compile(
+            r"(?:go|move|swipe)\s+(down|up)(?:\s+(?:on\s+|in\s+)?(.{2,40}))?"
+            r"|next\s+(?:reel|post|short)"
+            r"|(?:previous|prev|last)\s+(?:reel|post|short)"
+            r"|scroll(?:\s+(?:a\s+bit|a\s+little))?",
+            re.I,
+        ),
+        lambda m: (
+            "scroll_screen",
+            {
+                "direction": (
+                    "up"
+                    if re.search(r"\b(up|previous|prev|last)\b", m.group(0), re.I)
+                    else "down"
+                ),
+                "amount": 1,
+                "target": _clean_scroll_target(m.group(2) or ""),
+            },
+        ),
+    ),
+    (
+        re.compile(
+            r"scroll\s+(?:my\s+|the\s+)?(facebook|fb|linkedin|instagram|insta|ig|youtube|yt|chrome|google\s+chrome|feed|news\s*feed|page)(?:\s+(?:feed|news\s*feed|page|reels?))?",
+            re.I,
+        ),
+        lambda m: (
+            "scroll_screen",
+            {"direction": "down", "amount": 1, "target": _clean_scroll_target(m.group(1))},
+        ),
     ),
     (
         re.compile(
@@ -1855,12 +2063,28 @@ def _instant(conv: str, said: str) -> str | None:
             from moxa_persona.server import pc_control
 
             key = args["name"].lower()
-            # Only well-known apps; anything else ("open wikipedia and press F12") needs the model.
+            # Only well-known apps; anything else ("open wikipedia and press F12") needs the model,
+            # UNLESS it matches a visible link/video currently open in Chrome (e.g. "open system design").
             if (
                 key not in pc_control._ALIASES
                 and key not in pc_control._MAC_ALIASES
                 and key not in pc_control._start_menu_shortcuts()
             ):
+                if (
+                    sys.platform == "darwin"
+                    and 2 <= len(key) <= 70
+                    and len(key.split()) <= 6
+                    and " and " not in f" {key} "
+                    and not re.search(
+                        r"\b(mail|email|inbox|file|folder|document|pdf|browser|f12|devtools|settings)\b",
+                        key,
+                    )
+                ):
+                    clicked = pc_control._chrome_click_item(
+                        query=args["name"], strict=True
+                    )
+                    if clicked:
+                        return clicked
                 return None
         result = _run_tool(conv, name, args, said)
         return _FINAL.pop(conv, result)  # read_screen's private answer
@@ -1904,6 +2128,7 @@ _NEWS_Q = re.compile(
 _NEWS_STOP = re.compile(
     r"\b(about|today'?s?|today|tonight|this (?:morning|evening|week)|latest|recent|"
     r"top|breaking|current|the|some|any|give|tell|show|me|us|what'?s|what|is|are|"
+    r"and|or|can|could|would|will|you|hey|ok|okay|moxa|moksha|check|find|get|read|fetch|"
     r"news|headlines?|stories|updates?|events?|happening|right now|now|please|in|on|for|of|from)\b",
     re.I,
 )

@@ -14,7 +14,7 @@ const SKILLS: Array<[string, string, string]> = [
   ['Everyday', 'Weather, web search, news, reminders, your Google Calendar, a morning brief', '“Moxa, remind me at 6 to call mom”'],
   ['Mail', 'Reads your unread Gmail and drafts replies; nothing is sent until you say yes', '“Moxa, any new email?”'],
   ['Your Mac / PC', 'Opens and closes apps and sites, finds and moves files, music and volume, lock, sleep, system status', '“Moxa, open Spotify and turn the volume up”'],
-  ['Online + Local', 'Uses cloud models online, and falls back seamlessly offline to local Ollama llama3.2:3b + Apple Silicon MLX male voice', '“Moxa, switch to local offline mode”'],
+  ['Online + Local', 'Uses cloud models online, and falls back seamlessly offline to local Ollama + Apple Silicon MLX male voice', '“Moxa, switch to local offline mode”'],
   ['Memory', 'Remembers facts you tell it, recalls or forgets them', '“Moxa, remember I prefer concise answers”'],
   ['Security', 'Bug-bounty recon on programs you are authorized for, with findings and a report', '“Moxa, start a bug bounty on example.com”'],
   ['Your voice', 'Answers only your voice once it has learned it. Reset it any time in Settings', '“Moxa, learn my voice” · “forget my voice”'],
