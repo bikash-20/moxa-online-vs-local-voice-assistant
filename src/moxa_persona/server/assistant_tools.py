@@ -431,28 +431,29 @@ def read_screen(question: str) -> str:
     img.thumbnail((896, 896))
     buf = io.BytesIO()
     img.convert("RGB").save(buf, "JPEG", quality=70)
-    r = httpx.post(
-        f"{LOCAL_URL}/api/chat",
-        timeout=180,
-        json={
-            "model": VISION_MODEL,
-            "stream": False,
-            "think": False,
-            "keep_alive": VISION_KEEP,
-            "options": {
-                "num_ctx": 8192,
-                "num_gpu": int(os.environ.get("ULTRON_NUM_GPU", "999")),
-            },
-            "messages": [
-                {
-                    "role": "user",
-                    "content": (question or "Describe what is on this screen.")
-                    + " Answer briefly in plain English.",
-                    "images": [base64.b64encode(buf.getvalue()).decode()],
-                }
-            ],
+    payload: dict[str, Any] = {
+        "model": VISION_MODEL,
+        "stream": False,
+        "keep_alive": VISION_KEEP,
+        "options": {
+            "num_ctx": 8192,
+            "num_gpu": int(os.environ.get("ULTRON_NUM_GPU", "999")),
         },
-    )
+        "messages": [
+            {
+                "role": "user",
+                "content": (question or "Describe what is on this screen.")
+                + " Answer briefly in plain English.",
+                "images": [base64.b64encode(buf.getvalue()).decode()],
+            }
+        ],
+    }
+    if re.search(r"(qwen3|deepseek-r1|nemotron|qwq|gpt-oss)", VISION_MODEL, re.I):
+        payload["think"] = False
+    r = httpx.post(f"{LOCAL_URL}/api/chat", timeout=180, json=payload)
+    if r.status_code == 400 and "think" in payload:
+        payload.pop("think", None)
+        r = httpx.post(f"{LOCAL_URL}/api/chat", timeout=180, json=payload)
     r.raise_for_status()
     return (r.json().get("message", {}).get("content") or "").strip()
 

@@ -820,18 +820,26 @@ def _generate_code(
 
     # 2. Local Offline Fallback: Ollama (always works offline)
     try:
+        local_body: dict[str, Any] = {
+            "model": moxa_brain.LOCAL_MODEL,
+            "messages": messages,
+            "max_tokens": 1800,
+            "temperature": 0.2,
+            **moxa_brain._local_think_kwargs(moxa_brain.LOCAL_MODEL),
+        }
         r = httpx.post(
             f"{moxa_brain.LOCAL_URL}/v1/chat/completions",
-            json={
-                "model": moxa_brain.LOCAL_MODEL,
-                "messages": messages,
-                "max_tokens": 1800,
-                "temperature": 0.2,
-                "think": False,
-                "reasoning_effort": "none",
-            },
+            json=local_body,
             timeout=120,
         )
+        if r.status_code == 400 and "think" in local_body:
+            local_body.pop("think", None)
+            local_body.pop("reasoning_effort", None)
+            r = httpx.post(
+                f"{moxa_brain.LOCAL_URL}/v1/chat/completions",
+                json=local_body,
+                timeout=120,
+            )
         r.raise_for_status()
         raw = (r.json()["choices"][0]["message"].get("content") or "").strip()
         if len(raw) >= 15:

@@ -747,20 +747,79 @@ def persona(text: str) -> str:
     return OmniRouteEngine._persona(text)
 
 
+_LOCAL_TOOL_NAMES: frozenset[str] = frozenset(
+    {
+        "get_weather",
+        "get_news",
+        "web_search",
+        "check_email",
+        "check_classroom",
+        "draft_email",
+        "calendar_events",
+        "set_reminder",
+        "list_reminders",
+        "remember",
+        "recall",
+        "open_app",
+        "open_website",
+        "chrome_new_tab",
+        "chrome_search",
+        "scroll_screen",
+        "chrome_click_item",
+        "youtube_play",
+        "read_screen",
+        "vscode_open",
+        "vscode_create_folder",
+        "vscode_create_file",
+        "vscode_write_code",
+        "vscode_delete_file",
+        "vscode_delete_folder",
+        "vscode_run_file",
+    }
+)
+_THINKING_MODEL_RE = re.compile(
+    r"(qwen3|deepseek-r1|nemotron|qwq|gpt-oss|cogito|openthinker|r1)", re.I
+)
+
+
+def _local_tools_enabled() -> bool:
+    return os.environ.get("MOXA_LOCAL_TOOLS", "1").strip().lower() not in (
+        "0",
+        "false",
+        "no",
+        "off",
+    )
+
+
+def _local_tools() -> list[dict[str, Any]]:
+    return [t for t in _tools() if t["function"]["name"] in _LOCAL_TOOL_NAMES]
+
+
+def _local_think_kwargs(model: str) -> dict[str, Any]:
+    """Only send think=False on models with a thinking mode (avoids 400 on non-thinking models)."""
+    if _THINKING_MODEL_RE.search(model or ""):
+        return {"think": False, "reasoning_effort": "none"}
+    return {}
+
+
 def _merge_system_messages(
-    messages: list[dict[str, Any]], *, local_only: bool = False
+    messages: list[dict[str, Any]],
+    *,
+    local_only: bool = False,
+    keep_tool_history: bool = False,
 ) -> list[dict[str, Any]]:
     """Collapse multiple leading system prompts into a single clean system message.
 
-    Ollama's Llama 3.2 chat template leaks a literal 'assistant ' prefix when
-    handed back-to-back system messages. In local_only mode we also omit the
-    cloud tool list so the 3B model never roleplays fake '(websearch)' calls.
+    In local_only mode without tool calling, strips tool role history and cloud
+    tool descriptions so small non-tool models never roleplay fake calls.
+    When keep_tool_history=True (native local tool calling), preserves tool
+    messages and assistant tool_calls for multi-turn execution.
     """
     sys_parts: list[str] = []
     rest: list[dict[str, Any]] = []
     for m in messages:
         role = m.get("role")
-        if role == "tool":
+        if role == "tool" and not keep_tool_history:
             continue
         if role == "system":
             text = str(m.get("content") or "").strip()
@@ -772,13 +831,20 @@ def _merge_system_messages(
         else:
             rest.append(m)
     if local_only:
+        tool_hint = (
+            "For normal chat or general questions, answer directly without calling tools. "
+            "Call your real tools only when the user asks for an action, live/personal data, "
+            "browser control, or VS Code coding/file operations. "
+            if keep_tool_history
+            else "Never write '(websearch)' or pretend to call tools. "
+        )
         local_guard = (
             "You are Moxa, a personal AI voice assistant created by Bikash Talukder, running locally. "
             "If asked who created or made you, say you were created by Bikash Talukder. "
-            "Answer directly and concisely in 1 to 4 natural spoken sentences. "
-            "Never output role prefixes like 'assistant', never write '(websearch)' or "
-            "pretend to call tools, and never use markdown or bullet lists. "
-            "When LIVE DATA (breaking news headlines, weather, or search results) appears below, "
+            "Answer directly and concisely in 1 to 4 natural spoken sentences without markdown or bullet lists. "
+            "Never output role prefixes like 'assistant'. "
+            + tool_hint
+            + "When LIVE DATA (breaking news headlines, weather, or search results) appears below, "
             "you HAVE live real-time data — summarize those actual headlines or exact weather figures "
             "directly, and NEVER say you lack real-time updates or web access. "
             f"Current local time: {datetime.now():%A %d %B %Y, %I:%M %p}."
@@ -806,19 +872,30 @@ def _clean_local_text(text: str) -> str:
     return re.sub(r"[ \t]{2,}", " ", text)
 
 
-def _local(messages: list[dict[str, Any]]) -> dict[str, Any]:
-    clean_msgs = _merge_system_messages(messages, local_only=True)
-    r = httpx.post(
-        f"{LOCAL_URL}/v1/chat/completions",
-        json={
-            "model": LOCAL_MODEL,
-            "messages": clean_msgs,
-            "max_tokens": 500,
-            "think": False,
-            "reasoning_effort": "none",
-        },
-        timeout=120,
+def _local(
+    messages: list[dict[str, Any]], *, tools: bool = False
+) -> dict[str, Any]:
+    want_tools = bool(tools and _local_tools_enabled())
+    clean_msgs = _merge_system_messages(
+        messages, local_only=True, keep_tool_history=want_tools
     )
+    body: dict[str, Any] = {
+        "model": LOCAL_MODEL,
+        "messages": clean_msgs,
+        "max_tokens": 500,
+        **_local_think_kwargs(LOCAL_MODEL),
+    }
+    if want_tools:
+        body["tools"] = _local_tools()
+    r = httpx.post(f"{LOCAL_URL}/v1/chat/completions", json=body, timeout=120)
+    if r.status_code == 400 and ("tools" in body or "think" in body):
+        body.pop("tools", None)
+        body.pop("think", None)
+        body.pop("reasoning_effort", None)
+        body["messages"] = _merge_system_messages(
+            messages, local_only=True, keep_tool_history=False
+        )
+        r = httpx.post(f"{LOCAL_URL}/v1/chat/completions", json=body, timeout=120)
     r.raise_for_status()
     msg = r.json()["choices"][0]["message"]
     if isinstance(msg.get("content"), str):
@@ -827,24 +904,30 @@ def _local(messages: list[dict[str, Any]]) -> dict[str, Any]:
     return msg
 
 
-def _local_stream(messages: list[dict[str, Any]]):
-    """Stream tokens from local Ollama fallback cleanly without roleplay leaks."""
-    clean_msgs = _merge_system_messages(messages, local_only=True)
+def _local_stream(messages: list[dict[str, Any]], *, use_tools: bool = True):
+    """Stream tokens (and native tool calls when supported) from local Ollama cleanly."""
+    want_tools = bool(use_tools and _local_tools_enabled())
+    clean_msgs = _merge_system_messages(
+        messages, local_only=True, keep_tool_history=want_tools
+    )
+    body: dict[str, Any] = {
+        "model": LOCAL_MODEL,
+        "messages": clean_msgs,
+        "max_tokens": 500,
+        "stream": True,
+        **_local_think_kwargs(LOCAL_MODEL),
+    }
+    if want_tools:
+        body["tools"] = _local_tools()
     content = ""
+    calls: dict[int, dict[str, Any]] = {}
     lead_buf = ""
     lead_flushed = False
     try:
         with httpx.stream(
             "POST",
             f"{LOCAL_URL}/v1/chat/completions",
-            json={
-                "model": LOCAL_MODEL,
-                "messages": clean_msgs,
-                "max_tokens": 500,
-                "stream": True,
-                "think": False,
-                "reasoning_effort": "none",
-            },
+            json=body,
             timeout=120,
         ) as r:
             r.raise_for_status()
@@ -856,6 +939,21 @@ def _local_stream(messages: list[dict[str, Any]]):
                     break
                 choice = (json.loads(data).get("choices") or [{}])[0]
                 delta = choice.get("delta") or choice.get("message") or {}
+                for tc in delta.get("tool_calls") or []:
+                    slot = calls.setdefault(
+                        tc.get("index", len(calls)),
+                        {
+                            "id": "",
+                            "type": "function",
+                            "function": {"name": "", "arguments": ""},
+                        },
+                    )
+                    fn = tc.get("function") or {}
+                    slot["id"] = tc.get("id") or slot["id"]
+                    slot["function"]["name"] = (
+                        slot["function"]["name"] or fn.get("name") or ""
+                    )
+                    slot["function"]["arguments"] += fn.get("arguments") or ""
                 piece = delta.get("content") or ""
                 if not piece:
                     continue
@@ -880,18 +978,18 @@ def _local_stream(messages: list[dict[str, Any]]):
         return {
             "role": "assistant",
             "content": content.strip(),
-            "tool_calls": None,
+            "tool_calls": [calls[k] for k in sorted(calls)] or None,
             "_local": True,
         }
     except Exception:
-        if content:
+        if content or calls:
             return {
                 "role": "assistant",
                 "content": content.strip(),
-                "tool_calls": None,
+                "tool_calls": [calls[k] for k in sorted(calls)] or None,
                 "_local": True,
             }
-        msg = _local(messages)
+        msg = _local(messages, tools=use_tools)
         if msg.get("content"):
             yield msg["content"]
         return msg
@@ -903,7 +1001,9 @@ def _openrouter_chat(
     """Direct OpenRouter completion (used when OPENROUTER_API_KEY is set)."""
     headers = _openrouter_headers()
     last_exc: Exception | None = None
-    merged = _merge_system_messages(messages, local_only=False)
+    merged = _merge_system_messages(
+        messages, local_only=False, keep_tool_history=True
+    )
     for model_id in _openrouter_models():
         body: dict[str, Any] = {
             "model": model_id,
@@ -937,7 +1037,9 @@ def _openrouter_stream(
 ):
     """Stream directly from OpenRouter with tool calling and model fallback."""
     headers = _openrouter_headers()
-    merged = _merge_system_messages(messages, local_only=False)
+    merged = _merge_system_messages(
+        messages, local_only=False, keep_tool_history=True
+    )
     last_exc: Exception | None = None
     for model_id in _openrouter_models():
         body: dict[str, Any] = {
@@ -1006,8 +1108,10 @@ def _chat(
 ) -> dict[str, Any]:
     """One non-streamed completion: OmniRoute -> Direct OpenRouter -> Local Ollama."""
     if offline or os.environ.get("MOXA_BRAIN_MODE", "").strip().lower() == "local":
-        return _local(messages)
-    merged = _merge_system_messages(messages, local_only=False)
+        return _local(messages, tools=tools)
+    merged = _merge_system_messages(
+        messages, local_only=False, keep_tool_history=True
+    )
     body: dict[str, Any] = {
         "model": CLOUD_MODEL,
         "messages": merged,
@@ -1034,7 +1138,7 @@ def _chat(
             logger.warning(
                 "Cloud brain failed (%s); using local %s", exc, LOCAL_MODEL
             )
-        return _local(messages)
+        return _local(messages, tools=tools)
 
 
 def _chat_stream(
@@ -1045,9 +1149,11 @@ def _chat_stream(
 ):  # -> Generator[str, None, dict]
     """Streamed completion: OmniRoute -> Direct OpenRouter -> Local Ollama."""
     if offline or os.environ.get("MOXA_BRAIN_MODE", "").strip().lower() == "local":
-        return (yield from _local_stream(messages))
+        return (yield from _local_stream(messages, use_tools=use_tools))
 
-    merged = _merge_system_messages(messages, local_only=False)
+    merged = _merge_system_messages(
+        messages, local_only=False, keep_tool_history=True
+    )
     body: dict[str, Any] = {
         "model": CLOUD_MODEL,
         "messages": merged,
@@ -1109,7 +1215,7 @@ def _chat_stream(
                 exc,
                 LOCAL_MODEL,
             )
-        return (yield from _local_stream(messages))
+        return (yield from _local_stream(messages, use_tools=use_tools))
     return {
         "role": "assistant",
         "content": content,

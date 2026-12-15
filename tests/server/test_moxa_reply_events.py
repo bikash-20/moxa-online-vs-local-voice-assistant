@@ -38,9 +38,7 @@ def _script(rounds: int):
 def brain(monkeypatch):
     monkeypatch.setattr(moxa_brain, "_instant", lambda conv, said: None)
     monkeypatch.setattr(moxa_brain, "_prefetch", lambda conv, said: None)
-    monkeypatch.setattr(
-        moxa_brain, "_run_tool", lambda conv, name, args, said="": "ok"
-    )
+    monkeypatch.setattr(moxa_brain, "_run_tool", lambda conv, name, args, said="": "ok")
     monkeypatch.setattr(assistant_tools, "memory_facts", lambda: [])
     moxa_brain._DRAFTS.clear()
     moxa_brain._FINAL.clear()
@@ -92,9 +90,7 @@ def test_route_sends_frames_only_when_asked(brain, monkeypatch):
     assert plain.text.strip() == "Done, sir."
 
     monkeypatch.setattr(brain, "_chat_stream", _script(1))
-    rich = client.post(
-        "/v1/moxa/reply/stream", json={"messages": MSGS, "events": True}
-    )
+    rich = client.post("/v1/moxa/reply/stream", json={"messages": MSGS, "events": True})
     text, frames = _split(rich.text, brain.EVENT_MARK)
     assert {"type": "tool", "name": "open_app", "phase": "start"} in frames
     assert {"type": "effort", "level": "normal", "round": 1} in frames
@@ -113,6 +109,31 @@ def test_reset_and_clear_actions_routes(brain, monkeypatch):
     r_clear = client.delete("/v1/moxa/actions")
     assert r_clear.status_code == 200
     assert r_clear.json() == {"cleared": 7}
+
+
+def test_local_think_kwargs_and_tool_history():
+    assert moxa_brain._local_think_kwargs("ministral-3:3b") == {}
+    assert moxa_brain._local_think_kwargs("qwen2.5:3b") == {}
+    assert moxa_brain._local_think_kwargs("qwen3:4b").get("think") is False
+    assert moxa_brain._local_think_kwargs("nemotron-3.5-bolt:e4b").get("think") is False
+
+    msgs = [
+        {"role": "system", "content": "Base"},
+        {"role": "user", "content": "hi"},
+        {"role": "assistant", "content": "", "tool_calls": [{"id": "1"}]},
+        {"role": "tool", "tool_call_id": "1", "content": "42"},
+    ]
+    kept = moxa_brain._merge_system_messages(
+        msgs, local_only=True, keep_tool_history=True
+    )
+    assert any(m.get("role") == "tool" for m in kept)
+    stripped = moxa_brain._merge_system_messages(
+        msgs, local_only=True, keep_tool_history=False
+    )
+    assert not any(m.get("role") == "tool" for m in stripped)
+    assert any(
+        t["function"]["name"] == "vscode_delete_file" for t in moxa_brain._local_tools()
+    )
 
 
 def _split(body: str, mark: str) -> tuple[str, list[dict]]:
