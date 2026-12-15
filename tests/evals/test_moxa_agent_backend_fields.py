@@ -7,7 +7,7 @@ from unittest.mock import MagicMock, patch
 
 class TestUltronAgentExtendedFields:
     def test_generate_full_includes_framework_and_commit(self) -> None:
-        from moxa_persona.evals.backends.ultron_agent import UltronAgentBackend
+        from moxa_persona.evals.backends.moxa_agent import UltronAgentBackend
 
         with patch("moxa_persona.system.SystemBuilder") as MockSB:
             mock_system = MagicMock()

@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# ultron-uninstall.sh — clean removal of Ultron from $HOME.
+# moxa-uninstall.sh — clean removal of Ultron from $HOME.
 #
 # Removes:
 #   ~/.openjarvis/

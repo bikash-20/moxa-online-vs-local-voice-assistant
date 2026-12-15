@@ -10,7 +10,7 @@ Online-first with automatic offline local fallback:
 Strict male-voice policy: only male voices are used in both online and offline modes.
 
 Run on macOS:
-  MOXA_HOME=~/.moxa .venv/bin/python -m moxa_persona.ultron_desktop --headless
+  MOXA_HOME=~/.moxa .venv/bin/python -m moxa_persona.moxa_desktop --headless
   (or pass ``--open`` to open the Moxa HUD at http://localhost:5173/moxa,
    ``--offline`` to force 100% local offline mode).
 """
@@ -299,7 +299,7 @@ def set_autostart(on: bool) -> None:
   <array>
     <string>{sys.executable}</string>
     <string>-m</string>
-    <string>moxa_persona.ultron_desktop</string>
+    <string>moxa_persona.moxa_desktop</string>
     <string>--headless</string>
   </array>
   <key>EnvironmentVariables</key>
@@ -324,7 +324,7 @@ def set_autostart(on: bool) -> None:
         if on:
             exe = ROOT / ".venv" / "Scripts" / "pythonw.exe"
             winreg.SetValueEx(
-                k, "Moxa", 0, winreg.REG_SZ, f'"{exe}" -m moxa_persona.ultron_desktop'
+                k, "Moxa", 0, winreg.REG_SZ, f'"{exe}" -m moxa_persona.moxa_desktop'
             )
         else:
             try:
@@ -389,9 +389,9 @@ class Mouth:
         self.busy = False
         self.last_spoke = 0.0
         self.said: collections.deque = collections.deque(maxlen=8)
-        from moxa_persona import ultron_voice
+        from moxa_persona import moxa_voice
 
-        ultron_voice.warm()
+        moxa_voice.warm()
         threading.Thread(target=self._synth, daemon=True, name="moxa-voice").start()
         threading.Thread(target=self._loop, daemon=True, name="moxa-mouth").start()
 
@@ -417,12 +417,12 @@ class Mouth:
         return self.busy or not self.q.empty() or not self.ready.empty()
 
     def _synthesize_sentence(self, text: str) -> tuple[np.ndarray, int] | None:
-        from moxa_persona import ultron_voice
+        from moxa_persona import moxa_voice
 
         offline = bool(self.s.get("private_voice"))
         voice = self.s.get("voice") or None
         try:
-            return ultron_voice.synth(text, voice=voice, offline=offline)
+            return moxa_voice.synth(text, voice=voice, offline=offline)
         except Exception as exc:
             log.warning(
                 "Moxa voice synthesis failed (%s); trying offline male fallback",
@@ -430,7 +430,7 @@ class Mouth:
             )
             if not offline:
                 try:
-                    return ultron_voice.synth_offline(text)
+                    return moxa_voice.synth_offline(text)
                 except Exception as exc2:
                     log.warning("Offline male voice fallback failed: %s", exc2)
             return None
@@ -1200,7 +1200,7 @@ def watchdog() -> None:
     crashes: list[float] = []
     while True:
         rc = subprocess.call(
-            [sys.executable, "-m", "moxa_persona.ultron_desktop", "--child", *args]
+            [sys.executable, "-m", "moxa_persona.moxa_desktop", "--child", *args]
         )
         if rc == 0:
             return

@@ -20,7 +20,7 @@ except ImportError:
     pass
 
 try:
-    import moxa_persona.agents.ultron  # noqa: F401
+    import moxa_persona.agents.moxa  # noqa: F401
 except ImportError:
     pass
 

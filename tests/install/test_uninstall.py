@@ -18,7 +18,7 @@ def _run_uninstaller(
     openjarvis_home: Path | None = None,
     user_home: Path | None = None,
 ) -> subprocess.CompletedProcess[str]:
-    script = Path(__file__).parents[2] / "scripts" / "install" / "ultron-uninstall.sh"
+    script = Path(__file__).parents[2] / "scripts" / "install" / "moxa-uninstall.sh"
     fake_home = user_home or tmp_path / "home"
     fake_home.mkdir(parents=True, exist_ok=True)
     data_home = openjarvis_home or fake_home / ".openjarvis"

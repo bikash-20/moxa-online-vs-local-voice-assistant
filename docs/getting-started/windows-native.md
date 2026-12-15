@@ -112,7 +112,7 @@ If you skipped the prompt during install, register the auto-start task
 manually:
 
 ```powershell
-$srv = "$env:LOCALAPPDATA\Ultron\src\deploy\windows\ultron-service.ps1"
+$srv = "$env:LOCALAPPDATA\Ultron\src\deploy\windows\moxa-service.ps1"
 powershell -ExecutionPolicy Bypass -File $srv install
 ```
 

@@ -37,7 +37,7 @@ class TestUltronDirectBackend:
         mock_builder.build.return_value = mock_system
         mock_builder_cls.return_value = mock_builder
 
-        from moxa_persona.evals.backends.ultron_direct import UltronDirectBackend
+        from moxa_persona.evals.backends.moxa_direct import UltronDirectBackend
 
         backend = UltronDirectBackend()
         assert backend.backend_id == "ultron-direct"
@@ -54,7 +54,7 @@ class TestUltronDirectBackend:
         mock_builder.build.return_value = MagicMock()
         mock_builder_cls.return_value = mock_builder
 
-        from moxa_persona.evals.backends.ultron_direct import UltronDirectBackend
+        from moxa_persona.evals.backends.moxa_direct import UltronDirectBackend
 
         UltronDirectBackend(engine_key="cloud")
         mock_builder.engine.assert_called_with("cloud")
@@ -75,7 +75,7 @@ class TestUltronDirectBackend:
         mock_builder.build.return_value = mock_system
         mock_builder_cls.return_value = mock_builder
 
-        from moxa_persona.evals.backends.ultron_direct import UltronDirectBackend
+        from moxa_persona.evals.backends.moxa_direct import UltronDirectBackend
 
         backend = UltronDirectBackend()
         result = backend.generate_full("What is 2+2?", model="test-model")
@@ -98,7 +98,7 @@ class TestUltronDirectBackend:
         mock_builder.build.return_value = mock_system
         mock_builder_cls.return_value = mock_builder
 
-        from moxa_persona.evals.backends.ultron_direct import UltronDirectBackend
+        from moxa_persona.evals.backends.moxa_direct import UltronDirectBackend
 
         backend = UltronDirectBackend()
         text = backend.generate("Capital of France?", model="m")
@@ -117,7 +117,7 @@ class TestUltronAgentBackend:
         mock_builder.build.return_value = MagicMock()
         mock_builder_cls.return_value = mock_builder
 
-        from moxa_persona.evals.backends.ultron_agent import UltronAgentBackend
+        from moxa_persona.evals.backends.moxa_agent import UltronAgentBackend
 
         backend = UltronAgentBackend(
             engine_key="cloud",
@@ -150,7 +150,7 @@ class TestUltronAgentBackend:
         mock_builder.build.return_value = mock_system
         mock_builder_cls.return_value = mock_builder
 
-        from moxa_persona.evals.backends.ultron_agent import UltronAgentBackend
+        from moxa_persona.evals.backends.moxa_agent import UltronAgentBackend
 
         backend = UltronAgentBackend(agent_name="orchestrator")
         result = backend.generate_full("What is 2+2?", model="gpt-4o")
@@ -166,7 +166,7 @@ class TestUltronDirectBackendBaseUrl:
     @patch("moxa_persona.system.SystemBuilder")
     def test_base_url_injects_pinned_openai_compat_engine(self, mock_builder_cls):
         from moxa_persona.engine.openai_compat_engines import OpenAICompatEngine
-        from moxa_persona.evals.backends.ultron_direct import UltronDirectBackend
+        from moxa_persona.evals.backends.moxa_direct import UltronDirectBackend
 
         mock_builder = _mock_builder()
         mock_builder_cls.return_value = mock_builder
@@ -188,7 +188,7 @@ class TestUltronDirectBackendBaseUrl:
 
     @patch("moxa_persona.system.SystemBuilder")
     def test_unreachable_base_url_fails_fast_naming_url(self, mock_builder_cls):
-        from moxa_persona.evals.backends.ultron_direct import UltronDirectBackend
+        from moxa_persona.evals.backends.moxa_direct import UltronDirectBackend
 
         mock_builder = _mock_builder()
         mock_builder_cls.return_value = mock_builder
@@ -206,7 +206,7 @@ class TestUltronDirectBackendBaseUrl:
 
     @patch("moxa_persona.system.SystemBuilder")
     def test_no_base_url_keeps_engine_key_path(self, mock_builder_cls):
-        from moxa_persona.evals.backends.ultron_direct import UltronDirectBackend
+        from moxa_persona.evals.backends.moxa_direct import UltronDirectBackend
 
         mock_builder = _mock_builder()
         mock_builder_cls.return_value = mock_builder
@@ -217,7 +217,7 @@ class TestUltronDirectBackendBaseUrl:
 
     @patch("moxa_persona.system.SystemBuilder")
     def test_base_url_wins_over_engine_key(self, mock_builder_cls):
-        from moxa_persona.evals.backends.ultron_direct import UltronDirectBackend
+        from moxa_persona.evals.backends.moxa_direct import UltronDirectBackend
 
         mock_builder = _mock_builder()
         mock_builder_cls.return_value = mock_builder
@@ -240,7 +240,7 @@ class TestUltronAgentBackendBaseUrl:
     @patch("moxa_persona.system.SystemBuilder")
     def test_base_url_injects_pinned_openai_compat_engine(self, mock_builder_cls):
         from moxa_persona.engine.openai_compat_engines import OpenAICompatEngine
-        from moxa_persona.evals.backends.ultron_agent import UltronAgentBackend
+        from moxa_persona.evals.backends.moxa_agent import UltronAgentBackend
 
         mock_builder = _mock_builder()
         mock_builder_cls.return_value = mock_builder
@@ -260,7 +260,7 @@ class TestUltronAgentBackendBaseUrl:
 
     @patch("moxa_persona.system.SystemBuilder")
     def test_unreachable_base_url_fails_fast_naming_url(self, mock_builder_cls):
-        from moxa_persona.evals.backends.ultron_agent import UltronAgentBackend
+        from moxa_persona.evals.backends.moxa_agent import UltronAgentBackend
 
         mock_builder = _mock_builder()
         mock_builder_cls.return_value = mock_builder
@@ -277,7 +277,7 @@ class TestUltronAgentBackendBaseUrl:
 
     @patch("moxa_persona.system.SystemBuilder")
     def test_no_base_url_keeps_engine_key_path(self, mock_builder_cls):
-        from moxa_persona.evals.backends.ultron_agent import UltronAgentBackend
+        from moxa_persona.evals.backends.moxa_agent import UltronAgentBackend
 
         mock_builder = _mock_builder()
         mock_builder_cls.return_value = mock_builder

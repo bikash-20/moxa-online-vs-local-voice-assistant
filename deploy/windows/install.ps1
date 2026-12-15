@@ -21,7 +21,7 @@
       6. Run `uv sync --extra desktop --group desktop-native` so the FastAPI
          server, speech backend, and native extension are importable.
       7. Optionally register the scheduled-task service (see
-         deploy/windows/ultron-service.ps1).
+         deploy/windows/moxa-service.ps1).
 
     Usage (one-liner):
       irm https://codeWithNitish01.github.io/OpenUltron/install.ps1 | iex
@@ -529,7 +529,7 @@ Write-Ok "ultron shim installed at $shimPath"
 # 10. Optional: register the scheduled-task service
 # ---------------------------------------------------------------------------
 
-$serviceScript = Join-Path $srcDir 'deploy\windows\ultron-service.ps1'
+$serviceScript = Join-Path $srcDir 'deploy\windows\moxa-service.ps1'
 $shouldInstallService = $false
 
 # Pre-check admin if the user wants the service - Register-ScheduledTask

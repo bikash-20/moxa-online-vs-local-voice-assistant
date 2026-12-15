@@ -17,7 +17,7 @@ This page is a copy-paste tutorial. By the end you will have:
 ## TL;DR — run it
 
 ```bash
-python examples/ultron/spec_search_quickstart.py
+python examples/moxa/spec_search_quickstart.py
 ```
 
 The script is self-contained (no API key, no Ollama) — it wires up real
@@ -184,7 +184,7 @@ exposure.
 
 ## Bug fix bundled with this release
 
-`src/moxa_persona/evals/backends/ultron_agent.py` previously hardcoded
+`src/moxa_persona/evals/backends/moxa_agent.py` previously hardcoded
 `builder.telemetry(telemetry).traces(True).build()`, ignoring the
 `telemetry` parameter. This silently caused every agent-backend
 evaluation to write to `~/.openjarvis/traces.db` regardless of caller
@@ -203,7 +203,7 @@ Callers that previously expected traces to always be written should pass
 
 ## See also
 
-- `examples/ultron/spec_search_quickstart.py` — runnable end-to-end demo.
+- `examples/moxa/spec_search_quickstart.py` — runnable end-to-end demo.
 - `configs/moxa_persona/examples/spec-search-quickstart.toml` — prebuilt config.
 - `src/moxa_persona/learning/spec_search/orchestrator.py` — `SpecSearchOrchestrator` (single session).
 - `src/moxa_persona/learning/spec_search/multi_session.py` — `SpecSearchLoop` (Algorithm 1).

@@ -155,7 +155,7 @@ class SkillBenchmarkRunner:
         Separate from `_backend_kwargs_for_condition` so the kwarg logic
         can be tested without instantiating an engine.
         """
-        from moxa_persona.evals.backends.ultron_agent import UltronAgentBackend
+        from moxa_persona.evals.backends.moxa_agent import UltronAgentBackend
 
         kw = self._backend_kwargs_for_condition(condition)
         return UltronAgentBackend(
@@ -187,7 +187,7 @@ class SkillBenchmarkRunner:
         shim so tests can monkeypatch it without instantiating an
         engine or running real benchmark tasks.
         """
-        from moxa_persona.evals.backends.ultron_direct import UltronDirectBackend
+        from moxa_persona.evals.backends.moxa_direct import UltronDirectBackend
         from moxa_persona.evals.core.runner import EvalRunner
         from moxa_persona.evals.core.types import RunConfig
         from moxa_persona.evals.datasets.pinchbench import PinchBenchDataset

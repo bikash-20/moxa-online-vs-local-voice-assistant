@@ -25,9 +25,9 @@
       -ListenPort <int>    default: 8000
 
     Usage:
-      powershell -ExecutionPolicy Bypass -File ultron-service.ps1 install
-      powershell -ExecutionPolicy Bypass -File ultron-service.ps1 uninstall
-      powershell -ExecutionPolicy Bypass -File ultron-service.ps1 status
+      powershell -ExecutionPolicy Bypass -File moxa-service.ps1 install
+      powershell -ExecutionPolicy Bypass -File moxa-service.ps1 uninstall
+      powershell -ExecutionPolicy Bypass -File moxa-service.ps1 status
 #>
 
 [CmdletBinding()]

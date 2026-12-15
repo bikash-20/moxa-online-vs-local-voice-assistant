@@ -38,7 +38,7 @@ def _tb_config(**overrides) -> RunConfig:
 
 
 class TestBuildBackendForwardsEndpoint:
-    @patch("moxa_persona.evals.backends.ultron_direct.UltronDirectBackend")
+    @patch("moxa_persona.evals.backends.moxa_direct.UltronDirectBackend")
     def test_ultron_direct_receives_base_url_and_api_key(self, mock_cls):
         _build_backend(
             "ultron-direct",
@@ -52,7 +52,7 @@ class TestBuildBackendForwardsEndpoint:
         assert kwargs["base_url"] == "http://node7:8123/v1"
         assert kwargs["api_key"] == "sk-k"
 
-    @patch("moxa_persona.evals.backends.ultron_agent.UltronAgentBackend")
+    @patch("moxa_persona.evals.backends.moxa_agent.UltronAgentBackend")
     def test_ultron_agent_receives_base_url_and_api_key(self, mock_cls):
         _build_backend(
             "ultron-agent",
@@ -66,7 +66,7 @@ class TestBuildBackendForwardsEndpoint:
         assert kwargs["base_url"] == "http://node7:8123/v1"
         assert kwargs["api_key"] == "sk-k"
 
-    @patch("moxa_persona.evals.backends.ultron_direct.UltronDirectBackend")
+    @patch("moxa_persona.evals.backends.moxa_direct.UltronDirectBackend")
     def test_suite_mode_scopes_endpoint_to_external_backends(self, mock_cls):
         """[backend.external] suite semantics stay hermes/openclaw-only:
         first_party_endpoint=False must not forward to first-party."""

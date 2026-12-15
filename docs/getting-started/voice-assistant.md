@@ -124,10 +124,10 @@ curl -fsS http://127.0.0.1:8000/health
 - **Windows desktop orb + tray + HUD**:
 
   ```powershell
-  .venv\Scripts\pythonw.exe -m moxa_persona.ultron_desktop --open
+  .venv\Scripts\pythonw.exe -m moxa_persona.moxa_desktop --open
   ```
 
-  Or double-click `Start Ultron.cmd` in the repository root.
+  Or double-click `Start Moxa.cmd` in the repository root.
 
 - **Any OS (API server + browser HUD)**:
 

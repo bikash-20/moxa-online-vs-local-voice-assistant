@@ -353,12 +353,12 @@ select = ["E", "F", "I", "W"]
 # research_loop.py carries long prompt strings too (documented in CLAUDE.md);
 # the ignore was missing here.
 "src/moxa_persona/agents/research_loop.py" = ["E501"]
-# Ultron's assistant modules (voice orb, brain, PC/browser tools) carry long
+# Moxa's assistant modules (voice orb, brain, PC/browser tools) carry long
 # prompt strings, regexes and colour tables.
-"src/moxa_persona/ultron_desktop.py" = ["E501"]
-"src/moxa_persona/ultron_voice.py" = ["E501"]
-"src/moxa_persona/server/{ultron_brain,assistant_tools,bugbounty,pc_control,browser_control,desktop_control,ultron_safety,app_tracker}.py" = ["E501"]
-"src/moxa_persona/agents/moxa_persona.py" = ["E501"]
+"src/moxa_persona/moxa_desktop.py" = ["E501"]
+"src/moxa_persona/moxa_voice.py" = ["E501"]
+"src/moxa_persona/server/{moxa_brain,assistant_tools,bugbounty,pc_control,browser_control,desktop_control,moxa_safety,app_tracker}.py" = ["E501"]
+"src/moxa_persona/agents/moxa.py" = ["E501"]
 "src/moxa_persona/channels/telegram.py" = ["E501"]
 "src/moxa_persona/engine/openai_compat_engines.py" = ["E501"]
 "tests/analytics/test_{opt_in,preferences}.py" = ["E501"]

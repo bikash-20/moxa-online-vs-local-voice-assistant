@@ -134,7 +134,7 @@ case "$MODE" in
     if [[ "$OFFLINE" -eq 1 ]]; then
       DESKTOP_ARGS+=(--offline)
     fi
-    exec "$PY_BIN" -m moxa_persona.ultron_desktop "${DESKTOP_ARGS[@]}" ${EXTRA_ARGS[@]+"${EXTRA_ARGS[@]}"}
+    exec "$PY_BIN" -m moxa_persona.moxa_desktop "${DESKTOP_ARGS[@]}" ${EXTRA_ARGS[@]+"${EXTRA_ARGS[@]}"}
     ;;
   serve)
     exec "$MOXA_BIN" serve ${EXTRA_ARGS[@]+"${EXTRA_ARGS[@]}"}

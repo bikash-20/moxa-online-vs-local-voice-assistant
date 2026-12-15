@@ -49,10 +49,10 @@ The available env vars: `OPENJARVIS_SKIP_SERVICE`, `OPENJARVIS_SERVICE`,
 ## Manual scheduled-task setup
 
 If you skipped the prompt during install, you can register / inspect /
-remove the task with `ultron-service.ps1`:
+remove the task with `moxa-service.ps1`:
 
 ```powershell
-$srv = "$env:LOCALAPPDATA\Ultron\src\deploy\windows\ultron-service.ps1"
+$srv = "$env:LOCALAPPDATA\Ultron\src\deploy\windows\moxa-service.ps1"
 
 # install (idempotent — replaces existing)
 powershell -ExecutionPolicy Bypass -File $srv install
@@ -85,7 +85,7 @@ $env:OPENJARVIS_API_KEY = (uv run ultron auth generate-key)
 powershell -ExecutionPolicy Bypass -File $srv install -ListenHost 0.0.0.0
 ```
 
-`ultron-service.ps1 install` refuses `-ListenHost 0.0.0.0` if
+`moxa-service.ps1 install` refuses `-ListenHost 0.0.0.0` if
 `$env:OPENJARVIS_API_KEY` is unset — same guard as the systemd unit's
 `EnvironmentFile=/etc/openjarvis/env`.
 
@@ -93,7 +93,7 @@ powershell -ExecutionPolicy Bypass -File $srv install -ListenHost 0.0.0.0
 
 | Concern | systemd | launchd | Windows |
 |---------|---------|---------|---------|
-| Service definition | `deploy/systemd/openjarvis.service` | `deploy/launchd/com.openjarvis.plist` | `deploy/windows/ultron-service.ps1` (cmdlet-driven) |
+| Service definition | `deploy/systemd/openjarvis.service` | `deploy/launchd/com.openjarvis.plist` | `deploy/windows/moxa-service.ps1` (cmdlet-driven) |
 | Default bind | `0.0.0.0` (with API key) | `127.0.0.1` (no API key) | `127.0.0.1` (no API key) |
 | Restart on failure | `Restart=on-failure RestartSec=5` | `KeepAlive=true` | `RestartCount=3 RestartInterval=PT1M` |
 | Auto-start | `multi-user.target` | `RunAtLoad=true` | `AtLogOn` trigger |
@@ -118,7 +118,7 @@ irm https://codeWithNitish01.github.io/OpenUltron/install.ps1 | iex
 ## Uninstall
 
 ```powershell
-powershell -ExecutionPolicy Bypass -File "$env:LOCALAPPDATA\Ultron\src\deploy\windows\ultron-service.ps1" uninstall
+powershell -ExecutionPolicy Bypass -File "$env:LOCALAPPDATA\Ultron\src\deploy\windows\moxa-service.ps1" uninstall
 Remove-Item -Recurse -Force "$env:LOCALAPPDATA\Ultron"
 ```
 

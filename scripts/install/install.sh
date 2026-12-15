@@ -703,8 +703,8 @@ write_config() {
 
 install_symlinks() {
     mkdir -p "$HOME/.local/bin"
-    ln -sf "$SCRIPTS_DIR/ultron-wrapper.sh" "$HOME/.local/bin/ultron"
-    ln -sf "$SCRIPTS_DIR/ultron-uninstall.sh" "$HOME/.local/bin/ultron-uninstall"
+    ln -sf "$SCRIPTS_DIR/moxa-wrapper.sh" "$HOME/.local/bin/ultron"
+    ln -sf "$SCRIPTS_DIR/moxa-uninstall.sh" "$HOME/.local/bin/ultron-uninstall"
 }
 
 # Tracks whether the user needs to source ~/.bashrc / ~/.zshrc / open a

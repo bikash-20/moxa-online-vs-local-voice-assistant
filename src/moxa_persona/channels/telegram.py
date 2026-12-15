@@ -300,13 +300,13 @@ class TelegramChannel(BaseChannel):
             import httpx
             import soundfile as sf
 
-            from moxa_persona import ultron_voice
+            from moxa_persona import moxa_voice
 
             spoken = re.sub(r"[*_#`>~]|\[(.*?)\]\(.*?\)", r"\1", content).strip()
             try:  # Moxa's male voice (online Edge male -> local MLX/Kokoro fallback)
-                samples, rate = ultron_voice.synth(spoken)
+                samples, rate = moxa_voice.synth(spoken)
             except Exception:  # offline local male fallback
-                samples, rate = ultron_voice.synth_offline(spoken)
+                samples, rate = moxa_voice.synth_offline(spoken)
             # Telegram voice notes must be OGG/Opus.
             ogg = io.BytesIO()
             sf.write(ogg, samples, rate, format="OGG", subtype="OPUS")

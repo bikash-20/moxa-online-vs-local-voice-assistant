@@ -4,7 +4,7 @@ The model may *read* mail and *draft* mail. It can never send: a draft is
 held per conversation, and plain code sends it only when the user's very next
 message is a clear yes ("send", "yes", "haan bhej do"). Anything else discards
 it. Credentials come from GMAIL_ADDRESS / GMAIL_APP_PASSWORD (loaded from
-~/.openjarvis/cloud-keys.env by "Start Ultron.cmd").
+~/.moxa/cloud-keys.env by "Start Moxa.cmd" or scripts/start-moxa.sh).
 """
 
 from __future__ import annotations
@@ -32,7 +32,7 @@ from fastapi import APIRouter, HTTPException, Request
 from fastapi.responses import Response, StreamingResponse
 from pydantic import BaseModel, Field
 
-from moxa_persona.server.ultron_safety import log_action, recent_actions, redact
+from moxa_persona.server.moxa_safety import log_action, recent_actions, redact
 
 logger = logging.getLogger(__name__)
 
@@ -1972,7 +1972,8 @@ def event_frame(event: dict[str, Any]) -> str:
     return EVENT_MARK + json.dumps(event, separators=(",", ":")) + "\n"
 
 
-ultron_router = APIRouter()
+moxa_router = APIRouter()
+ultron_router = moxa_router
 
 # CSRF guard (OWASP A01): this endpoint reads mail and can send an approved
 # draft, so a random website the user visits must not be able to drive it with
@@ -2024,7 +2025,7 @@ def _check(request: Request, json_body: bool = False) -> None:
 def moxa_status(request: Request) -> dict[str, Any]:
     """Report live online OmniRoute vs local offline Ollama/MLX/Kokoro health."""
     _check(request)
-    from moxa_persona import ultron_voice
+    from moxa_persona import moxa_voice
 
     omniroute_ok = False
     try:
@@ -2052,14 +2053,14 @@ def moxa_status(request: Request) -> dict[str, Any]:
             "openrouter_ready": openrouter_ok,
             "openrouter_model": _openrouter_models()[0],
             "cloud_model": CLOUD_MODEL,
-            "edge_voice": ultron_voice.resolve_male_online_voice(None),
-            "elevenlabs_ready": ultron_voice.elevenlabs_configured(),
+            "edge_voice": moxa_voice.resolve_male_online_voice(None),
+            "elevenlabs_ready": moxa_voice.elevenlabs_configured(),
         },
         "offline": {
             "ollama_url": LOCAL_URL,
             "ollama_ready": ollama_ok,
             "local_model": LOCAL_MODEL,
-            **ultron_voice.offline_status(),
+            **moxa_voice.offline_status(),
         },
         "integrations": {
             "gmail_configured": gmail_configured(),
@@ -2142,10 +2143,10 @@ class _SpeakRequest(BaseModel):
 def ultron_speak(req: _SpeakRequest, request: Request) -> Response:
     """Moxa's strictly-male voice for the HUD: online Edge TTS with automatic local MLX/Kokoro fallback."""
     _check(request, json_body=True)
-    from moxa_persona import ultron_voice
+    from moxa_persona import moxa_voice
 
     try:
-        audio, sr, backend_id, voice_used = ultron_voice.synth_with_meta(
+        audio, sr, backend_id, voice_used = moxa_voice.synth_with_meta(
             req.text,
             voice=req.voice or None,
             offline=req.offline,
@@ -2155,7 +2156,7 @@ def ultron_speak(req: _SpeakRequest, request: Request) -> Response:
         logger.warning("Moxa voice failed: %s", type(exc).__name__)
         raise HTTPException(status_code=503, detail="voice unavailable") from exc
     return Response(
-        ultron_voice.wav_bytes(audio, sr),
+        moxa_voice.wav_bytes(audio, sr),
         media_type="audio/wav",
         headers={
             "Cache-Control": "no-store",

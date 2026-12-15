@@ -206,7 +206,7 @@ def _build_backend(
         fp_base_url, fp_api_key = base_url, api_key
 
     if backend_name == "ultron-agent":
-        from moxa_persona.evals.backends.ultron_agent import UltronAgentBackend
+        from moxa_persona.evals.backends.moxa_agent import UltronAgentBackend
 
         return UltronAgentBackend(
             engine_key=engine_key,
@@ -220,7 +220,7 @@ def _build_backend(
             api_key=fp_api_key,
         )
     elif backend_name == "ultron-direct":
-        from moxa_persona.evals.backends.ultron_direct import UltronDirectBackend
+        from moxa_persona.evals.backends.moxa_direct import UltronDirectBackend
 
         return UltronDirectBackend(
             engine_key=engine_key,
@@ -602,7 +602,7 @@ def _build_judge_backend(judge_model: str, engine_key: str = "cloud"):
     LLM-judge scorers will raise a clear error when they actually try
     to use the backend rather than failing at startup.
     """
-    from moxa_persona.evals.backends.ultron_direct import UltronDirectBackend
+    from moxa_persona.evals.backends.moxa_direct import UltronDirectBackend
 
     try:
         return UltronDirectBackend(engine_key=engine_key)

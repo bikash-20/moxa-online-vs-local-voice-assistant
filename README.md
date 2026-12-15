@@ -77,7 +77,7 @@ Moxa enforces **male voices only** across the CLI, HTTP API, desktop daemon, and
 - **CPU Kokoro Over PyTorch MPS (`src/moxa_persona/speech/kokoro_tts.py`)**:
   - Benchmarked on Apple M4: PyTorch MPS is 2.1×–3.4× slower than CPU for Kokoro-82M and introduces audible vocoder drift. Moxa routes Kokoro `device="auto"` to `cpu` on macOS while reserving Apple Silicon GPU/Metal for native **MLX Qwen3-TTS**.
 - **Native macOS Desktop & System Controls**:
-  - `ultron_desktop.py`: Core Audio mic discovery (`pick_mic` / `list_mics`), `fcntl.flock` single-instance locking, `~/Library/LaunchAgents/com.moxa.desktop.plist` autostart, `--headless` & `--offline` flags, and automatic discovery of local Faster-Whisper snapshots.
+  - `moxa_desktop.py`: Core Audio mic discovery (`pick_mic` / `list_mics`), `fcntl.flock` single-instance locking, `~/Library/LaunchAgents/com.moxa.desktop.plist` autostart, `--headless` & `--offline` flags, and automatic discovery of local Faster-Whisper snapshots.
   - `pc_control.py` & `assistant_tools.py`: `/Applications` app launching (`open -a`), `osascript` volume/mute/Spotify/Music controls, `pbpaste` clipboard, `pmset` lock/sleep, `screencapture` local screen vision, and `NSWorkspace` foreground app tracking.
 - **Isolated Runtime State (`MOXA_HOME`)**:
   - Moxa stores its config, logs, SQLite memory/reminders, and voiceprint under `~/.moxa/` when launched via `scripts/start-moxa.sh` or `MOXA_HOME=~/.moxa`, keeping any existing `~/.openjarvis/` setup untouched.
@@ -193,10 +193,10 @@ All routes are served on `http://127.0.0.1:8000` (with backward-compatible `/v1/
 .venv/bin/pytest tests/speech/ tests/core/test_config_paths.py tests/cli/test_cli.py -q
 
 # Lint all modified modules with Ruff
-.venv/bin/ruff check src/moxa_persona/ultron_voice.py src/moxa_persona/ultron_desktop.py src/moxa_persona/speech/ src/moxa_persona/server/ultron_brain.py src/moxa_persona/server/pc_control.py src/moxa_persona/server/assistant_tools.py
+.venv/bin/ruff check src/moxa_persona/moxa_voice.py src/moxa_persona/moxa_desktop.py src/moxa_persona/speech/ src/moxa_persona/server/moxa_brain.py src/moxa_persona/server/pc_control.py src/moxa_persona/server/assistant_tools.py
 
 # Verify macOS microphone, wake-word, and desktop helpers
-MOXA_HOME=~/.moxa .venv/bin/python -m moxa_persona.ultron_desktop --check
+MOXA_HOME=~/.moxa .venv/bin/python -m moxa_persona.moxa_desktop --check
 
 # Verify frontend TypeScript & Vite build
 cd frontend && npm run build

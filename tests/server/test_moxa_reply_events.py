@@ -11,14 +11,14 @@ pytest.importorskip("fastapi")
 from fastapi import FastAPI  # noqa: E402
 from fastapi.testclient import TestClient  # noqa: E402
 
-from moxa_persona.server import assistant_tools, ultron_brain  # noqa: E402
+from moxa_persona.server import assistant_tools, moxa_brain  # noqa: E402
 
 
 def _script(rounds: int):
     """A fake model that calls one tool for `rounds` rounds, then answers."""
     state = {"n": 0}
 
-    def chat_stream(_convo):
+    def chat_stream(_convo, **_kwargs):
         state["n"] += 1
         if state["n"] <= rounds:
             call = {
@@ -36,15 +36,15 @@ def _script(rounds: int):
 
 @pytest.fixture
 def brain(monkeypatch):
-    monkeypatch.setattr(ultron_brain, "_instant", lambda conv, said: None)
-    monkeypatch.setattr(ultron_brain, "_prefetch", lambda conv, said: None)
+    monkeypatch.setattr(moxa_brain, "_instant", lambda conv, said: None)
+    monkeypatch.setattr(moxa_brain, "_prefetch", lambda conv, said: None)
     monkeypatch.setattr(
-        ultron_brain, "_run_tool", lambda conv, name, args, said="": "ok"
+        moxa_brain, "_run_tool", lambda conv, name, args, said="": "ok"
     )
     monkeypatch.setattr(assistant_tools, "memory_facts", lambda: [])
-    ultron_brain._DRAFTS.clear()
-    ultron_brain._FINAL.clear()
-    return ultron_brain
+    moxa_brain._DRAFTS.clear()
+    moxa_brain._FINAL.clear()
+    return moxa_brain
 
 
 MSGS = [{"role": "user", "content": "open the calculator"}]
@@ -79,21 +79,21 @@ def test_reply_stream_is_text_only(brain, monkeypatch):
 
 def _client() -> TestClient:
     app = FastAPI()
-    app.include_router(ultron_brain.ultron_router)
+    app.include_router(moxa_brain.moxa_router)
     return TestClient(app, base_url="http://127.0.0.1")
 
 
 def test_route_sends_frames_only_when_asked(brain, monkeypatch):
     monkeypatch.setattr(brain, "_chat_stream", _script(1))
     client = _client()
-    plain = client.post("/v1/ultron/reply/stream", json={"messages": MSGS})
+    plain = client.post("/v1/moxa/reply/stream", json={"messages": MSGS})
     assert plain.status_code == 200
     assert brain.EVENT_MARK not in plain.text
     assert plain.text.strip() == "Done, sir."
 
     monkeypatch.setattr(brain, "_chat_stream", _script(1))
     rich = client.post(
-        "/v1/ultron/reply/stream", json={"messages": MSGS, "events": True}
+        "/v1/moxa/reply/stream", json={"messages": MSGS, "events": True}
     )
     text, frames = _split(rich.text, brain.EVENT_MARK)
     assert {"type": "tool", "name": "open_app", "phase": "start"} in frames

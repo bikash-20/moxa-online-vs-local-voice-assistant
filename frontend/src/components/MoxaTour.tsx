@@ -20,7 +20,7 @@ const SKILLS: Array<[string, string, string]> = [
   ['Your voice', 'Answers only your voice once it has learned it. Reset it any time in Settings', '“Moxa, learn my voice” · “forget my voice”'],
 ];
 
-export function UltronTour({ start, onClose }: { start: number; onClose: () => void }) {
+export function MoxaTour({ start, onClose }: { start: number; onClose: () => void }) {
   const [step, setStep] = useState(start);
   const [voice, setVoice] = useState<Voice>(null);
   useEffect(() => {

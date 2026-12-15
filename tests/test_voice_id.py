@@ -31,7 +31,7 @@ def test_voice_routes_and_forget_command(tmp_path, monkeypatch):
     from fastapi import FastAPI
     from fastapi.testclient import TestClient
 
-    from moxa_persona.server import ultron_brain
+    from moxa_persona.server import moxa_brain
 
     monkeypatch.setattr(moxa, "PRINT", tmp_path / "owner.npy")
     monkeypatch.setattr(moxa, "ensure_model", lambda: True)
@@ -39,7 +39,7 @@ def test_voice_routes_and_forget_command(tmp_path, monkeypatch):
         moxa, "enroll", lambda clips: np.save(moxa.PRINT, [1.0])
     )
     app = FastAPI()
-    app.include_router(ultron_brain.ultron_router)
+    app.include_router(moxa_brain.ultron_router)
     c = TestClient(app, base_url="http://127.0.0.1")
     assert c.get("/v1/moxa/voice").json() == {
         "enrolled": False,
@@ -63,22 +63,22 @@ def test_voice_routes_and_forget_command(tmp_path, monkeypatch):
         ).status_code
         == 403
     )
-    assert "answer any voice" in ultron_brain._instant("t", "Moxa, forget my voice.")
+    assert "answer any voice" in moxa_brain._instant("t", "Moxa, forget my voice.")
     assert not moxa.PRINT.exists()
-    assert "nothing to forget" in ultron_brain._instant("t", "forget my voice")
-    assert "voice setup" in ultron_brain._instant("t", "Moxa, learn my voice.")
+    assert "nothing to forget" in moxa_brain._instant("t", "forget my voice")
+    assert "voice setup" in moxa_brain._instant("t", "Moxa, learn my voice.")
 
 
 def test_voice_check_takes_raw_pcm(tmp_path, monkeypatch):
     from fastapi import FastAPI
     from fastapi.testclient import TestClient
 
-    from moxa_persona.server import ultron_brain
+    from moxa_persona.server import moxa_brain
 
     monkeypatch.setattr(moxa, "PRINT", tmp_path / "owner.npy")
     moxa._owner.cache_clear()
     app = FastAPI()
-    app.include_router(ultron_brain.ultron_router)
+    app.include_router(moxa_brain.ultron_router)
     c = TestClient(app, base_url="http://127.0.0.1")
     pcm = np.zeros(48000 * 2, np.int16).tobytes()  # 2 s at 48 kHz
     url = "/v1/moxa/voice/check?rate=48000"
@@ -97,7 +97,7 @@ def test_voice_check_stops_reading_when_upload_exceeds_limit(monkeypatch):
     import pytest
     from fastapi import HTTPException
 
-    from moxa_persona.server import ultron_brain
+    from moxa_persona.server import moxa_brain
 
     monkeypatch.setattr(moxa, "active", lambda: True)
 
@@ -110,6 +110,6 @@ def test_voice_check_stops_reading_when_upload_exceeds_limit(monkeypatch):
             raise AssertionError("The endpoint continued reading an oversized body")
 
     with pytest.raises(HTTPException) as exc_info:
-        asyncio.run(ultron_brain.ultron_voice_check(OversizedRequest(), rate=8000))
+        asyncio.run(moxa_brain.ultron_voice_check(OversizedRequest(), rate=8000))
 
     assert exc_info.value.status_code == 413

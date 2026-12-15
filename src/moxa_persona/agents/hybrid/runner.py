@@ -270,7 +270,7 @@ def _get_gaia_scorer():
     if _GAIA_SCORER is None:
         with _GAIA_SCORER_LOCK:
             if _GAIA_SCORER is None:
-                from moxa_persona.evals.backends.ultron_direct import (
+                from moxa_persona.evals.backends.moxa_direct import (
                     UltronDirectBackend,
                 )
                 from moxa_persona.evals.scorers.gaia_exact import GAIAScorer

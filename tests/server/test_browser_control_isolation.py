@@ -124,32 +124,32 @@ def test_browser_key_f12_routes_without_desktop_control(monkeypatch) -> None:
 
 def test_ultron_brain_can_disable_desktop_control_and_bugbounty(monkeypatch) -> None:
     """Env flags de-wire desktop_control and bugbounty."""
-    from moxa_persona.server import ultron_brain
+    from moxa_persona.server import moxa_brain
 
-    assert not hasattr(ultron_brain, "_GUARD")
+    assert not hasattr(moxa_brain, "_GUARD")
 
     monkeypatch.setenv("ULTRON_DISABLE_DESKTOP_CONTROL", "1")
     monkeypatch.setenv("ULTRON_DISABLE_BUGBOUNTY", "1")
     monkeypatch.setitem(sys.modules, "moxa_persona.server.desktop_control", None)
     monkeypatch.setitem(sys.modules, "moxa_persona.server.bugbounty", None)
 
-    modules = ultron_brain._modules()
+    modules = moxa_brain._modules()
     module_names = {m.__name__ for m in modules}
     assert "moxa_persona.server.desktop_control" not in module_names
     assert "moxa_persona.server.bugbounty" not in module_names
 
-    tool_names = {t["function"]["name"] for t in ultron_brain._tools()}
+    tool_names = {t["function"]["name"] for t in moxa_brain._tools()}
     assert "desktop_click" not in tool_names
     assert "desktop_elements" not in tool_names
     assert "bugbounty_scope" not in tool_names
     assert "bugbounty_recon" not in tool_names
 
-    guard = ultron_brain._guard_prompt()
+    guard = moxa_brain._guard_prompt()
     assert "desktop_click" not in guard
     assert "bugbounty_scope" not in guard
 
     # Even if a pending approval draft targeted desktop_control, _approved refuses it.
-    denied = ultron_brain._approved(
+    denied = moxa_brain._approved(
         "conv-1",
         {
             "kind": "pc",
@@ -165,20 +165,20 @@ def test_ultron_brain_can_disable_desktop_control_and_bugbounty(monkeypatch) -> 
 
 def test_ultron_bugbounty_route_respects_disable_flag(monkeypatch) -> None:
     """GET /v1/ultron/bugbounty returns disabled state when opted out."""
-    from moxa_persona.server import ultron_brain
+    from moxa_persona.server import moxa_brain
 
     monkeypatch.setenv("ULTRON_DISABLE_BUGBOUNTY", "1")
     monkeypatch.setitem(sys.modules, "moxa_persona.server.bugbounty", None)
     fake_request = SimpleNamespace(
         headers={"host": "127.0.0.1:8000", "origin": "http://localhost:5173"}
     )
-    payload = ultron_brain.ultron_bugbounty(fake_request)
+    payload = moxa_brain.ultron_bugbounty(fake_request)
     assert payload == {"active": None, "disabled": True}
 
 
 def test_ultron_brain_default_wiring_includes_optional_modules(monkeypatch) -> None:
     """Default configuration retains desktop_control and bugbounty."""
-    from moxa_persona.server import ultron_brain
+    from moxa_persona.server import moxa_brain
 
     monkeypatch.setattr(sys, "platform", "win32")
     monkeypatch.delenv("ULTRON_DISABLE_DESKTOP_CONTROL", raising=False)
@@ -193,11 +193,11 @@ def test_ultron_brain_default_wiring_includes_optional_modules(monkeypatch) -> N
         sys.modules, "moxa_persona.server.desktop_control", fake_desktop
     )
 
-    module_names = {m.__name__ for m in ultron_brain._modules()}
+    module_names = {m.__name__ for m in moxa_brain._modules()}
     assert "moxa_persona.server.desktop_control" in module_names
     assert "moxa_persona.server.bugbounty" in module_names
-    assert "desktop_click" in ultron_brain._guard_prompt()
-    assert "bugbounty_scope" in ultron_brain._guard_prompt()
+    assert "desktop_click" in moxa_brain._guard_prompt()
+    assert "bugbounty_scope" in moxa_brain._guard_prompt()
 
 
 def test_browser_devtools_presses_real_f12_when_desktop_control_on(monkeypatch) -> None:

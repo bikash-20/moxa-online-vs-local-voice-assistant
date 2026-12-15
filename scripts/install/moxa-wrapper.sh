@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# ultron-wrapper.sh — symlinked to ~/.local/bin/ultron.
+# moxa-wrapper.sh — symlinked to ~/.local/bin/ultron.
 # Activates the managed venv and execs the real ultron CLI.
 
 OPENJARVIS_HOME="${OPENJARVIS_HOME:-$HOME/.openjarvis}"

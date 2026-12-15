@@ -454,7 +454,7 @@ def execute(action: str, args: dict[str, Any]) -> str:
         if time.monotonic() - _last_f12 < 3:
             return "Developer tools are already open in the Ultron browser."
         _last_f12 = time.monotonic()
-        from moxa_persona.server.ultron_brain import desktop_control_enabled
+        from moxa_persona.server.moxa_brain import desktop_control_enabled
 
         if desktop_control_enabled():
             # Real F12: bring the Ultron Edge to the front and press F12 at the OS

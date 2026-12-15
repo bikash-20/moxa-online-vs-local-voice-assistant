@@ -40,7 +40,7 @@ import httpx
 import tomllib
 
 from moxa_persona.core.paths import get_config_dir
-from moxa_persona.server.ultron_safety import _lock, db, looks_secret
+from moxa_persona.server.moxa_safety import _lock, db, looks_secret
 
 logger = logging.getLogger(__name__)
 # httpx logs every request URL at INFO; Telegram URLs contain the bot token.
@@ -310,12 +310,12 @@ def _scheduler() -> None:
                 and _kv("brief_sent") != today
             ):
                 _kv("brief_sent", today)
-                from moxa_persona.server import ultron_brain
+                from moxa_persona.server import moxa_brain
 
-                text, _ = ultron_brain.reply(
+                text, _ = moxa_brain.reply(
                     "brief", [{"role": "user", "content": "Give me my morning brief."}]
                 )
-                text = ultron_brain.persona(text)
+                text = moxa_brain.persona(text)
                 push_event("brief", text)
                 _telegram(f"☀️ {text}")
         except Exception:
@@ -762,7 +762,7 @@ def run(name: str, args: dict[str, Any], said: str) -> Any:
         return f"I've opened '{title}' for {_nice(start)} in Google Calendar. Ask the user to click Save there."
 
     if name == "morning_brief":
-        from moxa_persona.server import ultron_brain
+        from moxa_persona.server import moxa_brain
 
         brief: dict[str, Any] = {"date": f"{datetime.now():%A %d %B}"}
         city = (
@@ -771,15 +771,15 @@ def run(name: str, args: dict[str, Any], said: str) -> Any:
                 or os.environ.get("MOXA_HOME_CITY", "")
                 or os.environ.get("ULTRON_HOME_CITY", "")
             ).strip()
-            or ultron_brain._detect_city()
+            or moxa_brain._detect_city()
         )
         news_topic = os.environ.get("MOXA_NEWS_TOPIC", "").strip()
         parts = {
-            "weather": (lambda: ultron_brain.get_weather(city)) if city else None,
-            "email": lambda: ultron_brain.check_email(3),
-            "classroom": lambda: ultron_brain.check_classroom(3),
+            "weather": (lambda: moxa_brain.get_weather(city)) if city else None,
+            "email": lambda: moxa_brain.check_email(3),
+            "classroom": lambda: moxa_brain.check_classroom(3),
             "calendar": lambda: calendar_events("today"),
-            "news": lambda: ultron_brain.get_news(news_topic, limit=4),
+            "news": lambda: moxa_brain.get_news(news_topic, limit=4),
         }
         for key, fn in parts.items():
             try:

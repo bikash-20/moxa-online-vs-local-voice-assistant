@@ -1,7 +1,8 @@
-"""UltronAgent — routes channel messages (Telegram) through the Ultron brain.
+"""MoxaAgent — routes channel messages (Telegram) through the Moxa brain.
 
-The brain adds Gmail (read + approval-gated send) and live data tools on top
-of the OmniRoute cloud combo; see ``moxa_persona.server.ultron_brain``.
+The brain adds Gmail (read + approval-gated send), Google Classroom, Calendar,
+and live data tools on top of OmniRoute / OpenRouter / local Ollama; see
+``moxa_persona.server.moxa_brain``.
 """
 
 from __future__ import annotations
@@ -14,14 +15,14 @@ from moxa_persona.core.registry import AgentRegistry
 
 @AgentRegistry.register("moxa")
 @AgentRegistry.register("ultron")
-class UltronAgent(BaseAgent):
-    agent_id = "ultron"
+class MoxaAgent(BaseAgent):
+    agent_id = "moxa"
 
     def run(
         self, input: str, context: Optional[AgentContext] = None, **kwargs: Any
     ) -> AgentResult:
         from moxa_persona.engine._openai_compat import messages_to_dicts
-        from moxa_persona.server.ultron_brain import reply
+        from moxa_persona.server.moxa_brain import reply
 
         self._emit_turn_start(input)
         messages = messages_to_dicts(self._build_messages(input, context))
@@ -34,4 +35,6 @@ class UltronAgent(BaseAgent):
         return AgentResult(content=text, turns=1)
 
 
-__all__ = ["UltronAgent"]
+UltronAgent = MoxaAgent
+
+__all__ = ["MoxaAgent", "UltronAgent"]

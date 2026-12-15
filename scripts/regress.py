@@ -146,7 +146,7 @@ def sanity() -> None:
         ]
     )
     check("no Jarvis traces", not r.stdout.strip(), r.stdout.strip()[:200])
-    r = run([PY, "-c", "import moxa_persona.server.app, moxa_persona.ultron_desktop"])
+    r = run([PY, "-c", "import moxa_persona.server.app, moxa_persona.moxa_desktop"])
     check("imports", r.returncode == 0, r.stderr.strip()[-200:])
 
 

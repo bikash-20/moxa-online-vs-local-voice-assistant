@@ -345,7 +345,7 @@ class TestDirectBackendGpuMetrics:
     @patch("moxa_persona.system.SystemBuilder")
     def test_gpu_metrics_propagated(self, mock_builder_cls):
         """When gpu_metrics=True, the builder config should be updated."""
-        from moxa_persona.evals.backends.ultron_direct import UltronDirectBackend
+        from moxa_persona.evals.backends.moxa_direct import UltronDirectBackend
 
         mock_builder = MagicMock()
         mock_builder_cls.return_value = mock_builder
@@ -373,7 +373,7 @@ class TestDirectBackendGpuMetrics:
     @patch("moxa_persona.system.SystemBuilder")
     def test_gpu_metrics_not_set_when_false(self, mock_builder_cls):
         """When gpu_metrics=False, the builder config should not be touched."""
-        from moxa_persona.evals.backends.ultron_direct import UltronDirectBackend
+        from moxa_persona.evals.backends.moxa_direct import UltronDirectBackend
 
         mock_builder = MagicMock()
         mock_builder_cls.return_value = mock_builder
