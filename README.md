@@ -1,8 +1,44 @@
-# Moxa — Online vs. Local Offline AI Voice Assistant
+# Moxa — Dual Online & Local Offline AI Voice Assistant
 
-**Moxa** is a personal dual-mode, strictly **male-voiced** AI voice assistant built and engineered by **[Bikash Talukder](https://github.com/bikash-20)** for **macOS (Apple Silicon)** and Windows. It pairs an **Online Cloud Stack** (**OmniRoute** or **Direct OpenRouter**, natural human zero-FX **`en-US-BrianMultilingualNeural`** or optional **ElevenLabs** studio male TTS, live web search, weather, Gmail, Google Calendar, Telegram, and a **Dark Chocolate & High-Contrast Cream** WebGL HUD) with an **automatic 100% Local Offline Fallback Stack** powered by **Ollama (`llama3.2:3b`)**, **Faster-Whisper (`small.en` / `tiny.en`)**, **Vosk (`0.22`)**, **Apple Silicon MLX Qwen3-TTS (`Ryan` / `Aiden`)**, and **Kokoro-82M on CPU (`bm_daniel` / `am_michael`)**.
+**Moxa** is a personal, **strictly male-voiced**, dual **Online + 100% Local Offline** AI voice assistant engineered by **[Bikash Talukder](https://github.com/bikash-20)** for **macOS (Apple Silicon)** and Windows.
 
-> Built with isolated runtime state (`~/.moxa`), studio-clean 48 kHz stereo Apple Silicon playback, Dark Chocolate WCAG AAA high-contrast HUD, pure Moxa persona (`moxa_persona`), and strict male-voice enforcement across every mode.
+It combines an **Online Cloud Stack** (**OmniRoute** → **Direct OpenRouter**, natural human zero-FX **`en-US-BrianMultilingualNeural`** or optional **ElevenLabs** studio male TTS) with a fast **Local Offline Fallback Stack** (**Ollama `ministral-3:3b`** with native 26-tool function calling + local vision, **Faster-Whisper `small.en`**, **Apple Silicon MLX Qwen3-TTS `Ryan`**, and **Kokoro-82M CPU `bm_daniel`**) — all wrapped in a **Dark Chocolate & High-Contrast Warm Cream** WebGL Voice HUD.
+
+> Pure Moxa persona (`moxa_persona`), isolated runtime config (`~/.moxa`), strict male-voice enforcement, real Chrome/YouTube/Social Media automation, voice-driven VS Code coding AGI, live Gmail/Classroom/Calendar/News/Weather integrations, and OWASP-hardened confirmation & secret-redaction guardrails.
+
+---
+
+## What Moxa Can Do Right Now
+
+### 1. Voice-Driven VS Code Coding AGI (`vscode_coder.py`)
+Turn spoken ideas into compiled, executed projects directly inside Visual Studio Code — works both **online** and **100% offline**:
+- **Workspace & Session Memory**: Defaults to `~/Coding` (or `MOXA_CODE_WORKSPACE`) and remembers your active project folder and file across voice turns.
+- **Create Folders & Files by Voice**: Supports `.cpp`, `.py`, `.java`, `.c`, `.js`, `.ts`, `.html`, `.css`, `.rs`, `.go`, `.sql`, and more, with spoken filename normalization (`"binary search dot cpp"` → `binary_search.cpp`, `"quick sort"` Java → `QuickSort.java` with exact `public class QuickSort` matching).
+- **AI Code Generation & Editing**: Generates clean, runnable C++17 (macOS-portable headers), Python, Java, and JS/TS code on any topic (DSA, algorithms, graphs, DP, OOP, utilities) and updates existing files on command.
+- **Compile & Run Locally**: Compiles and executes `.cpp`/`.c` (`clang++`/`g++`), `.py` (`python3`), `.java` (`javac`/`java`), and `.js` (`node`) safely with an 8-second timeout and speaks the output.
+- **Trash-Safe File & Folder Deletion**: Moves deleted files or folders to recoverable **macOS Trash (`~/.Trash`)** only after explicit voice confirmation (*"yes"* / *"delete it"* / *"cancel"*), with strict protection against deleting workspace roots, `~/Moxa`, `~/.moxa`, or dotfiles.
+
+### 2. Real Google Chrome, YouTube & Social Media Control (`pc_control.py`)
+Drive your actual logged-in Google Chrome browser hands-free — even while working in another tab or app:
+- **Background Listening + Instant Return**: Speak commands while browsing YouTube, Facebook, LinkedIn, Instagram, or coding in VS Code; say **"Go back to Moxa UI"** anytime to snap back to the HUD.
+- **Universal SPA & Social Media Scrolling**: Container-aware JavaScript scroller handles both standard `window` pages (YouTube, Google Search, articles) and modern inner scroll containers (**LinkedIn `<main>` feed**, **Facebook Reels snap containers**, **Instagram feed/Reels/modals**, ChatGPT, DeepSeek), plus **hands-free auto-scrolling** (*"auto scroll down slowly"* / *"stop scrolling"*) and Reel stepping (*"go down"*, *"next reel"*, *"previous reel"*).
+- **Chrome Tabs, Search & Link Opening**: Open fresh Chrome tabs, search Google directly in Chrome, switch/list open tabs, scroll results, and open **any link or search result by ordinal or keywords** (*"open the first link"*, *"open the second result"*, *"scroll down and open the first link"*, *"open system design"*).
+- **Full YouTube Control**: Search and auto-play the top non-ad video, open any visible video by position (*"open the third video"*) or title, and control playback (*pause, resume, skip ad, next video, mute, fullscreen, forward/rewind 10s*) even from background tabs.
+- **Autonomous Moxa Browser (`browser_control.py`)**: Dedicated Playwright browser for reading, clicking, typing, scrolling, and DevTools inspection on web pages.
+
+### 3. Live Personal & Real-Time Integrations (`moxa_brain.py`, `assistant_tools.py`)
+- **Google Classroom Updates**: Reads teacher announcements, new assignments, due dates, and class notices directly from Classroom notifications (*"any Google Classroom updates?"*).
+- **Gmail (Read-Only + Confirm-Before-Send)**: Summarizes unread and recent inbox messages via IMAP without marking them read; drafts replies and only sends after explicit voice confirmation.
+- **Google Calendar**: Checks today's, tomorrow's, or upcoming events via private iCal (`.ics`) and opens pre-filled Google Calendar event drafts.
+- **Zero-Key Live Breaking News**: Fetches live headlines from official Google News RSS → BBC World RSS → DuckDuckGo News (plus optional `GNEWS_API_KEY` / `NEWSAPI_KEY`), with clean topic queries (*"latest AI news"*, *"today's headlines"*).
+- **Zero-Key Live Weather**: Real-time weather and 2-day forecast via Open-Meteo using `MOXA_HOME_CITY` or automatic IP city detection.
+- **Morning Brief**: Combines weather, unread Gmail, Google Classroom updates, today's Calendar, reminders, and top news in one concise spoken briefing.
+- **Private Local Screen Vision (`read_screen`)**: Captures your screen and analyzes it locally with multimodal `ministral-3:3b` (*"what's on my screen?"*, *"what do you see on my screen?"*) — screenshots never leave your Mac.
+
+### 4. macOS Desktop, Memory, Reminders & HUD Controls
+- **Persistent Memory & Reminders**: Remember, recall, or forget personal facts; schedule local reminders that speak automatically when due.
+- **System & Media Control**: Launch or confirm-close apps, search/open/move local files, read clipboard (`pbpaste`), control volume/mute/brightness/Spotify/Apple Music, lock/sleep Mac, and check CPU/RAM/disk usage.
+- **Dark Chocolate High-Contrast HUD**: Espresso/cocoa glassmorphism (`#120906` / `#24140c`), WCAG AAA warm cream typography (`#fff8f0`), molten caramel WebGL Neural Orb + full-screen Humanoid Sentinel mode, 7 curated accents, live backend/model status polling, and **one-click + voice history clearing** (`N/12` context counter, Trash buttons in Transcript & Activity drawers, or just say *"clear history"* / *"new chat"*).
 
 ---
 
@@ -10,14 +46,12 @@
 
 | Layer | Online Mode (Cloud-First) | Local Offline Fallback (100% Private, Zero Network) |
 | :--- | :--- | :--- |
-| **LLM Brain** | **OmniRoute** (`http://127.0.0.1:20128`) → **Direct OpenRouter** (when `OPENROUTER_API_KEY` is set: `openrouter/free`, Llama 3.3 70B, Gemma 3 27B with live tools) | **Local Ollama** (`http://localhost:11434`, `llama3.2:3b`, streamed token-by-token with clean single-system prompt & zero roleplay leaks) |
-| **Speech-to-Text (STT)** | Browser WebSpeech API (live interim captions in HUD) | **Faster-Whisper** (`small.en` `int8` CPU + `tiny.en` wake-word detector) + **Vosk** (`vosk-model-en-us-0.22`) backup |
-| **Text-to-Speech (Male Only)** | **Optional Tier 1:** **ElevenLabs** (`ELEVENLABS_API_KEY` — `George`, `Brian`, `Adam`, `Daniel`, `Chris`, `Callum` via `eleven_flash_v2_5`)<br>**Default Free Tier 2:** Clean Zero-FX **Edge Neural Multilingual Male** (`en-US-BrianMultilingualNeural`, `MOXA_FX=0`, `hi-IN-MadhurNeural` for Hindi) | **Primary:** Apple Silicon **MLX Qwen3-TTS 0.6B CustomVoice 8-bit** (`Ryan` / `Aiden`)<br>**Fallback:** **Kokoro-82M on CPU** (`bm_daniel` / `am_michael`) |
-| **Visual Interface** | **Dark Chocolate & Caramel WebGL HUD** (`#120906` espresso canvas, `#24140c` cocoa glass, `#fff8f0` warm ivory WCAG AAA text, molten caramel neural orb, 7 curated chocolate/earth accents) | Same HUD — switches seamlessly to Local Offline mode |
-| **Audio Playback** | Browser WebAudio / PortAudio | Hardened **48 kHz Stereo `ContinuousAudioPlayer`** (`blocksize=2048`, `350 ms` MacBook Air speaker wake-up cushion, `220 ms` drain settle, polyphase resampling, Markdown speech normalizer) |
+| **LLM Brain** | **OmniRoute** (`http://127.0.0.1:20128`) → **Direct OpenRouter** (`openrouter/free` with full tool calling) | **Local Ollama `ministral-3:3b`** (`3.0 GB`, non-reasoning, **100% GPU**, **native 26-tool function calling** + **local screen vision**, 10-min idle RAM unload) |
+| **Speech-to-Text (STT)** | Browser WebSpeech API (live interim captions in HUD) | **Faster-Whisper** (`small.en` `int8` CPU + `tiny.en` wake-word detector) + **Vosk** (`0.22`) backup |
+| **Text-to-Speech (Male Only)** | **Optional Tier 1:** **ElevenLabs** (`George`, `Brian`, `Adam`, `Daniel`, `Chris`, `Callum` via `eleven_flash_v2_5`)<br>**Default Free Tier 2:** Clean Zero-FX **Edge Neural Male** (`en-US-BrianMultilingualNeural`, `MOXA_FX=0`, `hi-IN-MadhurNeural` for Hindi) | **Primary:** Apple Silicon **MLX Qwen3-TTS 0.6B CustomVoice 8-bit** (`Ryan` / `Aiden`)<br>**Fallback:** **Kokoro-82M on CPU** (`bm_daniel` / `am_michael`) |
+| **Coding & Automation** | Full VS Code AGI + Chrome/YouTube/Social Media + Live Data | Full VS Code AGI (local codegen + compile/run + Trash-safe delete) + Chrome/YouTube/Social Media + 26 local tools |
 | **Speaker Verification** | Local WeSpeaker ResNet34 ONNX voiceprint (`~/.moxa/voiceid/`) | Same (runs 100% locally) |
-| **Tools & Actions** | Live Breaking News (Zero-key Google News & BBC RSS + optional `GNEWS_API_KEY` / `NEWSAPI_KEY`), Live Weather (Zero-key Open-Meteo + auto IP city / `MOXA_HOME_CITY`), Web Search (DuckDuckGo), Gmail (read + confirm-before-send), Google Calendar, Telegram, macOS/PC control | Instant local commands (time, date, apps, media/volume, lock, sleep, system status, files, clipboard, local memory & reminders) |
-| **Privacy** | Reply text & search queries go to configured free cloud providers | **Zero bytes leave your Mac** — mic, STT, LLM, and TTS all execute locally |
+| **Privacy & Safety** | Secret/OTP/API-key redaction before cloud calls; confirmation required for sending email, deleting files/folders, closing apps, power actions | **Zero bytes leave your Mac** — mic, STT, LLM, vision, codegen, and TTS all execute locally |
 
 ---
 
@@ -27,30 +61,44 @@
 flowchart LR
     Mic["Microphone / HUD / Terminal"] --> STT{"STT Path"}
     STT -->|"Online HUD"| WebSpeech["Browser WebSpeech"]
-    STT -->|"Offline / Desktop / CLI"| LocalSTT["Faster-Whisper small.en (int8)<br/>+ Vosk 0.22 backup"]
+    STT -->|"Offline / Background / CLI"| LocalSTT["Faster-Whisper small.en (int8)<br/>+ Vosk 0.22 backup"]
 
     WebSpeech --> Brain{"Moxa Brain<br/>/v1/moxa/reply/stream"}
     LocalSTT --> Brain
 
-    Brain -->|"Online (OmniRoute / OpenRouter)"| Cloud["OmniRoute -> Direct OpenRouter<br/>+ Live Tools (Weather, Search, Gmail, Cal)"]
-    Cloud -->|"Unreachable / Offline mode"| Ollama["Local Ollama<br/>llama3.2:3b (streamed)"]
+    Brain -->|"0.05s Fast Path"| Instant["Instant Router & Live Prefetch<br/>Chrome · YouTube · VS Code · News · Weather · Gmail · Classroom"]
+    Brain -->|"Online Cloud"| Cloud["OmniRoute -> Direct OpenRouter<br/>Full Tool Calling"]
+    Cloud -->|"Rate-limited / Offline"| Ollama["Local Ollama ministral-3:3b<br/>Non-reasoning · 26 Native Tools · Vision"]
     Brain -->|"--offline / Local only"| Ollama
 
-    Cloud --> Norm["Markdown Speech Normalizer"]
-    Ollama --> Norm
+    Instant --> Tools["Action & AGI Modules<br/>pc_control · vscode_coder · assistant_tools · browser_control"]
+    Cloud --> Tools
+    Ollama --> Tools
 
-    Norm --> TTS{"Male-Only Voice Router<br/>/v1/moxa/speak"}
-    TTS -->|"Optional ElevenLabs Key"| EL["ElevenLabs Studio Male<br/>George / Brian / Adam / Daniel"]
-    EL -->|"Not set / Error"| Edge["Clean Zero-FX Edge Neural Male<br/>en-US-BrianMultilingualNeural / hi-IN-MadhurNeural"]
-    TTS -->|"Online Free Default"| Edge
-    Edge -->|"Offline / Network Error"| MLX["Apple Silicon MLX Qwen3-TTS<br/>Ryan (default) / Aiden"]
-    TTS -->|"--offline / Local MLX"| MLX
-    MLX -->|"Non-MLX / Fallback"| Kokoro["Kokoro-82M (CPU)<br/>bm_daniel / am_michael"]
+    Tools --> Norm["Speech Normalizer"]
+    Norm --> TTS{"Strict Male Voice Router<br/>/v1/moxa/speak"}
+    TTS -->|"Optional Key"| EL["ElevenLabs Studio Male<br/>George / Brian / Adam"]
+    TTS -->|"Free Online Default"| Edge["Zero-FX Edge Neural Male<br/>en-US-BrianMultilingualNeural"]
+    Edge -->|"Offline / Fallback"| MLX["Apple Silicon MLX Qwen3-TTS<br/>Ryan / Aiden"]
+    MLX -->|"CPU Fallback"| Kokoro["Kokoro-82M (CPU)<br/>bm_daniel / am_michael"]
 
-    Edge --> Audio["48 kHz Stereo ContinuousAudioPlayer<br/>(zero crackle, zero first-line cutoff)"]
+    Edge --> Audio["Browser WebAudio / 48 kHz Stereo Audio Player"]
     MLX --> Audio
     Kokoro --> Audio
 ```
+
+---
+
+## Example Voice Commands
+
+| Category | Say Things Like |
+| :--- | :--- |
+| **VS Code Coding AGI** | *"Open VS Code and create a folder called DSA"* · *"Create a file called binary search dot cpp and write binary search"* · *"Create a Java file called QuickSort and write quick sort"* · *"Write Dijkstra's algorithm in Python"* · *"Update this file to add comments"* · *"Compile and run this code"* · *"Delete file binary search dot cpp"* → *"Yes"* · *"Delete folder DSA"* → *"Delete it"* |
+| **Chrome & Links** | *"Open a new tab"* · *"Open a new tab and search system design"* · *"Search machine learning on Chrome"* · *"Scroll down"* · *"Open the first link"* · *"Open the second result"* · *"Scroll down and open the first link"* · *"Switch to the LinkedIn tab"* · *"Go back to Moxa UI"* |
+| **YouTube** | *"Play lo-fi beats on YouTube"* · *"Search YouTube for system design"* · *"Open the third video"* · *"Pause the video"* · *"Skip the ad"* · *"Next video"* · *"Fullscreen"* |
+| **Social Media Feeds** | *"Open Facebook and scroll down"* · *"Next reel"* · *"Previous reel"* · *"Scroll down LinkedIn"* · *"Open Instagram and scroll down"* · *"Auto scroll down slowly"* · *"Stop scrolling"* |
+| **Personal & Live Data** | *"Any Google Classroom updates?"* · *"Check my recent emails"* · *"What's on my calendar today?"* · *"Give me my morning brief"* · *"What's today's news?"* · *"What's the weather?"* · *"What do you see on my screen?"* |
+| **Memory, Context & System** | *"Remember I prefer C++17"* · *"Remind me in 20 minutes to stretch"* · *"Set volume to 50%"* · *"Clear history"* / *"New chat"* · *"Switch to humanoid mode"* / *"Back to orb"* |
 
 ---
 
@@ -61,38 +109,23 @@ Moxa enforces **male voices only** across the CLI, HTTP API, desktop daemon, and
 | Engine | Mode | Default Voice | Approved Male Voices |
 | :--- | :--- | :--- | :--- |
 | **ElevenLabs (Optional)** | Online Studio | `George` | `George`, `Brian`, `Adam`, `Daniel`, `Chris`, `Callum` (`eleven_flash_v2_5`) |
-| **Edge Neural TTS (Zero FX)** | Online Free Default | `en-US-BrianMultilingualNeural` | `en-US-BrianMultilingualNeural` (default), `en-US-AndrewMultilingualNeural`, `en-US-ChristopherNeural`, `en-US-BrianNeural`, `en-US-AndrewNeural`, `en-US-GuyNeural`, `en-US-EricNeural`, `en-GB-RyanNeural`, `en-GB-ThomasNeural`, `hi-IN-MadhurNeural` |
-| **MLX Qwen3-TTS** | Offline Primary (Apple Silicon) | `Ryan` | `Ryan` (deep natural male), `Aiden` (warm American male), `Dylan`, `Eric`, `Uncle_Fu` |
+| **Edge Neural TTS (Zero FX)** | Online Free Default | `en-US-BrianMultilingualNeural` | `en-US-BrianMultilingualNeural`, `en-US-AndrewMultilingualNeural`, `en-US-ChristopherNeural`, `en-US-BrianNeural`, `en-US-AndrewNeural`, `en-US-GuyNeural`, `en-US-EricNeural`, `en-GB-RyanNeural`, `en-GB-ThomasNeural`, `hi-IN-MadhurNeural` |
+| **MLX Qwen3-TTS** | Offline Primary (Apple Silicon) | `Ryan` | `Ryan`, `Aiden`, `Dylan`, `Eric`, `Uncle_Fu` |
 | **Kokoro-82M (CPU)** | Offline Fallback | `bm_daniel` | `bm_daniel`, `am_michael`, `bm_george`, `bm_lewis`, `bm_fable`, `am_adam`, `am_fenrir` |
 | **Browser SpeechSynthesis** | HUD Instant Fallback | Auto Male | Filtered strictly to male English system voices (`Daniel`, `Alex`, `Ryan`, `Thomas`, `Christopher`, `Guy`, `George`, `Oliver`, etc.) |
 
 ---
 
-## Apple Silicon & macOS Engineering Highlights
-
-- **Zero-Crackle, Zero-Cutoff macOS Audio Pipeline (`src/moxa_persona/speech/voice_io.py`)**:
-  - MacBook Air speakers natively run at **48 kHz stereo** and take ~250–350 ms to wake the internal amp after silence.
-  - `ContinuousAudioPlayer` resamples 24 kHz TTS output with `scipy.signal.resample_poly`, writes fixed `blocksize=2048` stereo frames, prepends a `350 ms` warm-up silence cushion, and drains for `220 ms` — eliminating both PortAudio GIL crackling and first-line cutoffs.
-  - TTY `stdin` is flushed (`termios.tcflush`) after speech playback so stray keypresses never auto-interrupt Moxa in Terminal voice mode.
-- **CPU Kokoro Over PyTorch MPS (`src/moxa_persona/speech/kokoro_tts.py`)**:
-  - Benchmarked on Apple M4: PyTorch MPS is 2.1×–3.4× slower than CPU for Kokoro-82M and introduces audible vocoder drift. Moxa routes Kokoro `device="auto"` to `cpu` on macOS while reserving Apple Silicon GPU/Metal for native **MLX Qwen3-TTS**.
-- **Native macOS Desktop & System Controls**:
-  - `moxa_desktop.py`: Core Audio mic discovery (`pick_mic` / `list_mics`), `fcntl.flock` single-instance locking, `~/Library/LaunchAgents/com.moxa.desktop.plist` autostart, `--headless` & `--offline` flags, and automatic discovery of local Faster-Whisper snapshots.
-  - `pc_control.py` & `assistant_tools.py`: `/Applications` app launching (`open -a`), `osascript` volume/mute/Spotify/Music controls, `pbpaste` clipboard, `pmset` lock/sleep, `screencapture` local screen vision, and `NSWorkspace` foreground app tracking.
-- **Isolated Runtime State (`MOXA_HOME`)**:
-  - Moxa stores its config, logs, SQLite memory/reminders, and voiceprint under `~/.moxa/` when launched via `scripts/start-moxa.sh` or `MOXA_HOME=~/.moxa`, keeping any existing `~/.openjarvis/` setup untouched.
-
----
-
-## Quick Start (macOS)
+## Quick Start (macOS Apple Silicon)
 
 ### Prerequisites
-- **macOS on Apple Silicon** (M1/M2/M3/M4) with Python **3.12**, [`uv`](https://docs.astral.sh/uv/), and **Node.js 22+**
-- [**Ollama**](https://ollama.com/) installed with `llama3.2:3b` pulled for offline local fallback:
+- **macOS on Apple Silicon** (M1/M2/M3/M4) with Python **3.12**, [`uv`](https://docs.astral.sh/uv/), **Node.js 22+**, and **Google Chrome**
+- [**Ollama**](https://ollama.com/) with `ministral-3:3b` (3.0 GB — fast, non-reasoning, native tool calling + vision):
   ```bash
-  ollama pull llama3.2:3b
+  ollama pull ministral-3:3b
   ```
-- *(Optional for Online Cloud LLM & Studio Voice)*: Add `OPENROUTER_API_KEY` (recommended for live cloud reasoning & tool calling) and/or optional `ELEVENLABS_API_KEY` to `~/.moxa/cloud-keys.env`, or run [OmniRoute](https://github.com/cheaper-inference/OmniRoute) on `http://127.0.0.1:20128`. Without any cloud keys, Moxa runs cleanly with local `llama3.2:3b` and free zero-FX `en-US-BrianMultilingualNeural` (falling back to local MLX `Ryan` offline).
+- **For live Chrome scrolling, YouTube & link clicking**: in Google Chrome enable **View → Developer → Allow JavaScript from Apple Events** (one-time setting).
+- **For VS Code Coding AGI**: install VS Code's `code` CLI (`Cmd+Shift+P` → *Shell Command: Install 'code' command in PATH*).
 
 ### 1. Clone & Install
 
@@ -100,7 +133,7 @@ Moxa enforces **male voices only** across the CLI, HTTP API, desktop daemon, and
 git clone https://github.com/bikash-20/moxa-online-vs-local-voice-assistant.git Moxa
 cd Moxa
 
-# Install Python 3.12 environment with Apple Silicon MLX, Kokoro, Edge TTS, Faster-Whisper, Vosk, and Desktop extras
+# Install Python 3.12 environment (MLX, Kokoro, Edge TTS, Faster-Whisper, Vosk, Playwright, Desktop)
 uv sync --python 3.12 --extra dev --extra desktop --extra voice --extra voice-mlx --extra ultron-desktop --extra speech-vosk
 
 # Install spaCy English model for Kokoro G2P
@@ -113,63 +146,63 @@ npm run build
 cd ..
 ```
 
-### 2. Configure Runtime Directory (`~/.moxa`)
+### 2. Configure Private Runtime Directory (`~/.moxa`)
+
+Personal keys and preferences live strictly outside git in `~/.moxa/cloud-keys.env` (`chmod 600`):
 
 ```bash
 mkdir -p ~/.moxa
 cp config/moxa.macos.example.toml ~/.moxa/config.toml
-# Optional: copy cloud-keys template if you want Gmail / Calendar / Telegram online integrations
 cp config/cloud-keys.env.example ~/.moxa/cloud-keys.env
+chmod 600 ~/.moxa/cloud-keys.env
 ```
+
+Key optional settings in `~/.moxa/cloud-keys.env`:
+- `OMNIROUTE_LOCAL_FALLBACK=ministral-3:3b` & `MOXA_VISION_MODEL=ministral-3:3b` & `MOXA_VISION_KEEP=10m` & `MOXA_LOCAL_TOOLS=1`
+- `OPENROUTER_API_KEY=...` & `OPENROUTER_MODEL=openrouter/free` *(optional cloud brain)*
+- `GMAIL_ADDRESS=...` & `GMAIL_APP_PASSWORD=...` *(enables Gmail + Google Classroom updates)*
+- `GOOGLE_CALENDAR_ICS=...` *(enables Google Calendar)*
+- `MOXA_HOME_CITY=...` *(default weather city)* · `MOXA_CODE_WORKSPACE=~/Coding` *(VS Code AGI workspace)*
+- `ELEVENLABS_API_KEY=...` *(optional studio voice)* · `GNEWS_API_KEY=...` / `NEWSAPI_KEY=...` *(optional; free RSS works out of the box)*
 
 ### 3. Launch Moxa
 
-Use the unified macOS launcher script (or double-click **`Start Moxa.command`** in Finder):
+Use the unified macOS launcher (or double-click **`Start Moxa.command`** in Finder):
 
 ```bash
-# 1) Holographic Voice HUD (Online-first with automatic Local Offline Fallback)
-#    Opens http://127.0.0.1:5173/moxa
+# Holographic Voice HUD (Online-first + Local ministral-3:3b fallback) at http://127.0.0.1:5173/moxa
 ./scripts/start-moxa.sh --gui
 
-# 2) Interactive Terminal Voice Chat (100% Local Offline MLX Male Voice + Faster-Whisper)
-./scripts/start-moxa.sh --cli --offline
+# Clean restart (stops stale processes first, then starts fresh)
+./scripts/start-moxa.sh --gui --restart
 
-# 3) Always-Listening Background Wake-Word Assistant ("Hey Moxa...") + HUD
-./scripts/start-moxa.sh --desktop
-
-# 4) Force 100% Local Offline Mode in HUD (Ollama llama3.2:3b + Local MLX Ryan male voice)
+# Force 100% Local Offline Mode (Ollama ministral-3:3b + Local MLX Ryan male voice)
 ./scripts/start-moxa.sh --gui --offline
 
-# 5) Run System & Speech Diagnostics
+# Interactive Terminal Voice Chat (100% Local Offline)
+./scripts/start-moxa.sh --cli --offline
+
+# Always-Listening Background Wake-Word Assistant ("Moxa") + HUD
+./scripts/start-moxa.sh --desktop
+
+# Stop running Moxa services / Run diagnostics
+./scripts/start-moxa.sh --stop
 ./scripts/start-moxa.sh --doctor
 ```
 
 ---
 
-## Voice Commands & Controls
+## HTTP API Endpoints
 
-### Terminal Voice Mode (`./scripts/start-moxa.sh --cli`)
-| Command | Action |
-| :--- | :--- |
-| *(Press Enter)* | Start speaking — adaptive VAD stops automatically on silence |
-| `/voice` | Show active male TTS backend, speaker, speed, and online/local mode |
-| `/voice list` | List all approved MLX & Kokoro male voices |
-| `/voice set Ryan` | Switch to Apple Silicon MLX `Ryan` (deep natural male) |
-| `/voice set Aiden` | Switch to Apple Silicon MLX `Aiden` (warm American male) |
-| `/voice set bm_daniel` | Switch to Kokoro CPU `bm_daniel` (British male) |
-| `/voice set am_michael` | Switch to Kokoro CPU `am_michael` (American male) |
-| `/voice speed 1.1` | Adjust speaking speed (`0.5`–`2.0`) |
-| `/voice mode local` | Switch voice mode (`auto`, `online`, or `local`) |
-| `/quit` | Exit session |
+Served on `http://127.0.0.1:8000` (with CSRF Origin + localhost Host guards and `/v1/ultron/*` aliases):
 
-### Moxa HTTP API Endpoints
-All routes are served on `http://127.0.0.1:8000` (with backward-compatible `/v1/ultron/*` aliases):
-
-- `GET /v1/moxa/status` — Live online (`omniroute_ready`) vs. local offline (`ollama_ready`, MLX/Kokoro male TTS status) health snapshot
-- `POST /v1/moxa/reply` / `POST /v1/moxa/reply/stream` — Dual-mode brain (`{"conversation_id": "voice", "messages": [...], "offline": false, "events": true}`)
-- `POST /v1/moxa/speak` — Male-only TTS returning `audio/wav` with `X-Moxa-Voice-Backend` & `X-Moxa-Voice-Id` headers (`{"text": "...", "offline": false, "voice": "Ryan", "speed": 1.0}`)
+- `GET /v1/moxa/status` — Live online (`omniroute_ready`, `openrouter_ready`) vs. local offline (`ollama_ready`, `local_model`, MLX/Kokoro voice status, integrations)
+- `POST /v1/moxa/reply` & `POST /v1/moxa/reply/stream` — Dual-mode streaming brain with orb effort/tool status frames
+- `POST /v1/moxa/speak` — Strict male-only TTS (`audio/wav`) with `X-Moxa-Voice-Backend` & `X-Moxa-Voice-Id` headers
+- `POST /v1/moxa/reset` — Reset pending server-side draft/confirmation state for a fresh chat
+- `GET /v1/moxa/actions` & `DELETE /v1/moxa/actions` — Inspect or clear the redacted SQLite tool activity log
 - `GET/POST/DELETE /v1/moxa/voice` & `POST /v1/moxa/voice/check` — Local speaker voiceprint enrollment & verification
-- `GET /v1/moxa/events`, `GET/POST /v1/moxa/presence`, `GET /v1/moxa/actions`, `GET /v1/moxa/apps`
+- `GET /v1/moxa/events`, `GET/POST /v1/moxa/presence`, `POST /v1/moxa/sentinel`, `GET /v1/moxa/apps`
 
 ---
 
@@ -177,26 +210,25 @@ All routes are served on `http://127.0.0.1:8000` (with backward-compatible `/v1/
 
 | Component | Configuration | Measured Result |
 | :--- | :--- | :--- |
-| **Offline MLX Male TTS** | `Qwen3-TTS-12Hz-0.6B-CustomVoice-8bit` (`Ryan` / `Aiden`) | Warm RTF **0.54×** (`2.83 s` for `5.28 s` audio); Cold RTF **0.91×** (`5.75 s` for `6.32 s` audio) |
-| **Offline Kokoro CPU Male TTS** | `Kokoro-82M` CPU (`bm_daniel` / `am_michael`) | RTF **0.90×** (`5.25 s` for `5.83 s` audio) |
-| **Online Clean Edge Male TTS** | `en-US-BrianMultilingualNeural` (`MOXA_FX=0`, zero distortion) | ~`1–2 s` round-trip (natural human cadence) |
-| **Offline STT** | `Faster-Whisper small.en` (`cpu`, `int8`, local snapshot) | **1.43 s** (`3.63 s` audio, 100% exact transcription) |
-| **Offline LLM Streaming** | Local Ollama `llama3.2:3b` via `/v1/moxa/reply/stream` | **0.25 s** warm streamed reply (`3.36 s` cold fallback) |
-| **Frontend Production Build** | TypeScript + Vite (`frontend/`) | **331 ms** clean build, 0 errors |
+| **Local Brain (Chat + 26 Tools)** | Ollama `ministral-3:3b` (`3.0 GB`, 100% GPU, non-reasoning) | **0.44 s** warm TTFT · **27% system RAM free** |
+| **Local Native Tool Calling** | `ministral-3:3b` structured `tool_calls` | **0.76 s** exact JSON call, zero misfires |
+| **Local Coding AGI (C++ / Python)** | `ministral-3:3b` → `clang++ -std=c++17` / `python3` | **6.24 s** C++17 · **9.43 s** Python (compiled & passed) |
+| **Offline MLX Male TTS** | `Qwen3-TTS-12Hz-0.6B-CustomVoice-8bit` (`Ryan` / `Aiden`) | Warm RTF **0.54×** · Cold RTF **0.91×** |
+| **Offline Kokoro CPU Male TTS** | `Kokoro-82M` CPU (`bm_daniel` / `am_michael`) | RTF **0.90×** (2.1×–3.4× faster & cleaner than MPS) |
+| **Online Clean Edge Male TTS** | `en-US-BrianMultilingualNeural` (`MOXA_FX=0`) | ~**1–2 s** round-trip (natural human cadence) |
+| **Offline STT** | `Faster-Whisper small.en` (`cpu`, `int8`) | **1.43 s** (`3.63 s` audio, 100% exact transcription) |
+| **Frontend Production Build** | TypeScript + Vite (`frontend/`) | **~412 ms** clean build, 0 errors |
 
 ---
 
 ## Testing & Verification
 
 ```bash
-# Run speech, male-voice policy, fallback, config-path, and CLI test suites
-.venv/bin/pytest tests/speech/ tests/core/test_config_paths.py tests/cli/test_cli.py -q
+# Run Moxa server, Chrome control, VS Code coding AGI, speech, and fallback suites (105+ tests)
+.venv/bin/pytest -q tests/server/test_vscode_coder.py tests/server/test_chrome_voice_controls.py tests/server/test_moxa_reply_events.py tests/speech/test_moxa_voice_and_fallback.py
 
-# Lint all modified modules with Ruff
-.venv/bin/ruff check src/moxa_persona/moxa_voice.py src/moxa_persona/moxa_desktop.py src/moxa_persona/speech/ src/moxa_persona/server/moxa_brain.py src/moxa_persona/server/pc_control.py src/moxa_persona/server/assistant_tools.py
-
-# Verify macOS microphone, wake-word, and desktop helpers
-MOXA_HOME=~/.moxa .venv/bin/python -m moxa_persona.moxa_desktop --check
+# Lint core Moxa modules with Ruff
+.venv/bin/ruff check src/moxa_persona/server/moxa_brain.py src/moxa_persona/server/pc_control.py src/moxa_persona/server/vscode_coder.py src/moxa_persona/server/assistant_tools.py src/moxa_persona/server/moxa_safety.py
 
 # Verify frontend TypeScript & Vite build
 cd frontend && npm run build
