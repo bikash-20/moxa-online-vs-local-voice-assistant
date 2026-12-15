@@ -421,7 +421,16 @@ export function MoxaPage() {
   const outAnalyserRef = useRef<AnalyserNode | null>(null);
   const recorderRef = useRef<MediaRecorder | null>(null);
   const chunksRef = useRef<Blob[]>([]);
-  const vadRef = useRef({ floor: 0.01, aboveSince: 0, belowSince: 0, speech: false, speechStart: 0, recStart: 0 });
+  const vadRef = useRef({
+    floor: 0.012,
+    aboveSince: 0,
+    belowSince: 0,
+    speech: false,
+    speechStart: 0,
+    recStart: 0,
+    lastTick: 0,
+  });
+  const stepVadRef = useRef<(t: number, micLevel: number) => void>(() => {});
 
   const abortRef = useRef<AbortController | null>(null);
   const sourceRef = useRef<AudioBufferSourceNode | null>(null);
@@ -585,6 +594,7 @@ export function MoxaPage() {
    * sentence doesn't cut you off. Returns false when unsupported (→ Whisper).
    */
   const startRecognition = useCallback((): boolean => {
+    if (document.hidden) return false; // Chrome pauses WebSpeech in background tabs -> use local Whisper
     if (recogRef.current) return true; // already listening
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     const w = window as any;
@@ -670,8 +680,8 @@ export function MoxaPage() {
         setHeardLive('');
         return;
       }
-      if (failed) {
-        if (phaseRef.current === 'listening') startRecorder();
+      if (failed || document.hidden) {
+        if (phaseRef.current === 'listening' && !recorderRef.current) startRecorder();
         return;
       }
       // Browsers end even "continuous" sessions now and then: restart right
@@ -692,11 +702,17 @@ export function MoxaPage() {
   const startRecognitionRef = useRef(startRecognition);
   startRecognitionRef.current = startRecognition;
 
-  /** Back to listening if the mic is live, else standby. */
+  /** Back to listening if the mic is live, else standby.
+   * When the Moxa tab is in the background (`document.hidden`), Chrome suspends
+   * WebSpeech Recognition — so automatically use local Faster-Whisper on the
+   * live MediaStream for seamless cross-tab voice detection.
+   */
   const resume = useCallback(() => {
     if (!streamRef.current) return go('idle');
     go('listening');
-    if (settingsRef.current.ears === 'whisper' || !startRecognition()) startRecorder();
+    if (settingsRef.current.ears === 'whisper' || document.hidden || !startRecognition()) {
+      startRecorder();
+    }
   }, [go, startRecognition, startRecorder]);
 
   // ----------------------------------------------------------------- speaking
@@ -1093,8 +1109,15 @@ export function MoxaPage() {
         if (said) setLog((l) => [...l, { role: 'system', text: `Ignored “${said}” (${why}).` }]);
         resume();
       };
-      // Whisper hallucinates short filler on near-silence; ignore it.
-      if (said.length < 2 || /^(thank you\.?|you\.?|bye\.?|\.+)$/i.test(said)) return ignore('sounded like noise');
+      // Whisper hallucinates short filler on near-silence/background noise; ignore it.
+      if (
+        said.length < 2 ||
+        /^(thank you\.?|thanks for watching\.?|thank you for watching\.?|you\.?|bye\.?|okay\.?|subtitles by.*|\[.*\]|\(.*\)|\.+)$/i.test(
+          said,
+        )
+      ) {
+        return ignore('sounded like noise');
+      }
       if (settingsRef.current.wakeWord) {
         const WAKE = /\b(moxa|moksha|moxie|moka|mocha)\b/i;
         const awake = Date.now() < awakeRef.current;
@@ -1124,7 +1147,8 @@ export function MoxaPage() {
     console.info('[ultron] utterance recorded:', blob?.size ?? 0, 'bytes');
     if (!blob || blob.size < 2000) return resume();
     try {
-      const { text } = await transcribeAudio(blob, 'utterance.webm');
+      const langCode = (settingsRef.current.lang || 'en-US').split('-')[0];
+      const { text } = await transcribeAudio(blob, 'utterance.webm', langCode);
       await handleHeard(text || '');
     } catch (e) {
       orbBeat('errorAt');
@@ -1160,8 +1184,17 @@ export function MoxaPage() {
       };
       tap.onaudioprocess = (e) => {
         const x = e.inputBuffer.getChannelData(0);
-        for (let i = 0; i < x.length; i++) ring.buf[(ring.pos + i) % ring.buf.length] = x[i];
+        let sumSq = 0;
+        for (let i = 0; i < x.length; i++) {
+          ring.buf[(ring.pos + i) % ring.buf.length] = x[i];
+          sumSq += x[i] * x[i];
+        }
         ring.pos += x.length;
+        // Audio thread stays unthrottled in background tabs (unlike rAF / setInterval),
+        // so driving VAD directly here keeps cross-tab voice detection real-time.
+        if (phaseRef.current === 'listening' && recorderRef.current) {
+          stepVadRef.current(performance.now(), Math.sqrt(sumSq / x.length));
+        }
       };
       src.connect(tap);
       tap.connect(mute);
@@ -1289,12 +1322,24 @@ export function MoxaPage() {
     const stepVad = (t: number, micLevel: number) => {
       if (phaseRef.current !== 'listening' || !recorderRef.current) return;
       const v = vadRef.current;
-      const thr = Math.max(THRESHOLDS[settingsRef.current.sensitivity - 1] ?? 0.018, v.floor * 3);
-      if (!v.speech) v.floor = v.floor * 0.98 + Math.min(micLevel, 0.05) * 0.02;
+      if (t - v.lastTick < 40) return;
+      v.lastTick = t;
+      const baseThr = THRESHOLDS[settingsRef.current.sensitivity - 1] ?? 0.018;
+      // Adaptive ambient noise floor: drops quickly when room quiets, rises slowly so speech onset stands out.
+      if (!v.speech) {
+        const clamped = Math.min(micLevel, 0.08);
+        v.floor =
+          clamped < v.floor
+            ? v.floor * 0.9 + clamped * 0.1
+            : v.floor * 0.985 + clamped * 0.015;
+      }
+      const startThr = Math.max(baseThr, v.floor * 2.1 + 0.008);
+      const holdThr = Math.max(baseThr * 0.72, v.floor * 1.5 + 0.005);
+      const thr = v.speech ? holdThr : startThr;
       if (micLevel > thr) {
         v.belowSince = 0;
         if (!v.aboveSince) v.aboveSince = t;
-        if (!v.speech && t - v.aboveSince > ONSET_MS) {
+        if (!v.speech && t - v.aboveSince > Math.max(ONSET_MS, 200)) {
           v.speech = true;
           v.speechStart = t;
         }
@@ -1308,6 +1353,7 @@ export function MoxaPage() {
         void stopRecorder().then(() => phaseRef.current === 'listening' && startRecorder());
       }
     };
+    stepVadRef.current = stepVad;
 
     const frame = (t: number) => {
       raf = requestAnimationFrame(frame);
@@ -1379,8 +1425,30 @@ export function MoxaPage() {
       if (ctxRef.current?.state === 'suspended') {
         void ctxRef.current.resume().catch(() => undefined);
       }
-      if (streamRef.current && phaseRef.current === 'listening' && settingsRef.current.ears === 'browser' && !recogRef.current) {
-        startRecognitionRef.current();
+      if (!streamRef.current || phaseRef.current !== 'listening') return;
+      if (document.hidden) {
+        // Tab moved to background (YouTube, Facebook, LinkedIn, VS Code, etc.):
+        // Chrome freezes WebSpeech API in background tabs, so hand off immediately
+        // to our live MediaStream + unthrottled audio-thread VAD + local Faster-Whisper.
+        if (recogRef.current) {
+          try {
+            recogRef.current.abort();
+          } catch {
+            /* ignore */
+          }
+          recogRef.current = null;
+        }
+        if (!recorderRef.current) startRecorder();
+      } else if (settingsRef.current.ears === 'browser') {
+        // Back on the visible Moxa tab: return smoothly to instant browser captions
+        // (unless we're right in the middle of recording a spoken background command).
+        if (!vadRef.current.speech) {
+          void stopRecorder().then(() => {
+            if (streamRef.current && phaseRef.current === 'listening' && !document.hidden && !recogRef.current) {
+              startRecognitionRef.current();
+            }
+          });
+        }
       }
     };
     document.addEventListener('visibilitychange', onVis);

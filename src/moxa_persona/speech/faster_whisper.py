@@ -123,7 +123,24 @@ class FasterWhisperBackend(SpeechBackend):
                 with tmp:
                     tmp.write(audio)
 
-                kwargs = {}
+                kwargs: dict[str, object] = {
+                    "beam_size": 5,
+                    "vad_filter": True,
+                    "vad_parameters": {
+                        "threshold": 0.45,
+                        "min_speech_duration_ms": 200,
+                        "min_silence_duration_ms": 450,
+                        "speech_pad_ms": 250,
+                    },
+                    "condition_on_previous_text": False,
+                    "no_speech_threshold": 0.65,
+                    "log_prob_threshold": -1.0,
+                    "initial_prompt": (
+                        "Moxa, VS Code, Chrome, YouTube, Facebook, LinkedIn, "
+                        "Instagram, Google Classroom, Gmail, binary_search.cpp, "
+                        "main.py, QuickSort.java."
+                    ),
+                }
                 if language:
                     kwargs["language"] = language
 
@@ -133,8 +150,18 @@ class FasterWhisperBackend(SpeechBackend):
                         message=r".*encountered in matmul.*",
                         category=RuntimeWarning,
                     )
-                    segments_iter, info = model.transcribe(tmp.name, **kwargs)
-                    segments_list = list(segments_iter)
+                    try:
+                        segments_iter, info = model.transcribe(tmp.name, **kwargs)
+                        segments_list = list(segments_iter)
+                    except Exception as vad_exc:
+                        logger.warning(
+                            "Silero VAD failed (%s); retrying without vad_filter",
+                            vad_exc,
+                        )
+                        kwargs.pop("vad_filter", None)
+                        kwargs.pop("vad_parameters", None)
+                        segments_iter, info = model.transcribe(tmp.name, **kwargs)
+                        segments_list = list(segments_iter)
             finally:
                 try:
                     os.unlink(tmp.name)
@@ -148,8 +175,20 @@ class FasterWhisperBackend(SpeechBackend):
             self._last_error = str(exc)
             raise
 
+        # Drop pure background-noise segments (high no_speech_prob + low logprob)
+        clean_segments = [
+            seg
+            for seg in segments_list
+            if not (
+                getattr(seg, "no_speech_prob", 0.0) > 0.78
+                and getattr(seg, "avg_logprob", 0.0) < -1.1
+            )
+        ]
+
         # Build result
-        text = "".join(seg.text for seg in segments_list).strip()
+        text = " ".join(
+            seg.text.strip() for seg in clean_segments if seg.text.strip()
+        ).strip()
         segments = [
             Segment(
                 text=seg.text.strip(),
@@ -157,7 +196,7 @@ class FasterWhisperBackend(SpeechBackend):
                 end=seg.end,
                 confidence=None,
             )
-            for seg in segments_list
+            for seg in clean_segments
         ]
 
         self._last_error = None
