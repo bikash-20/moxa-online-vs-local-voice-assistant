@@ -68,7 +68,7 @@ class WhatsAppBaileysChannel(BaseChannel):
         self,
         *,
         auth_dir: str = "",
-        assistant_name: str = "Ultron",
+        assistant_name: str = "Moxa",
         assistant_has_own_number: bool = False,
         bus: Optional[EventBus] = None,
     ) -> None:

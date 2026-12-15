@@ -55,7 +55,7 @@ export function Sidebar() {
 
   const navItems = [
     { path: '/', icon: MessageSquare, label: 'Chat' },
-    { path: '/ultron', icon: AudioLines, label: 'Voice Mode' },
+    { path: '/moxa', icon: AudioLines, label: 'Moxa Voice' },
     { path: '/dashboard', icon: BarChart3, label: 'Dashboard' },
     { path: '/data-sources', icon: Database, label: 'Data Sources' },
     { path: '/agents', icon: Bot, label: 'Agents' },

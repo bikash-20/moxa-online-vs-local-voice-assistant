@@ -493,7 +493,7 @@ export function SettingsPage() {
         <div className="flex flex-col gap-4">
           {/* Appearance */}
           <Section title="Appearance">
-            <SettingRow label="Ultron's look" description="The orb, or the humanoid 3D hologram (Sentinel mode). Shown in the Ultron window. You can also just say “change to humanoid” or “back to the orb”.">
+            <SettingRow label="Moxa's look" description="The orb, or the humanoid 3D hologram (Sentinel mode). Shown in the Moxa window. You can also just say “change to humanoid” or “back to the orb”.">
               <div className="flex gap-1 p-0.5 rounded-lg" style={{ background: 'var(--color-bg-secondary)' }}>
                 {[['orb', 'Orb'], ['humanoid', 'Humanoid']].map(([value, label]) => (
                   <button
@@ -511,7 +511,7 @@ export function SettingsPage() {
                 ))}
               </div>
             </SettingRow>
-            <SettingRow label="Theme" description="Choose how Ultron looks">
+            <SettingRow label="Theme" description="Choose how Moxa looks">
               <div className="flex gap-1 p-0.5 rounded-lg" style={{ background: 'var(--color-bg-secondary)' }}>
                 {themeOptions.map((opt) => {
                   const isActive = settings.theme === opt.value;
@@ -927,7 +927,7 @@ export function SettingsPage() {
             {!speechBackendAvailable && speechBackendAvailable !== null && (
               <div className="text-xs mt-2 px-1" style={{ color: 'var(--color-text-tertiary)' }}>
                 Set up a speech backend to use voice input.
-                See the <a href="https://codeWithNitish01.github.io/OpenUltron/user-guide/tools/" target="_blank" rel="noopener noreferrer" style={{ color: 'var(--color-accent)' }}>documentation</a> for details.
+                See the <a href="https://github.com/bikash-20/moxa-online-vs-local-voice-assistant" target="_blank" rel="noopener noreferrer" style={{ color: 'var(--color-accent)' }}>documentation</a> for details.
               </div>
             )}
           </Section>
@@ -1010,27 +1010,27 @@ export function SettingsPage() {
           <Section title="About">
             <div className="text-sm" style={{ color: 'var(--color-text-secondary)' }}>
               <p className="mb-2">
-                <span className="font-semibold" style={{ color: 'var(--color-text)' }}>Ultron</span> — Programming abstractions for on-device AI.
+                <span className="font-semibold" style={{ color: 'var(--color-text)' }}>Moxa</span> — Online &amp; Local Offline Male-Voiced AI Assistant.
               </p>
               <p className="text-xs" style={{ color: 'var(--color-text-tertiary)' }}>
-                Part of Intelligence Per Watt, a research initiative at Stanford SAIL.
+                Built &amp; configured by Bikash Talukder for macOS Apple Silicon (Ollama llama3.2:3b + Faster-Whisper + MLX Qwen3-TTS / Kokoro CPU).
               </p>
               <div className="flex gap-3 mt-3 text-xs">
                 <a
-                  href="https://openjarvis.stanford.edu/"
+                  href="https://github.com/bikash-20/moxa-online-vs-local-voice-assistant"
                   target="_blank"
                   rel="noopener noreferrer"
                   style={{ color: 'var(--color-accent)' }}
                 >
-                  Project site
+                  GitHub Repository
                 </a>
                 <a
-                  href="https://codeWithNitish01.github.io/OpenUltron/"
+                  href="https://github.com/bikash-20"
                   target="_blank"
                   rel="noopener noreferrer"
                   style={{ color: 'var(--color-accent)' }}
                 >
-                  Documentation
+                  @bikash-20
                 </a>
               </div>
             </div>

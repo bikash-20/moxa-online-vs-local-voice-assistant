@@ -75,22 +75,22 @@ fi
 
 case "$MODE" in
   cli)
-    exec "$MOXA_BIN" chat --voice --skip-runtime-panel "${EXTRA_ARGS[@]}"
+    exec "$MOXA_BIN" chat --voice --skip-runtime-panel ${EXTRA_ARGS[@]+"${EXTRA_ARGS[@]}"}
     ;;
   gui)
-    exec "$MOXA_BIN" gui "${EXTRA_ARGS[@]}"
+    exec "$MOXA_BIN" gui ${EXTRA_ARGS[@]+"${EXTRA_ARGS[@]}"}
     ;;
   desktop)
     DESKTOP_ARGS=(--headless --open)
     if [[ "$OFFLINE" -eq 1 ]]; then
       DESKTOP_ARGS+=(--offline)
     fi
-    exec "$PY_BIN" -m ultron.ultron_desktop "${DESKTOP_ARGS[@]}" "${EXTRA_ARGS[@]}"
+    exec "$PY_BIN" -m ultron.ultron_desktop "${DESKTOP_ARGS[@]}" ${EXTRA_ARGS[@]+"${EXTRA_ARGS[@]}"}
     ;;
   serve)
-    exec "$MOXA_BIN" serve "${EXTRA_ARGS[@]}"
+    exec "$MOXA_BIN" serve ${EXTRA_ARGS[@]+"${EXTRA_ARGS[@]}"}
     ;;
   doctor)
-    exec "$MOXA_BIN" doctor "${EXTRA_ARGS[@]}"
+    exec "$MOXA_BIN" doctor ${EXTRA_ARGS[@]+"${EXTRA_ARGS[@]}"}
     ;;
 esac

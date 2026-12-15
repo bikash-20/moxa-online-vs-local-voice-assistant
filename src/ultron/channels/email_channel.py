@@ -123,7 +123,7 @@ class EmailChannel(BaseChannel):
             msg["To"] = channel
             msg["Subject"] = (metadata or {}).get(
                 "subject",
-                "Message from Ultron",
+                "Message from Moxa",
             )
             if conversation_id:
                 msg["In-Reply-To"] = conversation_id

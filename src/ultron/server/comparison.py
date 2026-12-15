@@ -278,11 +278,11 @@ COMPARISON_HTML = """\
   <!-- CTA -->
   <div class="cta">
     <h3>Start Saving Today</h3>
-    <div class="cta-sub">Install Ultron and run AI locally
+    <div class="cta-sub">Install Moxa and run AI online or locally
       with zero API costs.</div>
     <div class="code-block">
-      <code>git clone https://github.com/codeWithNitish01/OpenUltron.git
-&& cd OpenUltron && uv sync</code>
+      <code>git clone https://github.com/bikash-20/moxa-online-vs-local-voice-assistant.git
+&& cd moxa-online-vs-local-voice-assistant && uv sync</code>
       <button class="copy-btn" id="copy-btn">Copy</button>
     </div>
   </div>
@@ -424,8 +424,9 @@ tpcSlider.addEventListener('input', updateCalc);
 
 // -- Copy button --
 document.getElementById('copy-btn').addEventListener('click', () => {
-  const cmd = 'git clone https://github.com/codeWithNitish01/'
-    + 'OpenUltron.git && cd OpenUltron && uv sync';
+  const cmd = 'git clone https://github.com/bikash-20/'
+    + 'moxa-online-vs-local-voice-assistant.git '
+    + '&& cd moxa-online-vs-local-voice-assistant && uv sync';
   navigator.clipboard.writeText(cmd).then(() => {
     const btn = document.getElementById('copy-btn');
     btn.textContent = 'Copied!';

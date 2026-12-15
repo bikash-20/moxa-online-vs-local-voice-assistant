@@ -85,7 +85,7 @@ const DEFAULTS: Settings = {
   model: 'ultron-free',
   replyStyle: 'short',
   callMe: '',
-  creator: '',
+  creator: 'Bikash Talukder',
   wakeWord: false,
   sensitivity: 3,
   pauseMs: 1600,
@@ -101,7 +101,7 @@ const HISTORY_LIMIT = 12;
 const FOLLOW_UP_MS = 30000; // wake word needed again after 30 s of quiet
 // Saying just one of these while Moxa talks stops it, with no reply.
 const LEARN_VOICE = /\b(learn|train on|record|set up|remember) my voice\b/i;
-const STOP_WORDS = /^\s*(ok(ay)?\s+)?((moxa|moksha|ultron)\s+)?(stop|wait|hold on|enough|shut up|quiet|ruko|bas|chup)\b[\s.!,]*(moxa|ultron|please)?[\s.!]*$/i;
+const STOP_WORDS = /^\s*(ok(ay)?\s+)?((moxa|moksha)\s+)?(stop|wait|hold on|enough|shut up|quiet|ruko|bas|chup)\b[\s.!,]*(moxa|please)?[\s.!]*$/i;
 const THRESHOLDS = [0.035, 0.026, 0.018, 0.012, 0.008];
 
 type Ring = { buf: Float32Array; pos: number; rate: number; stop: () => void };
@@ -117,7 +117,7 @@ async function isOwnerVoice(ring: Ring, from: number, to: number): Promise<boole
     pcm[i] = Math.max(-1, Math.min(1, v)) * 32767;
   }
   try {
-    const r = await fetch(`/v1/ultron/voice/check?rate=${ring.rate}`, {
+    const r = await fetch(`/v1/moxa/voice/check?rate=${ring.rate}`, {
       method: 'POST',
       headers: authHeaders({ 'Content-Type': 'application/octet-stream' }),
       body: pcm,
@@ -292,7 +292,7 @@ export function UltronPage() {
   const [actions, setActions] = useState<Action[] | null>(null);
   const openActions = useCallback(() => {
     setActions([]);
-    fetch('/v1/ultron/actions?limit=150', { headers: authHeaders() })
+    fetch('/v1/moxa/actions?limit=150', { headers: authHeaders() })
       .then((r) => (r.ok ? r.json() : { actions: [] }))
       .then((d) => setActions(d.actions))
       .catch(() => setActions([]));
@@ -308,7 +308,7 @@ export function UltronPage() {
   // Active bug-bounty session + findings, refreshed often (they grow during recon).
   useEffect(() => {
     const load = () =>
-      fetch('/v1/ultron/bugbounty', { headers: authHeaders() })
+      fetch('/v1/moxa/bugbounty', { headers: authHeaders() })
         .then((r) => (r.ok ? r.json() : null))
         .then((d) => d && setBounty(d))
         .catch(() => undefined);
@@ -373,7 +373,7 @@ export function UltronPage() {
   lookRef.current = look;
   const setLook = (v: Look) => {
     setLookState(v);
-    fetch(`/v1/ultron/sentinel?on=${v === 'humanoid'}`, { method: 'POST', headers: authHeaders() }).catch(() => undefined);
+    fetch(`/v1/moxa/sentinel?on=${v === 'humanoid'}`, { method: 'POST', headers: authHeaders() }).catch(() => undefined);
   };
 
   // The humanoid follows this window's voice, or the desktop app's wake-word voice when this window is idle.
@@ -396,7 +396,7 @@ export function UltronPage() {
     };
     const fast = setInterval(push, 150);
     const slow = setInterval(() => {
-      fetch('/v1/ultron/presence', { headers: authHeaders() })
+      fetch('/v1/moxa/presence', { headers: authHeaders() })
         .then((r) => (r.ok ? r.json() : null))
         .then((d) => { desktop = DESKTOP[d?.state] ?? 'idle'; push(true); })
         .catch(() => undefined);
@@ -864,7 +864,7 @@ export function UltronPage() {
     const tick = () => {
       // While the setup records your voice the desktop app must not answer it either.
       const listening = streamRef.current || tourRef.current !== null ? 1 : 0;
-      fetch(`/v1/ultron/events?client=hud&listening=${listening}`, { headers: authHeaders() })
+      fetch(`/v1/moxa/events?client=hud&listening=${listening}`, { headers: authHeaders() })
         .then((r) => (r.ok ? r.json() : null))
         .then((d) => {
           if (d?.look === 'humanoid' || d?.look === 'orb') setLookState(d.look);
@@ -904,7 +904,7 @@ export function UltronPage() {
       // Whisper hallucinates short filler on near-silence; ignore it.
       if (said.length < 2 || /^(thank you\.?|you\.?|bye\.?|\.+)$/i.test(said)) return ignore('sounded like noise');
       if (settingsRef.current.wakeWord) {
-        const WAKE = /\b(moxa|moksha|moxie|moka|mocha|ultron|ultrons|ultran|altron|alltron)\b/i;
+        const WAKE = /\b(moxa|moksha|moxie|moka|mocha)\b/i;
         const awake = Date.now() < awakeRef.current;
         if (!awake && !WAKE.test(said)) return ignore('no “Moxa” wake word — turn it off in Settings to talk freely');
         if (!awake) orbBeat('wakeAt');
@@ -1199,7 +1199,7 @@ export function UltronPage() {
       <div className="jv-grid" aria-hidden />
       <div className="jv-splash" aria-hidden>
         <div className="jv-brand">M·O·X·A</div>
-        <div className="jv-sub">Online Cloud · Local Offline Fallback</div>
+        <div className="jv-sub">by Bikash Talukder · Online + Local Offline</div>
         <div className="jv-sub jv-url">{REPO}</div>
       </div>
 
@@ -1536,7 +1536,7 @@ export function UltronPage() {
                 className="jv-reset"
                 onClick={() => {
                   // start fresh: delete the voiceprint, then record a new one
-                  void fetch('/v1/ultron/voice', { method: 'DELETE', headers: authHeaders() })
+                  void fetch('/v1/moxa/voice', { method: 'DELETE', headers: authHeaders() })
                     .catch(() => undefined)
                     .then(() => (setShowSettings(false), setTour(VOICE)));
                 }}

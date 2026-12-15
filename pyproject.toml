@@ -5,7 +5,7 @@ build-backend = "hatchling.build"
 [project]
 name = "OpenJarvis"
 dynamic = ["version"]
-description = "Moxa — personal voice & AI assistant (built on OpenUltron / OpenJarvis)"
+description = "Moxa — Online & Local Offline Male-Voiced AI Assistant by Bikash Talukder"
 readme = "README.md"
 # Upper bound: numpy 2.2.x (pinned transitively via datasets/pandas) ships no
 # cp314 Windows wheel, so under Python 3.14 uv would compile numpy from source
@@ -14,7 +14,7 @@ readme = "README.md"
 requires-python = ">=3.11,<3.14"
 license = {text = "Apache-2.0"}
 authors = [
-    {name = "Nitish"},
+    {name = "Bikash Talukder"},
 ]
 classifiers = [
     "Development Status :: 3 - Alpha",

@@ -487,7 +487,7 @@ def init(
 enabled = true
 schedule = "0 7 * * *"
 timezone = "America/Los_Angeles"
-persona = "ultron"
+persona = "moxa"
 honorific = "sir"
 tts_backend = "cartesia"
 voice_id = "c8f7835e-28a3-4f0c-80d7-c1302ac62aae"
@@ -522,7 +522,8 @@ sources = ["hackernews", "news_rss"]
     soul_path = DEFAULT_CONFIG_DIR / "SOUL.md"
     if not soul_path.exists():
         soul_path.write_text(
-            "# Agent Persona\n\nYou are Ultron, a helpful personal AI assistant.\n",
+            "# Agent Persona\n\n"
+            "You are Moxa, a calm, capable personal AI voice assistant.\n",
             encoding="utf-8",
         )
 

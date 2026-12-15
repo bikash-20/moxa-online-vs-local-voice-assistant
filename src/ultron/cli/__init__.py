@@ -35,10 +35,10 @@ def _should_skip_update_check(ctx: click.Context, argv: list[str]) -> bool:
 
 
 @click.group(
-    help="Ultron — modular AI assistant backend",
+    help="Moxa — Online & Local Offline AI Voice Assistant",
     invoke_without_command=True,
 )
-@click.version_option(version=ultron.__version__, prog_name="ultron")
+@click.version_option(version=ultron.__version__, prog_name="moxa")
 @click.option("--verbose", is_flag=True, default=False, help="Enable debug logging")
 @click.option("--quiet", is_flag=True, default=False, help="Suppress non-error output")
 @click.option(

@@ -72,18 +72,14 @@ _HALLUCINATION = re.compile(
 _STOP = re.compile(
     r"^\W*(stop|wait|enough|quiet|shut up|cancel|ruko|bas|chup)\b\W*$", re.I
 )
-# Speech-to-text spellings of "Moxa" (plus legacy "Ultron" alias).
-_WAKE_WORDS = (
-    r"(moxa|moxas|moksha|moksa|moxie|moka|mocha|mox a|moxer|moxie|boxa|maxa|"
-    r"ultron|ultrons|iron ?tron|iron throne|ultran|ultrin|altron|alltron|"
-    r"all tron|ul tron|ultra on|ultraon|old ron|ultrón)"
-)
+# Speech-to-text spellings of "Moxa".
+_WAKE_WORDS = r"(moxa|moxas|moksha|moksa|moxie|moka|mocha|mox a|moxer|boxa|maxa)"
 _WAKE_PREFIX = re.compile(
     r"^\W*(hey|hi|he|okay|ok)?\W*" + _WAKE_WORDS + r"\b\W*", re.I
 )
 _WAKE_ANY = re.compile(r"\b" + _WAKE_WORDS + r"\b", re.I)
 _STT_HINTS = (
-    "Moxa, Ultron, weather, email, Gmail, calendar, reminder, YouTube, "
+    "Moxa, weather, email, Gmail, calendar, reminder, YouTube, "
     "Safari, Chrome, Terminal, Spotify, bug bounty, recon, scope."
 )
 _VIRTUAL = re.compile(
@@ -172,7 +168,7 @@ def _is_ultron(port: int) -> bool:
 def _is_hud(port: int) -> bool:
     try:
         html = httpx.get(f"http://localhost:{port}/", timeout=2).text
-        return "<title>Moxa</title>" in html or "<title>Ultron</title>" in html
+        return "<title>Moxa</title>" in html
     except httpx.HTTPError:
         return False
 
@@ -476,7 +472,9 @@ def _persona(text: str) -> str:
     from ultron.engine.openai_compat_engines import OmniRouteEngine
 
     text = OmniRouteEngine._persona(text)
-    creator = os.environ.get("MOXA_CREATOR", os.environ.get("ULTRON_CREATOR", "")).strip()
+    creator = os.environ.get(
+        "MOXA_CREATOR", os.environ.get("ULTRON_CREATOR", "Bikash Talukder")
+    ).strip()
     if creator:
         text = re.sub(
             r"\bcreated by (my|your) creator\b",
@@ -489,7 +487,7 @@ def _persona(text: str) -> str:
 
 class Brain:
     SYSTEM = (
-        "You are Moxa, the user's personal AI voice assistant. "
+        "You are Moxa, Bikash Talukder's personal AI voice assistant. "
         "Your manner is calm, confident, concise, and helpful. "
         "You are speaking out loud: answer in one to three short sentences, no lists or markdown."
     )
@@ -631,7 +629,7 @@ class Ears:
                 audio,
                 language="en",
                 beam_size=1,
-                hotwords="Moxa Ultron",
+                hotwords="Moxa",
                 without_timestamps=True,
             )
             heard = " ".join(seg.text for seg in segs)
@@ -1256,13 +1254,8 @@ if __name__ == "__main__":
             == "what's the time?"
         )
         assert (
-            _WAKE_PREFIX.sub("", "Hey Ultron, what's the time?").strip()
-            == "what's the time?"
-        )
-        assert (
             _WAKE_PREFIX.match("Moxa.")
-            and _WAKE_PREFIX.match(" He Ultron")
-            and _WAKE_PREFIX.match("Altron.")
+            and _WAKE_PREFIX.match("Hey Moksha, hi")
             and not _WAKE_PREFIX.match("Ultraviolet light")
         )
         assert _HALLUCINATION.match("Thank you.") and not _HALLUCINATION.match(

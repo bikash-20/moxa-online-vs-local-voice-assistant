@@ -19,7 +19,7 @@ import {
 import { isTauri, checkHealth } from '../lib/api';
 
 const GITHUB_BASE =
-  'https://github.com/codeWithNitish01/OpenUltron/releases/latest/download';
+  'https://github.com/bikash-20/moxa-online-vs-local-voice-assistant/releases/latest/download';
 
 interface Platform {
   id: string;
@@ -34,35 +34,35 @@ const PLATFORMS: Platform[] = [
     id: 'mac-arm',
     label: 'macOS (Apple Silicon)',
     shortLabel: 'macOS (Apple Silicon)',
-    file: 'Ultron_universal.dmg',
+    file: 'Moxa_universal.dmg',
     icon: Apple,
   },
   {
     id: 'mac-intel',
     label: 'macOS (Intel)',
     shortLabel: 'macOS (Intel)',
-    file: 'Ultron_universal.dmg',
+    file: 'Moxa_universal.dmg',
     icon: Apple,
   },
   {
     id: 'windows',
     label: 'Windows (64-bit)',
     shortLabel: 'Windows (64-bit)',
-    file: 'Ultron_x64-setup.exe',
+    file: 'Moxa_x64-setup.exe',
     icon: Monitor,
   },
   {
     id: 'linux-deb',
     label: 'Linux (DEB)',
     shortLabel: 'Linux (DEB)',
-    file: 'Ultron_amd64.deb',
+    file: 'Moxa_amd64.deb',
     icon: Terminal,
   },
   {
     id: 'linux-rpm',
     label: 'Linux (RPM)',
     shortLabel: 'Linux (RPM)',
-    file: 'Ultron_x86_64.rpm',
+    file: 'Moxa_x86_64.rpm',
     icon: Terminal,
   },
 ];
@@ -199,7 +199,7 @@ function HostedView() {
         <Sparkles size={32} />
       </div>
       <h1 className="text-3xl font-bold mb-2" style={{ color: 'var(--color-text)' }}>
-        Ultron
+        Moxa
       </h1>
       <p
         className="text-sm mb-6 leading-relaxed max-w-md mx-auto"
@@ -263,7 +263,7 @@ function DesktopView() {
           <Sparkles size={32} />
         </div>
         <h1 className="text-3xl font-bold mb-2" style={{ color: 'var(--color-text)' }}>
-          Ultron Desktop
+          Moxa Desktop
         </h1>
         <p
           className="text-sm mb-4 leading-relaxed max-w-md mx-auto"
@@ -336,7 +336,7 @@ function SelfHostedView() {
           <Sparkles size={32} />
         </div>
         <h1 className="text-3xl font-bold mb-2" style={{ color: 'var(--color-text)' }}>
-          Ultron
+          Moxa
         </h1>
         <p
           className="text-sm mb-4 leading-relaxed max-w-md mx-auto"
@@ -406,21 +406,20 @@ function SelfHostedView() {
           <p className="text-xs" style={{ color: 'var(--color-text-secondary)' }}>
             Clone and install (Python 3.10+ required):
           </p>
-          <CodeBlock code={"git clone https://github.com/codeWithNitish01/OpenUltron.git\ncd OpenUltron\nuv sync"} />
+          <CodeBlock code={"git clone https://github.com/bikash-20/moxa-online-vs-local-voice-assistant.git Moxa\ncd Moxa\nuv sync --python 3.12 --extra desktop --extra voice --extra voice-mlx --extra ultron-desktop --extra speech-vosk"} />
           <p className="text-xs mt-1" style={{ color: 'var(--color-text-secondary)' }}>
-            Then get started:
+            Then launch Moxa:
           </p>
-          <CodeBlock code={"ultron init\nultron doctor\nultron chat"} />
+          <CodeBlock code={"./scripts/start-moxa.sh --gui\n./scripts/start-moxa.sh --cli --offline\n./scripts/start-moxa.sh --doctor"} />
         </Section>
 
         <Section icon={Globe} title="Browser App (Self-Hosted)">
           <p className="text-xs" style={{ color: 'var(--color-text-secondary)' }}>
-            Launch the API server to get the full UI in your browser:
+            Launch the API server to get the full Moxa UI in your browser:
           </p>
-          <CodeBlock code={"git clone https://github.com/codeWithNitish01/OpenUltron.git\ncd OpenUltron\nuv sync --extra desktop\nultron serve --port 8000"} />
+          <CodeBlock code={"./scripts/start-moxa.sh --serve --port 8000"} />
           <p className="text-xs" style={{ color: 'var(--color-text-tertiary)' }}>
-            The chat, dashboard, energy profiling, and cost comparison all run
-            locally on your machine.
+            The voice HUD, chat, dashboard, and local fallback all run on your machine.
           </p>
         </Section>
 
@@ -428,7 +427,7 @@ function SelfHostedView() {
           <p className="text-xs" style={{ color: 'var(--color-text-secondary)' }}>
             Deploy with Docker Compose for a zero-setup hosted instance:
           </p>
-          <CodeBlock code={"git clone https://github.com/codeWithNitish01/OpenUltron.git\ncd OpenUltron\ndocker compose -f deploy/docker/docker-compose.yml up -d"} />
+          <CodeBlock code={"git clone https://github.com/bikash-20/moxa-online-vs-local-voice-assistant.git Moxa\ncd Moxa\ndocker compose -f deploy/docker/docker-compose.yml up -d"} />
           <p className="text-xs" style={{ color: 'var(--color-text-tertiary)' }}>
             This starts both the API server and Ollama. The web UI is bundled and
             served automatically at port 8000.

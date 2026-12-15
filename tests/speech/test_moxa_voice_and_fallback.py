@@ -208,7 +208,8 @@ class TestMoxaConfigBrainAndPlatform:
             == "what's the weather?"
         )
         assert ultron_desktop._WAKE_PREFIX.match("Moxa.")
-        assert ultron_desktop._WAKE_PREFIX.match("Hey Ultron, hi")
+        assert ultron_desktop._WAKE_PREFIX.match("Hey Moksha, hi")
+        assert not ultron_desktop._WAKE_PREFIX.match("Hey Ultron, hi")
         assert not ultron_desktop._WAKE_PREFIX.match("Ultraviolet light")
         assert isinstance(ultron_desktop.list_mics(), list)
 

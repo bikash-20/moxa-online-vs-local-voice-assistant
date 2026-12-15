@@ -301,22 +301,12 @@ class TelegramChannel(BaseChannel):
             import soundfile as sf
 
             from ultron import ultron_voice
-            from ultron.core.config import load_config
-            from ultron.speech._tts_discovery import get_tts_backend
 
             spoken = re.sub(r"[*_#`>~]|\[(.*?)\]\(.*?\)", r"\1", content).strip()
-            try:  # Ultron's voice (online Edge voice + metallic effect)
+            try:  # Moxa's male voice (online Edge male -> local MLX/Kokoro fallback)
                 samples, rate = ultron_voice.synth(spoken)
-            except Exception:  # offline: local Kokoro with the same effect
-                speech = load_config().speech
-                self._tts = self._tts or get_tts_backend(speech.tts_backend)
-                if self._tts is None:
-                    return False
-                wav = self._tts.synthesize(
-                    spoken, voice_id=speech.voice_id, speed=speech.voice_speed
-                )
-                samples, rate = sf.read(io.BytesIO(wav.audio), dtype="float32")
-                samples = ultron_voice.fx(samples, rate)
+            except Exception:  # offline local male fallback
+                samples, rate = ultron_voice.synth_offline(spoken)
             # Telegram voice notes must be OGG/Opus.
             ogg = io.BytesIO()
             sf.write(ogg, samples, rate, format="OGG", subtype="OPUS")
@@ -324,7 +314,7 @@ class TelegramChannel(BaseChannel):
             resp = httpx.post(
                 f"https://api.telegram.org/bot{self._token}/sendVoice",
                 data={"chat_id": chat_id, **({"caption": caption} if caption else {})},
-                files={"voice": ("ultron.ogg", ogg.getvalue(), "audio/ogg")},
+                files={"voice": ("moxa.ogg", ogg.getvalue(), "audio/ogg")},
                 timeout=60.0,
             )
             if resp.status_code != 200:

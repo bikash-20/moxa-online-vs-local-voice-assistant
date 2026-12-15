@@ -1,8 +1,8 @@
 # Moxa — Online vs. Local Offline AI Voice Assistant
 
-**Moxa** is a dual-mode, strictly **male-voiced** AI voice assistant built for **macOS (Apple Silicon)** and Windows. It combines an **Online Cloud Stack** (free cloud LLM routing, neural cloud TTS, live web search, weather, Gmail, Google Calendar, Telegram, and a reactive holographic WebGL HUD) with an **automatic 100% Local Offline Fallback Stack** powered by **Ollama (`llama3.2:3b`)**, **Faster-Whisper (`small.en` / `tiny.en`)**, **Vosk (`0.22`)**, **Apple Silicon MLX Qwen3-TTS (`Ryan` / `Aiden`)**, and **Kokoro-82M on CPU (`bm_daniel` / `am_michael`)**.
+**Moxa** is a personal dual-mode, strictly **male-voiced** AI voice assistant built and engineered by **[Bikash Talukder](https://github.com/bikash-20)** for **macOS (Apple Silicon)** and Windows. It combines an **Online Cloud Stack** (free cloud LLM routing, neural cloud TTS, live web search, weather, Gmail, Google Calendar, Telegram, and a reactive holographic WebGL HUD) with an **automatic 100% Local Offline Fallback Stack** powered by **Ollama (`llama3.2:3b`)**, **Faster-Whisper (`small.en` / `tiny.en`)**, **Vosk (`0.22`)**, **Apple Silicon MLX Qwen3-TTS (`Ryan` / `Aiden`)**, and **Kokoro-82M on CPU (`bm_daniel` / `am_michael`)**.
 
-> Built on top of [OpenUltron](https://github.com/codeWithNitish01/OpenUltron) & [OpenJarvis](https://github.com/open-jarvis/OpenJarvis), re-architected for native Apple Silicon macOS with isolated runtime state (`~/.moxa`), studio-clean 48 kHz stereo playback, and strict male-voice enforcement across every mode.
+> Built with isolated runtime state (`~/.moxa`), studio-clean 48 kHz stereo Apple Silicon playback, pure Moxa persona, and strict male-voice enforcement across every mode.
 
 ---
 
@@ -200,7 +200,8 @@ cd frontend && npm run build
 
 ---
 
-## Attribution & License
+## Author & License
 
-- Derived from [OpenUltron](https://github.com/codeWithNitish01/OpenUltron) and [OpenJarvis](https://github.com/open-jarvis/OpenJarvis).
+- Built and maintained by **Bikash Talukder** ([@bikash-20](https://github.com/bikash-20))
+- Repository: [bikash-20/moxa-online-vs-local-voice-assistant](https://github.com/bikash-20/moxa-online-vs-local-voice-assistant)
 - Licensed under the **Apache License 2.0** (see [LICENSE](LICENSE)).
