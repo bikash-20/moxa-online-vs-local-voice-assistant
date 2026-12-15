@@ -43,8 +43,6 @@ OPENROUTER_URL = os.environ.get(
 ).rstrip("/")
 OPENROUTER_FALLBACK_MODELS = (
     "openrouter/free",
-    "meta-llama/llama-3.3-70b-instruct:free",
-    "google/gemma-3-27b-it:free",
 )
 LOCAL_URL = os.environ.get("OLLAMA_HOST", "http://localhost:11434").rstrip("/")
 LOCAL_MODEL = os.environ.get(
@@ -58,9 +56,8 @@ def _openrouter_key() -> str:
 
 def _openrouter_models() -> list[str]:
     configured = os.environ.get("OPENROUTER_MODEL", "").strip()
-    if configured:
-        return [configured, *OPENROUTER_FALLBACK_MODELS]
-    return list(OPENROUTER_FALLBACK_MODELS)
+    models = [configured, *OPENROUTER_FALLBACK_MODELS] if configured else list(OPENROUTER_FALLBACK_MODELS)
+    return list(dict.fromkeys(m for m in models if m))
 
 
 def _openrouter_headers() -> dict[str, str]:
@@ -643,9 +640,12 @@ _GUARD_INTRO = (
     "You are Moxa, a capable personal AI voice assistant created by Bikash Talukder running in dual online/offline mode. "
     "You have tools for live data (get_weather, get_news, web_search), Gmail (check_email, draft_email), "
     "Google Classroom updates (check_classroom), "
-    "the user's computer app usage (app_usage), and system control (open_app, open_website, focus_moxa_ui, "
+    "the user's computer app usage (app_usage), system control (open_app, open_website, focus_moxa_ui, "
     "switch_chrome_tab, chrome_new_tab, chrome_search, youtube_play, chrome_click_item, youtube_control, chrome_read_tab, "
-    "scroll_screen, auto_scroll, system_status, close_app, clean_temp_files, startup_apps, set_startup_app), and Moxa's own browser "
+    "scroll_screen, auto_scroll, system_status, close_app, clean_temp_files, startup_apps, set_startup_app), "
+    "VS Code coding automation (vscode_open, vscode_create_folder, vscode_create_file, vscode_write_code, "
+    "vscode_list_files, vscode_run_file) for creating folders/files (.cpp, .py, .java, etc.), writing runnable code "
+    "on any topic, and running/verifying it in VS Code, and Moxa's own browser "
     "(browser_open, browser_read, browser_scroll, browser_click, browser_type, browser_key, browser_devtools) "
     "for reading, scrolling, clicking and typing on websites. "
 )
@@ -711,9 +711,16 @@ def _modules() -> tuple[Any, ...]:
         browser_control,
         pc_control,
         sentinel_mode,
+        vscode_coder,
     )
 
-    modules: list[Any] = [pc_control, browser_control, assistant_tools, sentinel_mode]
+    modules: list[Any] = [
+        pc_control,
+        vscode_coder,
+        browser_control,
+        assistant_tools,
+        sentinel_mode,
+    ]
     if desktop_control_enabled():
         from moxa_persona.server import desktop_control
 
@@ -1588,6 +1595,88 @@ def _parse_autoscroll_instant(text: str) -> tuple[str, dict[str, Any]]:
     )
 
 
+_CODE_LANG_RE = (
+    r"(c\s*\+\+|c\s+plus\s+plus|cplusplus|cpp|python|py|java|javascript|js|typescript|ts|html|css|rust|go|sql|c)"
+)
+_CODE_EXT_TOKEN_RE = (
+    r"[A-Za-z0-9_ -]{1,50}(?:\.(?:cpp|cc|cxx|py|java|c|js|ts|html|css|rs|go|sql|sh)|"
+    r"\s+dot\s+(?:c\s*\+\+|c\s+plus\s+plus|cpp|py|python|java|js|ts|html|css|c|rs|go|sql))"
+)
+
+
+def _clean_code_topic(raw: str) -> str:
+    t = re.sub(
+        r"\s+(?:in|inside|on)\s+(?:vs\s*code|visual\s+studio\s+code|this\s+file|the\s+file)\s*$",
+        "",
+        str(raw or "").strip(),
+        flags=re.I,
+    )
+    t = re.sub(
+        r"^(?:a\s+|the\s+)?(?:code|program|script|function|solution)\s+(?:for|of|about|on|to)\s+",
+        "",
+        t,
+        flags=re.I,
+    )
+    return t.strip(" .,!?")
+
+
+def _vscode_compound_instant(
+    folder: str = "",
+    filename: str = "",
+    language: str = "",
+    topic: str = "",
+    parent: str = "",
+) -> str:
+    from moxa_persona.server import vscode_coder
+
+    parts: list[str] = []
+    if folder.strip():
+        parts.append(
+            str(
+                vscode_coder.run(
+                    "vscode_create_folder",
+                    {
+                        "name": folder.strip(),
+                        "parent": parent.strip(),
+                        "open_in_vscode": not bool(filename.strip() or topic.strip()),
+                    },
+                    f"create folder {folder}",
+                )
+            )
+        )
+    if filename.strip():
+        parts.append(
+            str(
+                vscode_coder.run(
+                    "vscode_create_file",
+                    {
+                        "filename": filename.strip(),
+                        "language": language.strip(),
+                        "folder": folder.strip(),
+                        "topic": _clean_code_topic(topic),
+                        "open_in_vscode": True,
+                    },
+                    f"create file {filename}",
+                )
+            )
+        )
+    elif topic.strip():
+        parts.append(
+            str(
+                vscode_coder.run(
+                    "vscode_write_code",
+                    {
+                        "topic": _clean_code_topic(topic),
+                        "language": language.strip(),
+                        "folder": folder.strip(),
+                    },
+                    f"write {topic}",
+                )
+            )
+        )
+    return " ".join(parts) if parts else str(vscode_coder.run("vscode_open", {}, "open vs code"))
+
+
 def _open_in_moxa_browser_instant(target: str) -> tuple[str, dict[str, Any]]:
     kind, args = _open_url_or_app_instant(target)
     if kind == "open_website":
@@ -2021,6 +2110,185 @@ _INSTANT: list[tuple[re.Pattern[str], Any]] = [
             re.I,
         ),
         lambda m: _parse_scroll_instant(m.group(0)),
+    ),
+    (
+        re.compile(
+            r"(?:open\s+(?:visual\s+studio\s+code|vs\s*code)\s*(?:and|,)?\s*)?"
+            r"(?:create|make|new)\s+(?:a\s+)?(?:project\s+)?(?:folder|directory)\s+(?:called\s+|named\s+)?([A-Za-z0-9 _-]{1,50}?)"
+            r"(?:\s+(?:in|on|inside)\s+(coding|desktop|documents|downloads|projects|vs\s*code|visual\s+studio\s+code))?"
+            r"\s*(?:and|,)\s*(?:create|make|new)\s+(?:a\s+)?(?:(?:"
+            + _CODE_LANG_RE
+            + r"\s+)?file\s+(?:called\s+|named\s+)?(.{2,70}?)|("
+            + _CODE_EXT_TOKEN_RE
+            + r"))(?:\s+(?:and\s+write|with(?:\s+code)?\s+(?:for|about|on)|for)\s+(.{2,160}))?",
+            re.I,
+        ),
+        lambda m: _vscode_compound_instant(
+            folder=m.group(1),
+            parent=(m.group(2) or "")
+            if (m.group(2) or "").lower()
+            not in ("vs code", "vscode", "visual studio code")
+            else "",
+            language=m.group(3) or "",
+            filename=m.group(4) or m.group(5) or "",
+            topic=m.group(6) or "",
+        ),
+    ),
+    (
+        re.compile(
+            r"(?:open\s+(?:visual\s+studio\s+code|vs\s*code)\s*(?:and|,)\s*)?"
+            r"(?:create|make|new)\s+(?:a\s+)?(?:project\s+)?(?:folder|directory)\s+(?:called\s+|named\s+)?([A-Za-z0-9 _-]{1,50}?)"
+            r"(?:\s+(?:in|on|inside)\s+(coding|desktop|documents|downloads|projects|vs\s*code|visual\s+studio\s+code))?",
+            re.I,
+        ),
+        lambda m: (
+            "vscode_create_folder",
+            {
+                "name": m.group(1).strip(),
+                "parent": ""
+                if (m.group(2) or "").lower() in ("", "vs code", "vscode", "visual studio code")
+                else m.group(2).strip(),
+                "open_in_vscode": True,
+            },
+        ),
+    ),
+    (
+        re.compile(
+            r"(?:open\s+(?:visual\s+studio\s+code|vs\s*code)\s*(?:and|,)\s*)?"
+            r"(?:create|make|new)\s+(?:a\s+)?(?:"
+            + _CODE_LANG_RE
+            + r"\s+)?file\s+(?:called\s+|named\s+)?(.{2,70}?)"
+            r"(?:\s+(?:and\s+write|with(?:\s+code)?\s+(?:for|about|on)|for)\s+(.{2,160}))?",
+            re.I,
+        ),
+        lambda m: (
+            "vscode_create_file",
+            {
+                "language": (m.group(1) or "").strip(),
+                "filename": m.group(2).strip(),
+                "topic": _clean_code_topic(m.group(3) or ""),
+                "open_in_vscode": True,
+            },
+        ),
+    ),
+    (
+        re.compile(
+            r"(?:open\s+(?:visual\s+studio\s+code|vs\s*code)\s*(?:and|,)\s*)?"
+            r"(?:create|make|new)\s+(?:a\s+)?("
+            + _CODE_EXT_TOKEN_RE
+            + r")(?:\s+(?:and\s+write|with(?:\s+code)?\s+(?:for|about|on)|for)\s+(.{2,160}))?",
+            re.I,
+        ),
+        lambda m: (
+            "vscode_create_file",
+            {
+                "filename": m.group(1).strip(),
+                "topic": _clean_code_topic(m.group(2) or ""),
+                "open_in_vscode": True,
+            },
+        ),
+    ),
+    (
+        re.compile(
+            r"(?:open\s+(?:visual\s+studio\s+code|vs\s*code)\s*(?:and|,)\s*)?"
+            r"(?:write|generate|implement|code)\s+(?:a\s+|an\s+|the\s+)?"
+            + _CODE_LANG_RE
+            + r"\s+(?:code|program|script|algorithm|solution|class|function)\s+(?:for|to|about|on|of)\s+(.{2,160})",
+            re.I,
+        ),
+        lambda m: (
+            "vscode_write_code",
+            {
+                "language": m.group(1).strip(),
+                "topic": _clean_code_topic(m.group(2)),
+            },
+        ),
+    ),
+    (
+        re.compile(
+            r"(?:open\s+(?:visual\s+studio\s+code|vs\s*code)\s*(?:and|,)\s*)?"
+            r"(?:write|generate|implement|code)\s+(?!an?\s+(?:e-?mail|mail|message|letter)\b)(.{2,140}?)"
+            r"\s+(?:code\s+)?in\s+"
+            + _CODE_LANG_RE
+            + r"(?:\s+(?:in|inside|on)\s+(?:vs\s*code|visual\s+studio\s+code))?",
+            re.I,
+        ),
+        lambda m: (
+            "vscode_write_code",
+            {
+                "topic": _clean_code_topic(m.group(1)),
+                "language": m.group(2).strip(),
+            },
+        ),
+    ),
+    (
+        re.compile(
+            r"(?:write|generate|implement|code)\s+(?!an?\s+(?:e-?mail|mail|message|letter)\b)(.{2,140}?)"
+            r"\s+(?:in|into)\s+(?:this\s+file|the\s+file|("
+            + _CODE_EXT_TOKEN_RE
+            + r"))",
+            re.I,
+        ),
+        lambda m: (
+            "vscode_write_code",
+            {
+                "topic": _clean_code_topic(m.group(1)),
+                "filename": (m.group(2) or "").strip(),
+            },
+        ),
+    ),
+    (
+        re.compile(
+            r"(?:write|generate|implement)\s+(?:a\s+)?(?:code|program)\s+(?:for|to|about|on)\s+(.{2,160})",
+            re.I,
+        ),
+        lambda m: ("vscode_write_code", {"topic": _clean_code_topic(m.group(1))}),
+    ),
+    (
+        re.compile(
+            r"(?:update|edit|modify)\s+(?:this\s+file|the\s+file|("
+            + _CODE_EXT_TOKEN_RE
+            + r"))\s+(?:to|and|with)\s+(.{2,160})"
+            r"|add\s+(.{2,120}?)\s+to\s+(?:this\s+file|the\s+file|("
+            + _CODE_EXT_TOKEN_RE
+            + r"))",
+            re.I,
+        ),
+        lambda m: (
+            "vscode_write_code",
+            {
+                "filename": (m.group(1) or m.group(4) or "").strip(),
+                "topic": _clean_code_topic(m.group(2) or f"add {m.group(3)}"),
+                "mode": "update",
+            },
+        ),
+    ),
+    (
+        re.compile(
+            r"(?:compile\s+and\s+)?run\s+(?:this\s+code|the\s+code|this\s+file|the\s+file|it|("
+            + _CODE_EXT_TOKEN_RE
+            + r"))",
+            re.I,
+        ),
+        lambda m: ("vscode_run_file", {"filename": (m.group(1) or "").strip()}),
+    ),
+    (
+        re.compile(
+            r"(?:list|show|what)\s+(?:the\s+)?(?:coding\s+|vs\s*code\s+)?files(?:\s+are)?(?:\s+in\s+(?:this\s+folder|vs\s*code|my\s+workspace))?",
+            re.I,
+        ),
+        lambda m: ("vscode_list_files", {}),
+    ),
+    (
+        re.compile(
+            r"(?:open|launch|start)\s+(?:visual\s+studio\s+code|vs\s*code)(?:\s+(?:on|in|folder)\s+([A-Za-z0-9 _-]{1,50}))?"
+            r"|open\s+(?:folder\s+)?([A-Za-z0-9 _-]{1,50}?)\s+in\s+(?:visual\s+studio\s+code|vs\s*code)",
+            re.I,
+        ),
+        lambda m: (
+            "vscode_open",
+            {"folder": (m.group(1) or m.group(2) or "").strip()},
+        ),
     ),
     (
         re.compile(

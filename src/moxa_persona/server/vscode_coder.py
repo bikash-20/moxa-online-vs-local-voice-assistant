@@ -1,0 +1,982 @@
+"""Moxa Coding AGI module: VS Code automation, folder/file creation, AI code generation
+(C++, Python, Java, JS/TS, C, HTML/CSS, etc.), and safe local compile/run verification.
+
+Same tool interface as pc_control / assistant_tools: TOOLS, NAMES, run(name, args, said),
+and execute(action, args). Works seamlessly in both Online (OpenRouter / OmniRoute) and
+100% Local Offline (Ollama) modes.
+
+Safety:
+- Confines all folder/file writes to the configured coding workspace (default ~/Coding if
+  present, else ~/MoxaWorkspace) or explicit safe user folders (Desktop, Documents,
+  Downloads, Coding, projects, MoxaWorkspace).
+- Rejects path traversal, dotfiles/secret files (.env, keys), and system directories.
+- Code execution runs with a strict timeout inside the file's directory only.
+"""
+
+from __future__ import annotations
+
+import logging
+import os
+import re
+import shutil
+import subprocess
+import sys
+import tempfile
+from pathlib import Path
+from typing import Any
+
+import httpx
+
+from moxa_persona.server.moxa_safety import _lock, db
+
+logger = logging.getLogger(__name__)
+
+
+def _fn(
+    name: str,
+    desc: str,
+    props: dict[str, Any] | None = None,
+    required: list[str] | None = None,
+) -> dict[str, Any]:
+    return {
+        "type": "function",
+        "function": {
+            "name": name,
+            "description": desc,
+            "parameters": {
+                "type": "object",
+                "properties": props or {},
+                **({"required": required} if required else {}),
+            },
+        },
+    }
+
+
+_S = {"type": "string"}
+_B = {"type": "boolean"}
+
+TOOLS = [
+    _fn(
+        "vscode_open",
+        "Open Visual Studio Code (optionally on a specific project folder or the active coding workspace).",
+        {"folder": _S},
+    ),
+    _fn(
+        "vscode_create_folder",
+        "Create a project folder inside the user's coding workspace (or Desktop/Documents/Coding), "
+        "set it as the active coding folder, and open it in VS Code.",
+        {
+            "name": {
+                "type": "string",
+                "description": "Folder name (e.g. 'DSA', 'Algorithms', 'JavaLab')",
+            },
+            "parent": {
+                "type": "string",
+                "description": "Optional parent location ('Coding', 'Desktop', 'Documents', 'projects')",
+            },
+            "open_in_vscode": _B,
+        },
+        ["name"],
+    ),
+    _fn(
+        "vscode_create_file",
+        "Create a source code file (e.g. binary_search.cpp, main.py, QuickSort.java) inside the active "
+        "or specified VS Code folder, optionally write AI-generated runnable code for a topic, and open it in VS Code.",
+        {
+            "filename": {
+                "type": "string",
+                "description": "File name with or without extension (e.g. 'binary_search.cpp', 'main.py', 'QuickSort.java')",
+            },
+            "language": {
+                "type": "string",
+                "description": "Optional language hint ('cpp', 'python', 'java', 'c', 'javascript', 'typescript', 'html', 'css')",
+            },
+            "folder": {
+                "type": "string",
+                "description": "Optional folder name (defaults to the active VS Code folder)",
+            },
+            "topic": {
+                "type": "string",
+                "description": "Optional topic or coding task to generate complete runnable code for",
+            },
+            "code": {
+                "type": "string",
+                "description": "Optional exact source code to write directly into the file",
+            },
+            "open_in_vscode": _B,
+        },
+        ["filename"],
+    ),
+    _fn(
+        "vscode_write_code",
+        "Write, generate, or update runnable code on any programming topic (C++, Python, Java, JS/TS, etc.) "
+        "into the active or named VS Code file, creating the folder/file if needed, and open it in VS Code.",
+        {
+            "topic": {
+                "type": "string",
+                "description": "Programming topic, algorithm, or edit instruction (e.g. 'binary search', 'Dijkstra shortest path', 'REST API')",
+            },
+            "filename": {
+                "type": "string",
+                "description": "Optional target filename (auto-named from topic if omitted and no active file matches)",
+            },
+            "language": {
+                "type": "string",
+                "description": "Programming language ('cpp', 'python', 'java', 'c', 'javascript', 'typescript', etc.)",
+            },
+            "folder": {
+                "type": "string",
+                "description": "Optional folder name inside workspace",
+            },
+            "mode": {
+                "type": "string",
+                "description": "'write' (replace/create, default) or 'update' (modify existing file)",
+            },
+            "code": {
+                "type": "string",
+                "description": "Optional exact code to write instead of generating",
+            },
+        },
+        ["topic"],
+    ),
+    _fn(
+        "vscode_list_files",
+        "List folders and code files in the active VS Code workspace folder.",
+        {"folder": _S},
+    ),
+    _fn(
+        "vscode_run_file",
+        "Compile (for C++/C/Java) and run the active or named code file safely and return its output.",
+        {"filename": _S, "folder": _S},
+    ),
+]
+NAMES = {t["function"]["name"] for t in TOOLS}
+
+# -- language & extension normalization ---------------------------------------
+
+_LANG_TO_EXT: dict[str, str] = {
+    "cpp": ".cpp",
+    "c++": ".cpp",
+    "c plus plus": ".cpp",
+    "cplusplus": ".cpp",
+    "cxx": ".cpp",
+    "cc": ".cpp",
+    "python": ".py",
+    "py": ".py",
+    "java": ".java",
+    "c": ".c",
+    "javascript": ".js",
+    "js": ".js",
+    "node": ".js",
+    "typescript": ".ts",
+    "ts": ".ts",
+    "html": ".html",
+    "css": ".css",
+    "rust": ".rs",
+    "rs": ".rs",
+    "go": ".go",
+    "golang": ".go",
+    "sql": ".sql",
+    "shell": ".sh",
+    "bash": ".sh",
+    "sh": ".sh",
+    "json": ".json",
+    "markdown": ".md",
+    "md": ".md",
+    "txt": ".txt",
+}
+
+_EXT_TO_LANG: dict[str, str] = {
+    ".cpp": "C++",
+    ".cc": "C++",
+    ".cxx": "C++",
+    ".hpp": "C++",
+    ".py": "Python",
+    ".java": "Java",
+    ".c": "C",
+    ".h": "C",
+    ".js": "JavaScript",
+    ".jsx": "JavaScript",
+    ".ts": "TypeScript",
+    ".tsx": "TypeScript",
+    ".html": "HTML",
+    ".css": "CSS",
+    ".rs": "Rust",
+    ".go": "Go",
+    ".sql": "SQL",
+    ".sh": "Bash",
+    ".json": "JSON",
+    ".md": "Markdown",
+    ".txt": "Text",
+}
+
+_SAFE_PARENT_ALIASES: dict[str, str] = {
+    "coding": "Coding",
+    "code": "Coding",
+    "desktop": "Desktop",
+    "documents": "Documents",
+    "docs": "Documents",
+    "downloads": "Downloads",
+    "projects": "projects",
+    "project": "projects",
+    "workspace": "MoxaWorkspace",
+    "moxaworkspace": "MoxaWorkspace",
+}
+
+_BLOCKED_NAMES = re.compile(
+    r"(^\.|^\s*$|\.env$|\.pem$|\.key$|\.p12$|password|secret|credential|cloud-keys|id_rsa|id_ed25519)",
+    re.I,
+)
+
+
+def _kv(key: str, value: str | None = None) -> str | None:
+    try:
+        with _lock, db() as con:
+            if value is not None:
+                con.execute("INSERT OR REPLACE INTO kv VALUES (?,?)", (key, value))
+                return value
+            row = con.execute("SELECT v FROM kv WHERE k=?", (key,)).fetchone()
+            return row[0] if row else None
+    except Exception:
+        return value
+
+
+def workspace_root() -> Path:
+    """Return the user's primary coding workspace directory (created on demand)."""
+    env_dir = os.environ.get("MOXA_CODE_WORKSPACE", "").strip()
+    if env_dir:
+        return Path(env_dir).expanduser().resolve()
+    home = Path.home()
+    for candidate in ("Coding", "projects", "MoxaWorkspace"):
+        p = home / candidate
+        if p.is_dir():
+            return p.resolve()
+    return (home / "MoxaWorkspace").resolve()
+
+
+def _allowed_roots() -> list[Path]:
+    home = Path.home().resolve()
+    roots = [workspace_root()]
+    for name in ("Coding", "Desktop", "Documents", "Downloads", "projects", "MoxaWorkspace"):
+        roots.append((home / name).resolve())
+    return list(dict.fromkeys(roots))
+
+
+def _is_within_allowed(path: Path) -> bool:
+    rp = path.resolve()
+    for root in _allowed_roots():
+        try:
+            rp.relative_to(root)
+            return True
+        except ValueError:
+            continue
+    return False
+
+
+def _active_folder() -> Path:
+    saved = _kv("vscode_active_folder")
+    if saved:
+        p = Path(saved)
+        if p.is_dir() and _is_within_allowed(p):
+            return p
+    root = workspace_root()
+    root.mkdir(parents=True, exist_ok=True)
+    return root
+
+
+def _set_active_folder(folder: Path) -> None:
+    _kv("vscode_active_folder", str(folder.resolve()))
+
+
+def _active_file() -> Path | None:
+    saved = _kv("vscode_active_file")
+    if saved:
+        p = Path(saved)
+        if p.is_file() and _is_within_allowed(p):
+            return p
+    return None
+
+
+def _set_active_file(file_path: Path) -> None:
+    _kv("vscode_active_file", str(file_path.resolve()))
+    _set_active_folder(file_path.parent)
+
+
+def sanitize_folder_name(raw: str) -> str:
+    cleaned = re.sub(
+        r"^(?:a\s+|the\s+|my\s+|new\s+)?(?:folder|directory|project)\s+(?:called|named)?\s*",
+        "",
+        str(raw or "").strip(),
+        flags=re.I,
+    )
+    cleaned = re.sub(r"[\\/:*?\"<>|]+", " ", cleaned)
+    cleaned = re.sub(r"\.{2,}", "", cleaned).strip(" .-")
+    if not cleaned:
+        return "moxa_project"
+    # Keep single-word names verbatim (e.g. DSA, Lab1); join multi-word cleanly with underscores
+    if " " in cleaned:
+        cleaned = re.sub(r"\s+", "_", cleaned)
+    return cleaned[:64]
+
+
+def _to_pascal_case(stem: str) -> str:
+    parts = [p for p in re.split(r"[^A-Za-z0-9]+", stem) if p]
+    if not parts:
+        return "Main"
+    out = "".join(p[0].upper() + p[1:] for p in parts)
+    if out[0].isdigit():
+        out = "App" + out
+    return out[:60]
+
+
+def _to_snake_case(stem: str) -> str:
+    s = re.sub(r"[^A-Za-z0-9_-]+", "_", stem.strip())
+    s = re.sub(r"_+", "_", s).strip("_-")
+    return (s or "main")[:60]
+
+
+def normalize_filename(raw_name: str, language: str = "", topic: str = "") -> tuple[str, str]:
+    """Normalize spoken or typed filenames (e.g. 'binary search dot cpp' -> 'binary_search.cpp').
+
+    Returns ``(clean_filename, language_display_name)``.
+    """
+    text = str(raw_name or "").strip().strip("'\"`.,!?")
+    # Convert spoken "dot cpp" / "dot c plus plus" / "dot py" / "dot java"
+    text = re.sub(
+        r"\s+dot\s+(c\s*\+\+|c\s+plus\s+plus|cpp|cxx|cc|py|python|java|js|javascript|ts|typescript|html|css|rs|rust|go|sql|sh|c|json|md|txt)\b",
+        lambda m: _LANG_TO_EXT.get(
+            re.sub(r"\s+", " ", m.group(1).lower()), "." + m.group(1).lower()
+        ),
+        text,
+        flags=re.I,
+    )
+    # Handle trailing "c plus plus" or "c++" right after a dot
+    text = re.sub(r"\.(c\s*\+\+|c\s+plus\s+plus|cplusplus)$", ".cpp", text, flags=re.I)
+    text = re.sub(r"\.python$", ".py", text, flags=re.I)
+    text = re.sub(r"\.javascript$", ".js", text, flags=re.I)
+    text = re.sub(r"\.typescript$", ".ts", text, flags=re.I)
+
+    ext = ""
+    stem = text
+    m_ext = re.search(r"(\.[A-Za-z0-9]{1,6})$", text)
+    if m_ext and m_ext.group(1).lower() in _EXT_TO_LANG:
+        ext = m_ext.group(1).lower()
+        stem = text[: m_ext.start()].strip()
+
+    lang_key = re.sub(r"\s+", " ", str(language or "").strip().lower())
+    if not ext and lang_key in _LANG_TO_EXT:
+        ext = _LANG_TO_EXT[lang_key]
+    if not ext:
+        # Check if language is embedded in raw_name (e.g. "cpp binary search")
+        for lk, le in _LANG_TO_EXT.items():
+            if re.search(rf"\b{re.escape(lk)}\b", text.lower()) and len(lk) >= 2:
+                ext = le
+                stem = re.sub(rf"\b{re.escape(lk)}\b", " ", stem, flags=re.I).strip()
+                break
+    if not ext:
+        ext = ".py"
+
+    # Strip boilerplate words from stem
+    stem = re.sub(
+        r"\b(a|the|new|file|code|program|script|called|named|for|in|with)\b",
+        " ",
+        stem,
+        flags=re.I,
+    )
+    stem = re.sub(r"\s+", " ", stem).strip(" _-.")
+
+    if not stem and topic:
+        # Derive a clean filename from the topic (first 3-4 meaningful words)
+        topic_words = [
+            w
+            for w in re.findall(r"[A-Za-z0-9]+", topic)
+            if w.lower()
+            not in {
+                "a",
+                "an",
+                "the",
+                "to",
+                "for",
+                "of",
+                "in",
+                "on",
+                "with",
+                "and",
+                "or",
+                "code",
+                "program",
+                "script",
+                "write",
+                "create",
+                "make",
+                "implement",
+                "using",
+                "cpp",
+                "python",
+                "java",
+            }
+        ][:4]
+        stem = " ".join(topic_words) or "main"
+
+    if ext == ".java":
+        clean_stem = _to_pascal_case(stem or "Main")
+    else:
+        clean_stem = _to_snake_case(stem or "main")
+
+    lang_display = _EXT_TO_LANG.get(ext, "Code")
+    return f"{clean_stem}{ext}", lang_display
+
+
+def _resolve_folder(folder: str = "", parent: str = "") -> Path:
+    home = Path.home().resolve()
+    parent_key = (parent or "").strip().lower()
+    if parent_key in _SAFE_PARENT_ALIASES:
+        base = (home / _SAFE_PARENT_ALIASES[parent_key]).resolve()
+    else:
+        base = workspace_root()
+
+    if not folder.strip():
+        return _active_folder() if not parent_key else base
+
+    name = sanitize_folder_name(folder)
+    # Check if folder already exists directly under base or active folder or home
+    candidates = [
+        base / name,
+        _active_folder() / name,
+    ]
+    for c in candidates:
+        if c.is_dir() and _is_within_allowed(c):
+            return c.resolve()
+    target = (base / name).resolve()
+    if not _is_within_allowed(target):
+        raise ValueError(f"Refusing to access folder outside workspace: {folder}")
+    return target
+
+
+# -- VS Code launcher ---------------------------------------------------------
+
+
+def _vscode_cli() -> str | None:
+    found = shutil.which("code")
+    if found:
+        return found
+    if sys.platform == "darwin":
+        mac_bin = Path(
+            "/Applications/Visual Studio Code.app/Contents/Resources/app/bin/code"
+        )
+        if mac_bin.is_file():
+            return str(mac_bin)
+    return None
+
+
+def _open_in_vscode(folder: Path | None = None, file_path: Path | None = None) -> bool:
+    """Open *folder* and/or *file_path* in Visual Studio Code and bring it to front."""
+    cli = _vscode_cli()
+    try:
+        if cli:
+            cmd = [cli]
+            if folder is not None:
+                cmd.append(str(folder))
+            if file_path is not None:
+                cmd.extend(["--goto", f"{file_path}:1"])
+            subprocess.Popen(
+                cmd,
+                stdout=subprocess.DEVNULL,
+                stderr=subprocess.DEVNULL,
+            )
+        elif sys.platform == "darwin":
+            targets = [str(p) for p in (folder, file_path) if p is not None]
+            subprocess.Popen(
+                ["open", "-a", "Visual Studio Code", *targets],
+                stdout=subprocess.DEVNULL,
+                stderr=subprocess.DEVNULL,
+            )
+        else:
+            return False
+
+        if sys.platform == "darwin":
+            subprocess.run(
+                ["osascript", "-e", 'tell application "Visual Studio Code" to activate'],
+                capture_output=True,
+                timeout=4,
+                check=False,
+            )
+        return True
+    except Exception as exc:
+        logger.warning("Failed to open VS Code: %s", exc)
+        return False
+
+
+# -- starter templates & AI code generation -----------------------------------
+
+
+def _starter_template(filename: str) -> str:
+    p = Path(filename)
+    ext = p.suffix.lower()
+    stem = p.stem
+    if ext in (".cpp", ".cc", ".cxx"):
+        return (
+            "#include <iostream>\n"
+            "#include <vector>\n"
+            "using namespace std;\n\n"
+            "int main() {\n"
+            '    cout << "Hello from Moxa C++!" << endl;\n'
+            "    return 0;\n"
+            "}\n"
+        )
+    if ext == ".c":
+        return (
+            "#include <stdio.h>\n\n"
+            "int main(void) {\n"
+            '    printf("Hello from Moxa C!\\n");\n'
+            "    return 0;\n"
+            "}\n"
+        )
+    if ext == ".py":
+        return (
+            "def main() -> None:\n"
+            '    print("Hello from Moxa Python!")\n\n\n'
+            'if __name__ == "__main__":\n'
+            "    main()\n"
+        )
+    if ext == ".java":
+        cls = _to_pascal_case(stem)
+        return (
+            f"public class {cls} {{\n"
+            "    public static void main(String[] args) {\n"
+            '        System.out.println("Hello from Moxa Java!");\n'
+            "    }\n"
+            "}\n"
+        )
+    if ext in (".js", ".ts"):
+        return 'console.log("Hello from Moxa!");\n'
+    if ext == ".html":
+        return (
+            "<!DOCTYPE html>\n"
+            '<html lang="en">\n'
+            "<head>\n"
+            '  <meta charset="UTF-8" />\n'
+            f"  <title>{stem}</title>\n"
+            "</head>\n"
+            "<body>\n"
+            f"  <h1>{stem}</h1>\n"
+            "</body>\n"
+            "</html>\n"
+        )
+    return f"// {filename}\n"
+
+
+_FENCE_RE = re.compile(r"```[a-zA-Z0-9_+-]*\s*\n([\s\S]*?)```", re.M)
+_THINK_RE = re.compile(r"<think>[\s\S]*?(?:</think>|$)", re.I)
+
+
+def _extract_raw_code(text: str) -> str:
+    cleaned = _THINK_RE.sub("", text or "").strip()
+    m = _FENCE_RE.search(cleaned)
+    if m:
+        return m.group(1).strip() + "\n"
+    # Strip stray leading/trailing backtick lines
+    cleaned = re.sub(r"^```[a-zA-Z0-9_+-]*\s*\n?", "", cleaned)
+    cleaned = re.sub(r"\n?```\s*$", "", cleaned)
+    return cleaned.strip() + "\n"
+
+
+def _generate_code(
+    topic: str,
+    filename: str,
+    language: str,
+    *,
+    existing_code: str = "",
+    mode: str = "write",
+) -> tuple[str, str]:
+    """Generate clean runnable code using Online (OpenRouter/OmniRoute) or Local Ollama.
+
+    Returns ``(source_code, provider_used)``.
+    """
+    from moxa_persona.server import moxa_brain
+
+    stem = Path(filename).stem
+    java_rule = (
+        f" The public class name MUST be exactly `{stem}` to match `{filename}`."
+        if filename.lower().endswith(".java")
+        else ""
+    )
+    cpp_rule = (
+        " Use standard portable C++17 headers (<iostream>, <vector>, <algorithm>, etc.) — do NOT use <bits/stdc++.h> so clang++/g++ on macOS compiles cleanly."
+        if filename.lower().endswith((".cpp", ".cc", ".cxx"))
+        else ""
+    )
+    sys_prompt = (
+        f"You are Moxa's expert software engineer writing production-clean {language} code for `{filename}`."
+        f"{java_rule}{cpp_rule} "
+        "Output ONLY valid, complete, self-contained, runnable source code with concise helpful comments "
+        "and a working main/demo example that prints clear output without blocking on stdin. "
+        "Do NOT output markdown fences, explanations, or prose outside code comments."
+    )
+    if mode == "update" and existing_code.strip():
+        user_prompt = (
+            f"Update this existing `{filename}` ({language}) code according to the instruction: {topic}\n\n"
+            f"Existing code:\n{existing_code[:6000]}"
+        )
+    else:
+        user_prompt = (
+            f"Write complete, clean, runnable {language} code in `{filename}` for: {topic}"
+        )
+
+    messages = [
+        {"role": "system", "content": sys_prompt},
+        {"role": "user", "content": user_prompt},
+    ]
+
+    offline = os.environ.get("MOXA_BRAIN_MODE", "").strip().lower() == "local"
+
+    # 1. Online: OpenRouter (fast & high-quality codegen) when key is configured
+    if not offline and moxa_brain._openrouter_key():
+        headers = moxa_brain._openrouter_headers()
+        for model_id in moxa_brain._openrouter_models():
+            try:
+                r = httpx.post(
+                    f"{moxa_brain.OPENROUTER_URL}/chat/completions",
+                    headers=headers,
+                    json={
+                        "model": model_id,
+                        "messages": messages,
+                        "max_tokens": 1800,
+                        "temperature": 0.2,
+                        "reasoning": {"effort": "none", "exclude": True},
+                    },
+                    timeout=45,
+                )
+                r.raise_for_status()
+                raw = (
+                    r.json()["choices"][0]["message"].get("content") or ""
+                ).strip()
+                if len(raw) >= 15:
+                    return _extract_raw_code(raw), f"online:{model_id}"
+            except Exception as exc:
+                logger.warning("Codegen OpenRouter %s failed: %s", model_id, exc)
+
+    # 2. Local Offline Fallback: Ollama (always works offline)
+    try:
+        r = httpx.post(
+            f"{moxa_brain.LOCAL_URL}/v1/chat/completions",
+            json={
+                "model": moxa_brain.LOCAL_MODEL,
+                "messages": messages,
+                "max_tokens": 1800,
+                "temperature": 0.2,
+                "think": False,
+                "reasoning_effort": "none",
+            },
+            timeout=120,
+        )
+        r.raise_for_status()
+        raw = (r.json()["choices"][0]["message"].get("content") or "").strip()
+        if len(raw) >= 15:
+            return _extract_raw_code(raw), f"local:{moxa_brain.LOCAL_MODEL}"
+    except Exception as exc:
+        logger.warning("Codegen local Ollama failed: %s", exc)
+
+    return _starter_template(filename), "template"
+
+
+# -- safe local compile & run -------------------------------------------------
+
+
+def _run_code_file(file_path: Path) -> str:
+    ext = file_path.suffix.lower()
+    cwd = str(file_path.parent)
+    try:
+        if ext == ".py":
+            py = shutil.which("python3") or sys.executable
+            proc = subprocess.run(
+                [py, str(file_path)],
+                cwd=cwd,
+                capture_output=True,
+                text=True,
+                timeout=8,
+                check=False,
+            )
+            out = (proc.stdout or proc.stderr or "(no output)").strip()
+            status = "ran cleanly" if proc.returncode == 0 else f"exited with code {proc.returncode}"
+            return f"{file_path.name} {status}. Output: {out[:500]}"
+
+        if ext in (".cpp", ".cc", ".cxx", ".c"):
+            compiler = (
+                shutil.which("clang++") or shutil.which("g++")
+                if ext != ".c"
+                else shutil.which("clang") or shutil.which("gcc")
+            )
+            if not compiler:
+                return f"No C/C++ compiler found to run {file_path.name}."
+            with tempfile.TemporaryDirectory() as td:
+                bin_path = Path(td) / "prog"
+                flags = ["-std=c++17"] if ext != ".c" else []
+                comp = subprocess.run(
+                    [compiler, *flags, str(file_path), "-o", str(bin_path)],
+                    cwd=cwd,
+                    capture_output=True,
+                    text=True,
+                    timeout=15,
+                    check=False,
+                )
+                if comp.returncode != 0:
+                    return f"Compilation failed for {file_path.name}: {(comp.stderr or comp.stdout).strip()[:400]}"
+                proc = subprocess.run(
+                    [str(bin_path)],
+                    cwd=cwd,
+                    capture_output=True,
+                    text=True,
+                    timeout=8,
+                    check=False,
+                )
+                out = (proc.stdout or proc.stderr or "(no output)").strip()
+                status = "compiled and ran cleanly" if proc.returncode == 0 else f"exited with code {proc.returncode}"
+                return f"{file_path.name} {status}. Output: {out[:500]}"
+
+        if ext == ".java":
+            javac = shutil.which("javac")
+            java = shutil.which("java")
+            if not javac or not java:
+                return f"Java JDK isn't available to run {file_path.name}."
+            with tempfile.TemporaryDirectory() as td:
+                comp = subprocess.run(
+                    [javac, "-d", td, str(file_path)],
+                    cwd=cwd,
+                    capture_output=True,
+                    text=True,
+                    timeout=15,
+                    check=False,
+                )
+                if comp.returncode != 0:
+                    return f"Java compilation failed for {file_path.name}: {(comp.stderr or comp.stdout).strip()[:400]}"
+                proc = subprocess.run(
+                    [java, "-cp", td, file_path.stem],
+                    cwd=cwd,
+                    capture_output=True,
+                    text=True,
+                    timeout=8,
+                    check=False,
+                )
+                out = (proc.stdout or proc.stderr or "(no output)").strip()
+                status = "compiled and ran cleanly" if proc.returncode == 0 else f"exited with code {proc.returncode}"
+                return f"{file_path.name} {status}. Output: {out[:500]}"
+
+        if ext == ".js":
+            node = shutil.which("node")
+            if not node:
+                return f"Node.js isn't installed to run {file_path.name}."
+            proc = subprocess.run(
+                [node, str(file_path)],
+                cwd=cwd,
+                capture_output=True,
+                text=True,
+                timeout=8,
+                check=False,
+            )
+            out = (proc.stdout or proc.stderr or "(no output)").strip()
+            status = "ran cleanly" if proc.returncode == 0 else f"exited with code {proc.returncode}"
+            return f"{file_path.name} {status}. Output: {out[:500]}"
+
+        return f"Running {ext or 'this'} files directly isn't supported yet; opened it in VS Code."
+    except subprocess.TimeoutExpired:
+        return f"{file_path.name} timed out after 8 seconds (it may be waiting for input or looping)."
+    except Exception as exc:
+        return f"Couldn't run {file_path.name}: {exc}"
+
+
+# -- dispatcher ---------------------------------------------------------------
+
+
+def _rel_display(path: Path) -> str:
+    try:
+        return f"~/{path.resolve().relative_to(Path.home().resolve())}"
+    except ValueError:
+        return str(path)
+
+
+def run(name: str, args: dict[str, Any], said: str) -> Any:
+    if name == "vscode_open":
+        folder_arg = str(args.get("folder") or "").strip()
+        target_dir = _resolve_folder(folder_arg) if folder_arg else _active_folder()
+        if folder_arg and not target_dir.exists():
+            target_dir.mkdir(parents=True, exist_ok=True)
+        _set_active_folder(target_dir)
+        opened = _open_in_vscode(folder=target_dir)
+        if opened:
+            return f"Opened VS Code on {_rel_display(target_dir)}."
+        return "I couldn't launch Visual Studio Code."
+
+    if name == "vscode_create_folder":
+        raw_name = str(args.get("name") or "").strip()
+        parent = str(args.get("parent") or "").strip()
+        open_vs = bool(args.get("open_in_vscode", True))
+        if not raw_name:
+            return "Tell me what to name the folder."
+        folder_name = sanitize_folder_name(raw_name)
+        if _BLOCKED_NAMES.search(folder_name):
+            return "That folder name isn't allowed for security reasons."
+        target_dir = _resolve_folder(folder_name, parent=parent)
+        existed = target_dir.exists()
+        target_dir.mkdir(parents=True, exist_ok=True)
+        _set_active_folder(target_dir)
+        if open_vs:
+            _open_in_vscode(folder=target_dir)
+        verb = "Opened existing" if existed else "Created"
+        return f"{verb} folder {target_dir.name} at {_rel_display(target_dir)} in VS Code."
+
+    if name == "vscode_create_file":
+        raw_file = str(args.get("filename") or "").strip()
+        language = str(args.get("language") or "").strip()
+        folder_arg = str(args.get("folder") or "").strip()
+        topic = str(args.get("topic") or "").strip()
+        explicit_code = str(args.get("code") or "")
+        open_vs = bool(args.get("open_in_vscode", True))
+
+        if raw_file and _BLOCKED_NAMES.search(raw_file):
+            return "I won't create secret or hidden dotfiles automatically."
+        clean_name, lang_display = normalize_filename(
+            raw_file, language=language, topic=topic
+        )
+        if _BLOCKED_NAMES.search(clean_name):
+            return "I won't create secret or hidden dotfiles automatically."
+
+        target_dir = _resolve_folder(folder_arg) if folder_arg else _active_folder()
+        target_dir.mkdir(parents=True, exist_ok=True)
+        file_path = (target_dir / clean_name).resolve()
+        if not _is_within_allowed(file_path):
+            return "Refused to write outside your coding workspace."
+
+        if explicit_code.strip():
+            content = _extract_raw_code(explicit_code)
+            source_note = ""
+        elif topic:
+            content, _provider = _generate_code(topic, clean_name, lang_display)
+            source_note = f" with {lang_display} code for {topic}"
+        else:
+            content = _starter_template(clean_name)
+            source_note = f" with a {lang_display} starter template"
+
+        file_path.write_text(content, encoding="utf-8")
+        _set_active_file(file_path)
+        if open_vs:
+            _open_in_vscode(folder=target_dir, file_path=file_path)
+        return (
+            f"Created {clean_name}{source_note} inside {target_dir.name} "
+            "and opened it in VS Code."
+        )
+
+    if name == "vscode_write_code":
+        topic = str(args.get("topic") or "").strip()
+        raw_file = str(args.get("filename") or "").strip()
+        language = str(args.get("language") or "").strip()
+        folder_arg = str(args.get("folder") or "").strip()
+        mode = str(args.get("mode") or "write").strip().lower()
+        explicit_code = str(args.get("code") or "")
+        if not topic and not explicit_code.strip():
+            return "Tell me what code or topic you want me to write."
+
+        # Decide target file: explicit filename -> active file (if language matches or unspecified) -> auto-named from topic
+        if raw_file and _BLOCKED_NAMES.search(raw_file):
+            return "Refused to write to that path."
+        if raw_file:
+            clean_name, lang_display = normalize_filename(
+                raw_file, language=language, topic=topic
+            )
+            target_dir = _resolve_folder(folder_arg) if folder_arg else _active_folder()
+            target_dir.mkdir(parents=True, exist_ok=True)
+            file_path = (target_dir / clean_name).resolve()
+        else:
+            cur = _active_file()
+            wanted_ext = _LANG_TO_EXT.get(language.lower(), "") if language else ""
+            if (
+                cur is not None
+                and not folder_arg
+                and (mode == "update" or not wanted_ext or cur.suffix.lower() == wanted_ext)
+                and (mode == "update" or not language)
+            ):
+                file_path = cur
+                target_dir = cur.parent
+                clean_name = cur.name
+                lang_display = _EXT_TO_LANG.get(cur.suffix.lower(), "Code")
+            else:
+                clean_name, lang_display = normalize_filename(
+                    "", language=language, topic=topic
+                )
+                target_dir = _resolve_folder(folder_arg) if folder_arg else _active_folder()
+                target_dir.mkdir(parents=True, exist_ok=True)
+                file_path = (target_dir / clean_name).resolve()
+
+        if _BLOCKED_NAMES.search(clean_name) or not _is_within_allowed(file_path):
+            return "Refused to write to that path."
+
+        existing = file_path.read_text(encoding="utf-8", errors="replace") if file_path.is_file() else ""
+        if explicit_code.strip():
+            content = _extract_raw_code(explicit_code)
+        else:
+            content, _provider = _generate_code(
+                topic,
+                clean_name,
+                lang_display,
+                existing_code=existing,
+                mode="update" if (mode == "update" and existing) else "write",
+            )
+
+        file_path.write_text(content, encoding="utf-8")
+        _set_active_file(file_path)
+        _open_in_vscode(folder=target_dir, file_path=file_path)
+        action_verb = "Updated" if (mode == "update" and existing) else "Wrote"
+        return (
+            f"{action_verb} {lang_display} code for {topic} in {clean_name} "
+            f"inside {target_dir.name} and opened it in VS Code."
+        )
+
+    if name == "vscode_list_files":
+        folder_arg = str(args.get("folder") or "").strip()
+        target_dir = _resolve_folder(folder_arg) if folder_arg else _active_folder()
+        if not target_dir.is_dir():
+            return f"Folder {target_dir.name} doesn't exist yet."
+        entries = sorted(
+            p.name + ("/" if p.is_dir() else "")
+            for p in target_dir.iterdir()
+            if not p.name.startswith(".")
+        )
+        if not entries:
+            return f"{_rel_display(target_dir)} is empty."
+        return f"In {_rel_display(target_dir)}: {', '.join(entries[:25])}."
+
+    if name == "vscode_run_file":
+        raw_file = str(args.get("filename") or "").strip()
+        folder_arg = str(args.get("folder") or "").strip()
+        if raw_file and _BLOCKED_NAMES.search(raw_file):
+            return "Refused to write to that path."
+        if raw_file:
+            clean_name, _ = normalize_filename(raw_file)
+            target_dir = _resolve_folder(folder_arg) if folder_arg else _active_folder()
+            file_path = (target_dir / clean_name).resolve()
+            if not file_path.is_file():
+                # Try matching partial filename in target_dir
+                hit = next(
+                    (
+                        p
+                        for p in target_dir.iterdir()
+                        if p.is_file() and raw_file.lower().replace(" ", "_") in p.name.lower()
+                    ),
+                    None,
+                )
+                if hit:
+                    file_path = hit
+        else:
+            active = _active_file()
+            if active is None:
+                return "No active code file yet. Tell me which file to create or run."
+            file_path = active
+        if not file_path.is_file() or not _is_within_allowed(file_path):
+            return f"I couldn't find {raw_file or 'the active file'} in your workspace."
+        return _run_code_file(file_path)
+
+    return f"Unknown VS Code tool {name}"
+
+
+def execute(action: str, args: dict[str, Any]) -> str:
+    return f"Unknown VS Code action {action}"
