@@ -738,9 +738,13 @@ def run(name: str, args: dict[str, Any], said: str) -> Any:
         return f"Cancelled {n} reminder(s)." if n else "No matching reminder."
 
     if name == "calendar_events":
+        day_label = str(args.get("day") or "today").strip()
+        events = calendar_events(args.get("day"), args.get("days") or 1)
+        if not events:
+            return f"Calendar checked for {day_label}: no events scheduled."
         return _untrusted(
             "the user's calendar (event titles may come from other people)",
-            calendar_events(args.get("day"), args.get("days") or 1),
+            events,
         )
 
     if name == "add_calendar_event":

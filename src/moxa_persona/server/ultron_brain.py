@@ -1696,8 +1696,8 @@ def reply_events(
         convo.append(
             {
                 "role": "system",
-                "content": "Live data fetched just now for the user's last message. Answer from it, "
-                "with the actual figures; never guess or say you lack live data:\n"
+                "content": "Live data fetched just now for the user's last message. Answer directly "
+                "from it without calling the same tool again; never guess or say you lack live data:\n"
                 + live,
             }
         )
