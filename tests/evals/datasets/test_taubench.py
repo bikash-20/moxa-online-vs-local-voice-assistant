@@ -9,7 +9,7 @@ from unittest.mock import Mock
 
 import pytest
 
-from ultron.evals.datasets import taubench
+from moxa_persona.evals.datasets import taubench
 
 
 def _mock_direct_url(monkeypatch, direct_url):

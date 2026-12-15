@@ -10,8 +10,8 @@ from unittest.mock import MagicMock
 
 import pytest
 
-from ultron.core.types import Message, Role, ToolCall
-from ultron.engine._stubs import StreamChunk
+from moxa_persona.core.types import Message, Role, ToolCall
+from moxa_persona.engine._stubs import StreamChunk
 
 # ---------------------------------------------------------------------------
 # Helpers
@@ -20,7 +20,7 @@ from ultron.engine._stubs import StreamChunk
 
 def _make_cloud_engine(**overrides: Any) -> Any:
     """Create a CloudEngine without calling __init__ (no env vars needed)."""
-    from ultron.engine.cloud import CloudEngine
+    from moxa_persona.engine.cloud import CloudEngine
 
     engine = CloudEngine.__new__(CloudEngine)
     engine._openai_client = overrides.get("openai_client")

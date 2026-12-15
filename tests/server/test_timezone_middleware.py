@@ -10,12 +10,12 @@ import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
-from ultron.prompt.time_context import (
+from moxa_persona.prompt.time_context import (
     reset_request_timezone,
     resolve_timezone,
     set_request_timezone,
 )
-from ultron.server.timezone_middleware import TimezoneMiddleware
+from moxa_persona.server.timezone_middleware import TimezoneMiddleware
 
 
 def _app() -> FastAPI:
@@ -56,7 +56,7 @@ def test_previous_request_cannot_override_the_configured_zone() -> None:
 
 
 def test_managed_workers_keep_their_own_request_context() -> None:
-    from ultron.server.agent_manager_routes import _start_managed_worker
+    from moxa_persona.server.agent_manager_routes import _start_managed_worker
 
     state = SimpleNamespace()
     release = threading.Event()

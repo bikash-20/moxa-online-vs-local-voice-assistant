@@ -1,24 +1,24 @@
 import numpy as np
 
-from ultron import voice_id
+from moxa_persona import moxa
 
 
 def test_features_and_pass_through_when_off(tmp_path, monkeypatch):
     one_second = np.random.default_rng(0).normal(0, 0.1, 16000).astype(np.float32)
-    assert voice_id.fbank(one_second).shape == (98, 80)
-    monkeypatch.setattr(voice_id, "PRINT", tmp_path / "none.npy")
-    voice_id._owner.cache_clear()
-    assert voice_id.is_owner(one_second)  # nobody enrolled: everyone gets through
-    voice_id._owner.cache_clear()
+    assert moxa.fbank(one_second).shape == (98, 80)
+    monkeypatch.setattr(moxa, "PRINT", tmp_path / "none.npy")
+    moxa._owner.cache_clear()
+    assert moxa.is_owner(one_second)  # nobody enrolled: everyone gets through
+    moxa._owner.cache_clear()
 
 
 def test_model_download_rejects_wrong_file(tmp_path, monkeypatch):
-    monkeypatch.setattr(voice_id, "DIR", tmp_path)
-    monkeypatch.setattr(voice_id, "MODEL", tmp_path / "m.onnx")
+    monkeypatch.setattr(moxa, "DIR", tmp_path)
+    monkeypatch.setattr(moxa, "MODEL", tmp_path / "m.onnx")
     junk = type("R", (), {"content": b"junk", "raise_for_status": lambda self: None})
     monkeypatch.setattr("httpx.get", lambda *a, **k: junk())
-    assert not voice_id.ensure_model()
-    assert not voice_id.MODEL.exists() and not list(tmp_path.iterdir())
+    assert not moxa.ensure_model()
+    assert not moxa.MODEL.exists() and not list(tmp_path.iterdir())
 
 
 def test_voice_routes_and_forget_command(tmp_path, monkeypatch):
@@ -31,19 +31,19 @@ def test_voice_routes_and_forget_command(tmp_path, monkeypatch):
     from fastapi import FastAPI
     from fastapi.testclient import TestClient
 
-    from ultron.server import ultron_brain
+    from moxa_persona.server import ultron_brain
 
-    monkeypatch.setattr(voice_id, "PRINT", tmp_path / "owner.npy")
-    monkeypatch.setattr(voice_id, "ensure_model", lambda: True)
+    monkeypatch.setattr(moxa, "PRINT", tmp_path / "owner.npy")
+    monkeypatch.setattr(moxa, "ensure_model", lambda: True)
     monkeypatch.setattr(
-        voice_id, "enroll", lambda clips: np.save(voice_id.PRINT, [1.0])
+        moxa, "enroll", lambda clips: np.save(moxa.PRINT, [1.0])
     )
     app = FastAPI()
     app.include_router(ultron_brain.ultron_router)
     c = TestClient(app, base_url="http://127.0.0.1")
-    assert c.get("/v1/ultron/voice").json() == {
+    assert c.get("/v1/moxa/voice").json() == {
         "enrolled": False,
-        "lines": voice_id.LINES,
+        "lines": moxa.LINES,
     }
 
     def wav(secs):
@@ -63,32 +63,32 @@ def test_voice_routes_and_forget_command(tmp_path, monkeypatch):
         ).status_code
         == 403
     )
-    assert "answer any voice" in ultron_brain._instant("t", "Ultron, forget my voice.")
-    assert not voice_id.PRINT.exists()
+    assert "answer any voice" in ultron_brain._instant("t", "Moxa, forget my voice.")
+    assert not moxa.PRINT.exists()
     assert "nothing to forget" in ultron_brain._instant("t", "forget my voice")
-    assert "voice setup" in ultron_brain._instant("t", "Ultron, learn my voice.")
+    assert "voice setup" in ultron_brain._instant("t", "Moxa, learn my voice.")
 
 
 def test_voice_check_takes_raw_pcm(tmp_path, monkeypatch):
     from fastapi import FastAPI
     from fastapi.testclient import TestClient
 
-    from ultron.server import ultron_brain
+    from moxa_persona.server import ultron_brain
 
-    monkeypatch.setattr(voice_id, "PRINT", tmp_path / "owner.npy")
-    voice_id._owner.cache_clear()
+    monkeypatch.setattr(moxa, "PRINT", tmp_path / "owner.npy")
+    moxa._owner.cache_clear()
     app = FastAPI()
     app.include_router(ultron_brain.ultron_router)
     c = TestClient(app, base_url="http://127.0.0.1")
     pcm = np.zeros(48000 * 2, np.int16).tobytes()  # 2 s at 48 kHz
-    url = "/v1/ultron/voice/check?rate=48000"
+    url = "/v1/moxa/voice/check?rate=48000"
     assert c.post(url, content=pcm).json() == {"owner": True, "score": None}
-    monkeypatch.setattr(voice_id, "active", lambda: True)
+    monkeypatch.setattr(moxa, "active", lambda: True)
     got = []
-    monkeypatch.setattr(voice_id, "score", lambda clip: got.append(len(clip)) or 0.1)
+    monkeypatch.setattr(moxa, "score", lambda clip: got.append(len(clip)) or 0.1)
     assert c.post(url, content=pcm).json()["owner"] is False
     assert got == [32000]  # resampled to 16 kHz
-    voice_id._owner.cache_clear()
+    moxa._owner.cache_clear()
 
 
 def test_voice_check_stops_reading_when_upload_exceeds_limit(monkeypatch):
@@ -97,9 +97,9 @@ def test_voice_check_stops_reading_when_upload_exceeds_limit(monkeypatch):
     import pytest
     from fastapi import HTTPException
 
-    from ultron.server import ultron_brain
+    from moxa_persona.server import ultron_brain
 
-    monkeypatch.setattr(voice_id, "active", lambda: True)
+    monkeypatch.setattr(moxa, "active", lambda: True)
 
     class OversizedRequest:
         headers = {"host": "127.0.0.1"}

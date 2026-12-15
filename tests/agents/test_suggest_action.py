@@ -1,6 +1,6 @@
 """Tests for suggest_action helper."""
 
-from ultron.agents.errors import FatalError, RetryableError, suggest_action
+from moxa_persona.agents.errors import FatalError, RetryableError, suggest_action
 
 
 def test_suggest_action_rate_limit():

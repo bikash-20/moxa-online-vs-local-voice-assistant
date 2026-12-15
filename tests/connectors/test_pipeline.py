@@ -7,9 +7,9 @@ from pathlib import Path
 
 import pytest
 
-from ultron.connectors._stubs import Document
-from ultron.connectors.pipeline import IngestionPipeline
-from ultron.connectors.store import KnowledgeStore
+from moxa_persona.connectors._stubs import Document
+from moxa_persona.connectors.pipeline import IngestionPipeline
+from moxa_persona.connectors.store import KnowledgeStore
 
 # ---------------------------------------------------------------------------
 # Helpers

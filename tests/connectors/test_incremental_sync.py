@@ -8,10 +8,10 @@ from typing import Iterator, List, Optional
 
 import pytest
 
-from ultron.connectors._stubs import BaseConnector, Document, SyncStatus
-from ultron.connectors.pipeline import IngestionPipeline
-from ultron.connectors.store import KnowledgeStore
-from ultron.connectors.sync_engine import SyncEngine
+from moxa_persona.connectors._stubs import BaseConnector, Document, SyncStatus
+from moxa_persona.connectors.pipeline import IngestionPipeline
+from moxa_persona.connectors.store import KnowledgeStore
+from moxa_persona.connectors.sync_engine import SyncEngine
 
 # ---------------------------------------------------------------------------
 # TimestampConnector — records the `since` value it receives

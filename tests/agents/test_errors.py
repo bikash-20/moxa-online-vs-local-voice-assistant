@@ -5,51 +5,51 @@ from __future__ import annotations
 
 class TestErrorClassification:
     def test_retryable_error(self):
-        from ultron.agents.errors import RetryableError
+        from moxa_persona.agents.errors import RetryableError
 
         err = RetryableError("rate limit hit")
         assert err.retryable is True
         assert str(err) == "rate limit hit"
 
     def test_fatal_error(self):
-        from ultron.agents.errors import FatalError
+        from moxa_persona.agents.errors import FatalError
 
         err = FatalError("invalid API key")
         assert err.retryable is False
 
     def test_escalate_error(self):
-        from ultron.agents.errors import EscalateError
+        from moxa_persona.agents.errors import EscalateError
 
         err = EscalateError("agent uncertain about next step")
         assert err.retryable is False
         assert err.needs_human is True
 
     def test_classify_rate_limit(self):
-        from ultron.agents.errors import classify_error
+        from moxa_persona.agents.errors import classify_error
 
         result = classify_error(Exception("rate limit exceeded"))
         assert result.retryable is True
 
     def test_classify_timeout(self):
-        from ultron.agents.errors import classify_error
+        from moxa_persona.agents.errors import classify_error
 
         result = classify_error(TimeoutError("connection timed out"))
         assert result.retryable is True
 
     def test_classify_permission(self):
-        from ultron.agents.errors import classify_error
+        from moxa_persona.agents.errors import classify_error
 
         result = classify_error(PermissionError("access denied"))
         assert result.retryable is False
 
     def test_classify_unknown_defaults_retryable(self):
-        from ultron.agents.errors import classify_error
+        from moxa_persona.agents.errors import classify_error
 
         result = classify_error(ValueError("something weird"))
         assert result.retryable is True
 
     def test_retry_delay_exponential(self):
-        from ultron.agents.errors import retry_delay
+        from moxa_persona.agents.errors import retry_delay
 
         assert retry_delay(0) == 10
         assert retry_delay(1) == 20
@@ -61,8 +61,8 @@ class TestErrorClassification:
         # A context-window overflow is deterministic — retrying the identical
         # over-length request can never succeed, so it must NOT be classified
         # retryable (which would burn ~30s of backoff on guaranteed failures).
-        from ultron.agents.errors import classify_error
-        from ultron.engine._base import EngineContextLengthError
+        from moxa_persona.agents.errors import classify_error
+        from moxa_persona.engine._base import EngineContextLengthError
 
         typed = classify_error(
             EngineContextLengthError(
@@ -79,7 +79,7 @@ class TestErrorClassification:
         assert untyped.retryable is False
 
     def test_suggest_action_context_length(self):
-        from ultron.agents.errors import FatalError, suggest_action
+        from moxa_persona.agents.errors import FatalError, suggest_action
 
         action = suggest_action(FatalError("prompt exceeds the model's context window"))
         assert "context window" in action or "too long" in action.lower()

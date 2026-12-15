@@ -148,7 +148,7 @@ jobs:
       - name: Verify Windows RAM detection (#373)
         shell: bash
         run: |
-          uv run python -c "from ultron.core.config import _total_ram_gb; ram = _total_ram_gb(); print(f'GlobalMemoryStatusEx RAM = {ram} GB'); assert ram > 0, f'Windows RAM detection returned {ram}, expected > 0'"
+          uv run python -c "from moxa_persona.core.config import _total_ram_gb; ram = _total_ram_gb(); print(f'GlobalMemoryStatusEx RAM = {ram} GB'); assert ram > 0, f'Windows RAM detection returned {ram}, expected > 0'"
 
       - name: Run Windows-specific tests (hardware + CLI + daemon)
         shell: bash

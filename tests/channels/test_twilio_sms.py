@@ -7,10 +7,10 @@ from unittest.mock import MagicMock, patch
 import pytest
 
 from tests.channels.channel_test_helpers import make_common_channel_tests
-from ultron.channels._stubs import ChannelStatus
-from ultron.channels.twilio_sms import TwilioSMSChannel
-from ultron.core.events import EventBus, EventType
-from ultron.core.registry import ChannelRegistry
+from moxa_persona.channels._stubs import ChannelStatus
+from moxa_persona.channels.twilio_sms import TwilioSMSChannel
+from moxa_persona.core.events import EventBus, EventType
+from moxa_persona.core.registry import ChannelRegistry
 
 
 @pytest.fixture(autouse=True)
@@ -110,7 +110,7 @@ class TestStatus:
             auth_token="token_test",
             phone_number="+15551234567",
         )
-        with patch("ultron.channels.twilio_sms._create_twilio_client"):
+        with patch("moxa_persona.channels.twilio_sms._create_twilio_client"):
             ch.connect()
         assert ch.status() == ChannelStatus.CONNECTED
 
@@ -120,7 +120,7 @@ class TestStatus:
             auth_token="token_test",
             phone_number="+15551234567",
         )
-        with patch("ultron.channels.twilio_sms._create_twilio_client"):
+        with patch("moxa_persona.channels.twilio_sms._create_twilio_client"):
             ch.connect()
             ch.disconnect()
         assert ch.status() == ChannelStatus.DISCONNECTED

@@ -4,9 +4,9 @@ from __future__ import annotations
 
 import pytest
 
-from ultron.intelligence.model_catalog import register_builtin_models
-from ultron.learning._stubs import RoutingContext
-from ultron.learning.routing.router import (
+from moxa_persona.intelligence.model_catalog import register_builtin_models
+from moxa_persona.learning._stubs import RoutingContext
+from moxa_persona.learning.routing.router import (
     HeuristicRouter,
     build_routing_context,
 )

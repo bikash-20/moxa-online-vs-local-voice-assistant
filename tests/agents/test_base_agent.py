@@ -4,15 +4,15 @@ from __future__ import annotations
 
 from unittest.mock import MagicMock
 
-from ultron.agents._stubs import (
+from moxa_persona.agents._stubs import (
     AgentContext,
     AgentResult,
     BaseAgent,
     ToolUsingAgent,
 )
-from ultron.core.events import EventBus, EventType
-from ultron.core.types import Conversation, Message, Role, ToolCall, ToolResult
-from ultron.tools._stubs import BaseTool, ToolSpec
+from moxa_persona.core.events import EventBus, EventType
+from moxa_persona.core.types import Conversation, Message, Role, ToolCall, ToolResult
+from moxa_persona.tools._stubs import BaseTool, ToolSpec
 
 # ---------------------------------------------------------------------------
 # Concrete subclass for testing
@@ -163,11 +163,11 @@ class TestBuildMessages:
         assert messages[1].role == Role.USER
 
     def test_empty_config_default_no_system_message(self, monkeypatch):
-        from ultron.core.config import UltronConfig
+        from moxa_persona.core.config import UltronConfig
 
         empty_cfg = UltronConfig()
         empty_cfg.agent.default_system_prompt = ""
-        monkeypatch.setattr("ultron.agents._stubs.load_config", lambda: empty_cfg)
+        monkeypatch.setattr("moxa_persona.agents._stubs.load_config", lambda: empty_cfg)
 
         engine = MagicMock()
         agent = _ConcreteAgent(engine, "m")

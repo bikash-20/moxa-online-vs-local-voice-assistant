@@ -28,8 +28,8 @@ export default defineConfig({
         name: 'Moxa',
         short_name: 'Moxa',
         description: 'Moxa — Online & Local Offline AI Voice Assistant',
-        theme_color: '#161618',
-        background_color: '#161618',
+        theme_color: '#120906',
+        background_color: '#120906',
         display: 'standalone',
         icons: [
           { src: 'pwa-192x192.png', sizes: '192x192', type: 'image/png' },
@@ -43,7 +43,7 @@ export default defineConfig({
     }),
   ],
   build: {
-    outDir: '../src/ultron/server/static',
+    outDir: '../src/moxa_persona/server/static',
     emptyOutDir: true,
     // Preserve the Vite 6 browser baseline for existing desktop webviews.
     target: ['es2020', 'edge88', 'firefox78', 'chrome87', 'safari14'],

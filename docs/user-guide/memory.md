@@ -58,7 +58,7 @@ The default backend using SQLite's built-in FTS5 full-text search extension. Zer
 - **Dependencies:** None (built into Python)
 
 ```python
-from ultron.core.registry import MemoryRegistry
+from moxa_persona.core.registry import MemoryRegistry
 
 backend = MemoryRegistry.create("sqlite", db_path="./memory.db")
 doc_id = backend.store("Hello world", source="test.txt")
@@ -156,8 +156,8 @@ Combines a sparse retriever and a dense retriever using Reciprocal Rank Fusion (
 - **Dependencies:** Depends on sub-backends
 
 ```python
-from ultron.tools.storage.bm25 import BM25Memory
-from ultron.tools.storage.faiss_backend import FAISSMemory
+from moxa_persona.tools.storage.bm25 import BM25Memory
+from moxa_persona.tools.storage.faiss_backend import FAISSMemory
 
 sparse = BM25Memory()
 dense = FAISSMemory()
@@ -173,7 +173,7 @@ backend = MemoryRegistry.create(
 ```
 
 !!! note "Backward compatibility"
-    The old `from ultron.memory.bm25 import BM25Memory` still works via backward-compatibility shims, but new code should use the canonical `ultron.tools.storage.*` imports.
+    The old `from moxa_persona.memory.bm25 import BM25Memory` still works via backward-compatibility shims, but new code should use the canonical `moxa_persona.tools.storage.*` imports.
 
 | Parameter       | Default | Description                              |
 |-----------------|---------|------------------------------------------|
@@ -272,8 +272,8 @@ files use their dedicated readers instead of this check.
 
 ```python
 from pathlib import Path
-from ultron.tools.storage.chunking import ChunkConfig
-from ultron.tools.storage.ingest import ingest_path
+from moxa_persona.tools.storage.chunking import ChunkConfig
+from moxa_persona.tools.storage.ingest import ingest_path
 
 # Default chunking
 chunks = ingest_path(Path("./docs/"))
@@ -356,7 +356,7 @@ ultron memory stats
 ## SDK Usage
 
 ```python
-from ultron import Ultron
+from moxa_persona import Ultron
 
 j = Ultron()
 

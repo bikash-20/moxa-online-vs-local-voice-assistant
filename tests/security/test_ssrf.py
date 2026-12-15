@@ -6,7 +6,7 @@ from unittest.mock import patch
 
 import pytest
 
-from ultron.security.ssrf import _check_ssrf_python, check_ssrf, is_private_ip
+from moxa_persona.security.ssrf import _check_ssrf_python, check_ssrf, is_private_ip
 
 
 class TestIsPrivateIp:
@@ -102,7 +102,7 @@ class TestCheckSsrf:
 
     def test_allows_normal_urls(self):
         # Use Python impl so we can mock DNS resolution
-        with patch("ultron.security.ssrf.socket.getaddrinfo") as mock_dns:
+        with patch("moxa_persona.security.ssrf.socket.getaddrinfo") as mock_dns:
             mock_dns.return_value = [
                 (2, 1, 6, "", ("93.184.216.34", 0)),
             ]
@@ -110,7 +110,7 @@ class TestCheckSsrf:
         assert result is None
 
     def test_blocks_localhost_url(self):
-        with patch("ultron.security.ssrf.socket.getaddrinfo") as mock_dns:
+        with patch("moxa_persona.security.ssrf.socket.getaddrinfo") as mock_dns:
             mock_dns.return_value = [
                 (2, 1, 6, "", ("127.0.0.1", 0)),
             ]
@@ -119,7 +119,7 @@ class TestCheckSsrf:
         assert "private IP" in result
 
     def test_blocks_private_ip_url(self):
-        with patch("ultron.security.ssrf.socket.getaddrinfo") as mock_dns:
+        with patch("moxa_persona.security.ssrf.socket.getaddrinfo") as mock_dns:
             mock_dns.return_value = [
                 (2, 1, 6, "", ("192.168.1.1", 0)),
             ]
@@ -148,7 +148,7 @@ class TestCheckSsrf:
         import socket
 
         with patch(
-            "ultron.security.ssrf.socket.getaddrinfo",
+            "moxa_persona.security.ssrf.socket.getaddrinfo",
             side_effect=socket.gaierror("Name resolution failed"),
         ):
             result = _check_ssrf_python("https://nonexistent.example.com")
@@ -160,7 +160,7 @@ class TestCheckSsrf:
 
         monkeypatch.setenv("OPENJARVIS_SSRF_FAIL_OPEN", "1")
         with patch(
-            "ultron.security.ssrf.socket.getaddrinfo",
+            "moxa_persona.security.ssrf.socket.getaddrinfo",
             side_effect=socket.gaierror("Name resolution failed"),
         ):
             result = _check_ssrf_python("https://nonexistent.example.com")
@@ -168,7 +168,7 @@ class TestCheckSsrf:
 
     def test_blocks_dns_rebinding_to_private(self):
         """Even if hostname looks normal, block if it resolves to private IP."""
-        with patch("ultron.security.ssrf.socket.getaddrinfo") as mock_dns:
+        with patch("moxa_persona.security.ssrf.socket.getaddrinfo") as mock_dns:
             mock_dns.return_value = [
                 (2, 1, 6, "", ("10.0.0.5", 0)),
             ]
@@ -249,22 +249,22 @@ class TestCheckSsrfPythonFallback:
     """
 
     def test_falls_back_to_python_when_rust_unavailable(self):
-        with patch("ultron._rust_bridge.RUST_AVAILABLE", False):
+        with patch("moxa_persona._rust_bridge.RUST_AVAILABLE", False):
             result = check_ssrf("http://169.254.169.254/latest/meta-data/")
         assert result is not None
         assert "cloud metadata" in result.lower() or "Blocked host" in result
 
     def test_fallback_blocks_private_ip(self):
-        with patch("ultron._rust_bridge.RUST_AVAILABLE", False):
-            with patch("ultron.security.ssrf.socket.getaddrinfo") as mock_dns:
+        with patch("moxa_persona._rust_bridge.RUST_AVAILABLE", False):
+            with patch("moxa_persona.security.ssrf.socket.getaddrinfo") as mock_dns:
                 mock_dns.return_value = [(2, 1, 6, "", ("10.0.0.5", 0))]
                 result = check_ssrf("http://internal-service.local/api")
         assert result is not None
         assert "private IP" in result
 
     def test_fallback_allows_public_url_without_rust(self):
-        with patch("ultron._rust_bridge.RUST_AVAILABLE", False):
-            with patch("ultron.security.ssrf.socket.getaddrinfo") as mock_dns:
+        with patch("moxa_persona._rust_bridge.RUST_AVAILABLE", False):
+            with patch("moxa_persona.security.ssrf.socket.getaddrinfo") as mock_dns:
                 mock_dns.return_value = [(2, 1, 6, "", ("93.184.216.34", 0))]
                 result = check_ssrf("https://example.com")
         assert result is None
@@ -303,7 +303,7 @@ class TestReservedRanges:
         # A name that resolves to 100.100.100.200 never matches the literal
         # host blocklist; only the CIDR check can stop it.
         fake = [(2, 1, 6, "", ("100.100.100.200", 0))]
-        with patch("ultron.security.ssrf.socket.getaddrinfo", return_value=fake):
+        with patch("moxa_persona.security.ssrf.socket.getaddrinfo", return_value=fake):
             result = _check_ssrf_python("http://metadata.example.test/")
         assert result is not None
         assert "private IP" in result

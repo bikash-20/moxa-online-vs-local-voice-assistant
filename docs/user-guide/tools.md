@@ -19,8 +19,8 @@ All tools implement the `BaseTool` abstract base class.
 
 ```python
 from abc import ABC, abstractmethod
-from ultron.tools._stubs import ToolSpec
-from ultron.core.types import ToolResult
+from moxa_persona.tools._stubs import ToolSpec
+from moxa_persona.core.types import ToolResult
 
 class BaseTool(ABC):
     tool_id: str
@@ -100,7 +100,7 @@ The `ToolResult` dataclass holds the result of a tool execution.
 The `ToolExecutor` is the central dispatch engine for tool calls. It manages a set of tool instances, parses JSON arguments, measures execution latency, and publishes events on the event bus.
 
 ```python
-from ultron.tools._stubs import ToolExecutor
+from moxa_persona.tools._stubs import ToolExecutor
 
 executor = ToolExecutor(tools=[calculator, think_tool], bus=event_bus)
 
@@ -108,7 +108,7 @@ executor = ToolExecutor(tools=[calculator, think_tool], bus=event_bus)
 openai_tools = executor.get_openai_tools()
 
 # Execute a tool call
-from ultron.core.types import ToolCall
+from moxa_persona.core.types import ToolCall
 tc = ToolCall(id="call_1", name="calculator", arguments='{"expression": "2+2"}')
 result = executor.execute(tc)
 print(result.content)  # "4"
@@ -150,9 +150,9 @@ The `build_tool_descriptions()` function is the **single source of truth** for g
 ### Usage
 
 ```python
-from ultron.tools._stubs import build_tool_descriptions
-from ultron.tools.calculator import CalculatorTool
-from ultron.tools.think import ThinkTool
+from moxa_persona.tools._stubs import build_tool_descriptions
+from moxa_persona.tools.calculator import CalculatorTool
+from moxa_persona.tools.think import ThinkTool
 
 tools = [CalculatorTool(), ThinkTool()]
 desc = build_tool_descriptions(tools)
@@ -237,7 +237,7 @@ Evaluates mathematical expressions safely using Python's `ast` module. No arbitr
 **Example:**
 
 ```python
-from ultron.tools.calculator import CalculatorTool
+from moxa_persona.tools.calculator import CalculatorTool
 
 calc = CalculatorTool()
 result = calc.execute(expression="sqrt(144) + 3**2")
@@ -260,7 +260,7 @@ A zero-cost reasoning scratchpad. The input is echoed back as the output, allowi
 **Example:**
 
 ```python
-from ultron.tools.think import ThinkTool
+from moxa_persona.tools.think import ThinkTool
 
 think = ThinkTool()
 result = think.execute(thought="Let me break this problem into steps...")
@@ -294,8 +294,8 @@ Searches the memory backend for relevant context and returns formatted results w
 **Example:**
 
 ```python
-from ultron.tools.retrieval import RetrievalTool
-from ultron.memory.sqlite import SQLiteMemory
+from moxa_persona.tools.retrieval import RetrievalTool
+from moxa_persona.memory.sqlite import SQLiteMemory
 
 backend = SQLiteMemory(db_path="./memory.db")
 retrieval = RetrievalTool(backend=backend)
@@ -326,7 +326,7 @@ Delegates a sub-query to an inference engine. Useful for summarization, sub-ques
 **Example:**
 
 ```python
-from ultron.tools.llm_tool import LLMTool
+from moxa_persona.tools.llm_tool import LLMTool
 
 llm = LLMTool(engine=my_engine, model="qwen3:8b")
 result = llm.execute(
@@ -365,7 +365,7 @@ Reads file contents with safety validations. Supports optional directory restric
 **Example:**
 
 ```python
-from ultron.tools.file_read import FileReadTool
+from moxa_persona.tools.file_read import FileReadTool
 
 reader = FileReadTool(allowed_dirs=["/home/user/projects"])
 result = reader.execute(path="/home/user/projects/README.md", max_lines=50)
@@ -505,9 +505,9 @@ Schedules a new task for future or recurring execution.
 **Example (via agent tool call):**
 
 ```python
-from ultron.scheduler.tools import ScheduleTaskTool
-from ultron.scheduler.scheduler import TaskScheduler
-from ultron.scheduler.store import SchedulerStore
+from moxa_persona.scheduler.tools import ScheduleTaskTool
+from moxa_persona.scheduler.scheduler import TaskScheduler
+from moxa_persona.scheduler.store import SchedulerStore
 
 store = SchedulerStore(db_path="~/.openjarvis/scheduler.db")
 scheduler = TaskScheduler(store=store, system=ultron_system)
@@ -582,9 +582,9 @@ Cancels a task permanently (sets status to `"cancelled"` and clears `next_run`).
 Tools are registered via the `@ToolRegistry.register()` decorator, making them discoverable by name at runtime.
 
 ```python
-from ultron.core.registry import ToolRegistry
-from ultron.tools._stubs import BaseTool, ToolSpec
-from ultron.core.types import ToolResult
+from moxa_persona.core.registry import ToolRegistry
+from moxa_persona.tools._stubs import BaseTool, ToolSpec
+from moxa_persona.core.types import ToolResult
 
 
 @ToolRegistry.register("my_tool")
@@ -648,7 +648,7 @@ ultron ask --agent orchestrator --tools calculator,think,retrieval,file_read "..
 Tools are passed as a list of name strings:
 
 ```python
-from ultron import Ultron
+from moxa_persona import Ultron
 
 j = Ultron()
 

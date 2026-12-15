@@ -7,7 +7,7 @@ from unittest.mock import MagicMock, patch
 
 import pytest
 
-from ultron.connectors.embedding_store import EmbeddingStore
+from moxa_persona.connectors.embedding_store import EmbeddingStore
 
 torch = pytest.importorskip("torch", reason="torch required for embedding tests")
 

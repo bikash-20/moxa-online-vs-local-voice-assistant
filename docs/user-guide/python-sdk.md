@@ -20,7 +20,7 @@ uv sync
 ## Quick Start
 
 ```python
-from ultron import Ultron
+from moxa_persona import Ultron
 
 j = Ultron()
 response = j.ask("What is the capital of France?")
@@ -349,7 +349,7 @@ j.close()
 ## Complete Example
 
 ```python
-from ultron import Ultron
+from moxa_persona import Ultron
 
 # Initialize with auto-detected engine
 j = Ultron(model="qwen3:8b")

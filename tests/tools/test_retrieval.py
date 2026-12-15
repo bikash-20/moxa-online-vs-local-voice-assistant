@@ -4,8 +4,8 @@ from __future__ import annotations
 
 from typing import Any, Dict, List, Optional
 
-from ultron.tools.retrieval import RetrievalTool
-from ultron.tools.storage._stubs import MemoryBackend, RetrievalResult
+from moxa_persona.tools.retrieval import RetrievalTool
+from moxa_persona.tools.storage._stubs import MemoryBackend, RetrievalResult
 
 
 class _FakeBackend(MemoryBackend):

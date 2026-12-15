@@ -4,8 +4,8 @@ from __future__ import annotations
 
 import pytest
 
-from ultron.cli.serve import _resolve_allowed_tools, _resolve_server_cors_origins
-from ultron.core.config import UltronConfig
+from moxa_persona.cli.serve import _resolve_allowed_tools, _resolve_server_cors_origins
+from moxa_persona.core.config import UltronConfig
 
 
 @pytest.mark.parametrize(
@@ -77,14 +77,14 @@ def _repopulate_cli_registries() -> None:
     import importlib
     import sys
 
-    import ultron.agents  # noqa: F401
-    import ultron.tools  # noqa: F401
-    import ultron.tools.storage  # noqa: F401
-    from ultron.core.registry import AgentRegistry, MemoryRegistry, ToolRegistry
+    import moxa_persona.agents  # noqa: F401
+    import moxa_persona.tools  # noqa: F401
+    import moxa_persona.tools.storage  # noqa: F401
+    from moxa_persona.core.registry import AgentRegistry, MemoryRegistry, ToolRegistry
 
     if not AgentRegistry.keys():
         for mod_name in list(sys.modules):
-            if mod_name.startswith("ultron.agents.") and not mod_name.endswith(
+            if mod_name.startswith("moxa_persona.agents.") and not mod_name.endswith(
                 "_stubs"
             ):
                 try:
@@ -95,7 +95,7 @@ def _repopulate_cli_registries() -> None:
     if not ToolRegistry.keys():
         for mod_name in list(sys.modules):
             if (
-                mod_name.startswith("ultron.tools.")
+                mod_name.startswith("moxa_persona.tools.")
                 and not mod_name.endswith("_stubs")
                 and not mod_name.endswith("agent_tools")
             ):
@@ -106,7 +106,7 @@ def _repopulate_cli_registries() -> None:
 
     if not MemoryRegistry.keys():
         for mod_name in list(sys.modules):
-            if mod_name.startswith("ultron.tools.storage.") and not mod_name.endswith(
+            if mod_name.startswith("moxa_persona.tools.storage.") and not mod_name.endswith(
                 "_stubs"
             ):
                 try:
@@ -118,8 +118,8 @@ def _repopulate_cli_registries() -> None:
 def test_build_serve_tools_wires_memory_llm_and_channel_deps():
     from unittest.mock import MagicMock
 
-    from ultron.cli.serve import _build_serve_tools
-    from ultron.tools.storage._stubs import MemoryBackend, RetrievalResult
+    from moxa_persona.cli.serve import _build_serve_tools
+    from moxa_persona.tools.storage._stubs import MemoryBackend, RetrievalResult
 
     class _InMemoryBackend(MemoryBackend):
         backend_id = "in-memory-test"
@@ -201,11 +201,11 @@ def test_serve_injects_memory_and_channel_backends_into_resolved_tools(
     pytest.importorskip("fastapi")
     pytest.importorskip("uvicorn")
 
-    from ultron.cli import cli
-    from ultron.core.registry import MemoryRegistry
-    from ultron.system import UltronSystem
+    from moxa_persona.cli import cli
+    from moxa_persona.core.registry import MemoryRegistry
+    from moxa_persona.system import UltronSystem
 
-    serve_mod = importlib.import_module("ultron.cli.serve")
+    serve_mod = importlib.import_module("moxa_persona.cli.serve")
     _repopulate_cli_registries()
 
     config = UltronConfig()
@@ -241,7 +241,7 @@ def test_serve_injects_memory_and_channel_backends_into_resolved_tools(
     monkeypatch.setattr(serve_mod, "discover_engines", lambda *a, **k: {})
     monkeypatch.setattr(serve_mod, "discover_models", lambda *a, **k: {})
     monkeypatch.setattr(
-        "ultron.system.builder.SystemBuilder._resolve_channel",
+        "moxa_persona.system.builder.SystemBuilder._resolve_channel",
         lambda *args, **kwargs: channel_backend,
     )
 
@@ -250,7 +250,7 @@ def test_serve_injects_memory_and_channel_backends_into_resolved_tools(
     sec.capability_policy = None
     sec.rate_limiter = None
     sec.audit_logger = None
-    monkeypatch.setattr("ultron.security.setup_security", lambda *a, **k: sec)
+    monkeypatch.setattr("moxa_persona.security.setup_security", lambda *a, **k: sec)
 
     captured: dict = {}
 
@@ -261,8 +261,8 @@ def test_serve_injects_memory_and_channel_backends_into_resolved_tools(
     create_app = MagicMock(return_value=MagicMock())
 
     with (
-        patch("ultron.server.app.create_app", create_app),
-        patch("ultron.server.daemon.run_server", lambda *a, **k: None),
+        patch("moxa_persona.server.app.create_app", create_app),
+        patch("moxa_persona.server.daemon.run_server", lambda *a, **k: None),
     ):
         result = CliRunner().invoke(cli, ["serve"], catch_exceptions=False)
 

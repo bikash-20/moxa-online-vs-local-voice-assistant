@@ -74,7 +74,7 @@ Defaults `(α, β, γ, δ) = (0.5, 0.1, 0.1, 0.3)`. The efficiency
 quantities (E, L, C) are z-scored *within batch* before weighting, so
 the reward trades dimensionless deviations rather than raw joules /
 seconds / dollars (paper Appendix C.6). Implementation:
-`ultron.learning.spec_search.composite_reward.score_batch`.
+`moxa_persona.learning.spec_search.composite_reward.score_batch`.
 
 The held-out gate evaluates the resulting spec end-to-end; it is
 unaffected by these weights.
@@ -82,12 +82,12 @@ unaffected by these weights.
 ## Configuration
 
 The prebuilt config lives at
-`configs/ultron/examples/spec-search-quickstart.toml`. Copy it to
+`configs/moxa_persona/examples/spec-search-quickstart.toml`. Copy it to
 `~/.openjarvis/config.toml` (or set `OPENJARVIS_CONFIG` to it) and the
 regular loader picks it up:
 
 ```python
-from ultron.core.config import load_config
+from moxa_persona.core.config import load_config
 cfg = load_config().learning.spec_search   # SpecSearchLearningConfig
 ```
 
@@ -134,11 +134,11 @@ swap each fake for the corresponding production component:
 | Slot | Quickstart | Production |
 |---|---|---|
 | `teacher_engine` | `FakeTeacherEngine` | `EngineRegistry.get(cfg.teacher_engine)(model=cfg.teacher_model)` — set `ANTHROPIC_API_KEY` etc. |
-| `trace_store` | `MagicMock` | `ultron.traces.store.TraceStore(home / "traces.db")` |
-| `student_runner` | `MagicMock` | `ultron.learning.spec_search.student_runner.VLLMStudentRunner(host=..., model=...)` |
-| `judge` | `MagicMock` | `ultron.evals.core.scorer.LLMJudgeScorer(...)` (or a deterministic scorer if your benchmark provides one) |
-| `session_store` | `MagicMock` | `ultron.learning.spec_search.storage.session_store.SessionStore(home / "learning" / "sessions.db")` |
-| `checkpoint_store` | `MagicMock` | `ultron.learning.spec_search.checkpoint.store.CheckpointStore(home / "learning" / "checkpoints")` |
+| `trace_store` | `MagicMock` | `moxa_persona.traces.store.TraceStore(home / "traces.db")` |
+| `student_runner` | `MagicMock` | `moxa_persona.learning.spec_search.student_runner.VLLMStudentRunner(host=..., model=...)` |
+| `judge` | `MagicMock` | `moxa_persona.evals.core.scorer.LLMJudgeScorer(...)` (or a deterministic scorer if your benchmark provides one) |
+| `session_store` | `MagicMock` | `moxa_persona.learning.spec_search.storage.session_store.SessionStore(home / "learning" / "sessions.db")` |
+| `checkpoint_store` | `MagicMock` | `moxa_persona.learning.spec_search.checkpoint.store.CheckpointStore(home / "learning" / "checkpoints")` |
 | `scorer` | climbing-plateau fake | a real `Scorer` callable (typically a `BenchmarkGate.score` adapter) |
 
 The orchestrator only depends on the *interface* of each slot, not the
@@ -150,19 +150,19 @@ Diagnose phase can ingest records from a HuggingFace-backed external
 corpus. Three providers ship in-tree (`adp`, `toolorchestra`,
 `generalthoughts`); to add a new one:
 
-1. Create `src/ultron/evals/datasets/<corpus>.py` implementing
+1. Create `src/moxa_persona/evals/datasets/<corpus>.py` implementing
    `DatasetProvider` (`adp.py` is a small reference). The provider's
    `load(max_samples, seed, split)` must respect `split` via
-   `apply_split` from `ultron.evals.core.splits`.
+   `apply_split` from `moxa_persona.evals.core.splits`.
 2. Register: `@DatasetRegistry.register("<corpus>")`.
 3. Feed it to the proposer via the trace store:
 
 ```python
-from ultron.evals.datasets.adp import ADPDataset
-from ultron.learning.spec_search.external_adapter import (
+from moxa_persona.evals.datasets.adp import ADPDataset
+from moxa_persona.learning.spec_search.external_adapter import (
     write_external_records_as_traces,
 )
-from ultron.traces.store import TraceStore
+from moxa_persona.traces.store import TraceStore
 
 records = list(ADPDataset().load(max_samples=200, seed=42, split="all"))
 store = TraceStore("~/.openjarvis/traces.db")
@@ -184,7 +184,7 @@ exposure.
 
 ## Bug fix bundled with this release
 
-`src/ultron/evals/backends/ultron_agent.py` previously hardcoded
+`src/moxa_persona/evals/backends/ultron_agent.py` previously hardcoded
 `builder.telemetry(telemetry).traces(True).build()`, ignoring the
 `telemetry` parameter. This silently caused every agent-backend
 evaluation to write to `~/.openjarvis/traces.db` regardless of caller
@@ -204,11 +204,11 @@ Callers that previously expected traces to always be written should pass
 ## See also
 
 - `examples/ultron/spec_search_quickstart.py` — runnable end-to-end demo.
-- `configs/ultron/examples/spec-search-quickstart.toml` — prebuilt config.
-- `src/ultron/learning/spec_search/orchestrator.py` — `SpecSearchOrchestrator` (single session).
-- `src/ultron/learning/spec_search/multi_session.py` — `SpecSearchLoop` (Algorithm 1).
-- `src/ultron/learning/spec_search/composite_reward.py` — paper Eq. 1.
-- `src/ultron/learning/spec_search/gate/benchmark_gate.py` — `GateOK` predicate.
-- `src/ultron/learning/spec_search/external_adapter.py` — corpus → trace adapter.
+- `configs/moxa_persona/examples/spec-search-quickstart.toml` — prebuilt config.
+- `src/moxa_persona/learning/spec_search/orchestrator.py` — `SpecSearchOrchestrator` (single session).
+- `src/moxa_persona/learning/spec_search/multi_session.py` — `SpecSearchLoop` (Algorithm 1).
+- `src/moxa_persona/learning/spec_search/composite_reward.py` — paper Eq. 1.
+- `src/moxa_persona/learning/spec_search/gate/benchmark_gate.py` — `GateOK` predicate.
+- `src/moxa_persona/learning/spec_search/external_adapter.py` — corpus → trace adapter.
 - `tests/learning/spec_search/test_multi_session.py`, `test_composite_reward.py` — unit tests.
 - `tests/learning/spec_search/test_orchestrator.py` — full-session test with mocks.

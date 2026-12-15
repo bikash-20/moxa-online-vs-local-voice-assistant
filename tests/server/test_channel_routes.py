@@ -12,7 +12,7 @@ import pytest
 
 pytest.importorskip("fastapi", reason="openjarvis[server] not installed")
 
-from ultron.channels._stubs import ChannelStatus  # noqa: E402
+from moxa_persona.channels._stubs import ChannelStatus  # noqa: E402
 
 
 @pytest.fixture
@@ -44,7 +44,7 @@ def mock_bridge():
 @pytest.fixture
 def app_with_bridge(mock_engine, mock_bridge):
     """FastAPI app with channel bridge configured."""
-    from ultron.server.app import create_app
+    from moxa_persona.server.app import create_app
 
     return create_app(
         mock_engine,
@@ -56,7 +56,7 @@ def app_with_bridge(mock_engine, mock_bridge):
 @pytest.fixture
 def app_without_bridge(mock_engine):
     """FastAPI app without channel bridge."""
-    from ultron.server.app import create_app
+    from moxa_persona.server.app import create_app
 
     return create_app(mock_engine, "test-model")
 

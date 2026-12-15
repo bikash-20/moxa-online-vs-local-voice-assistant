@@ -2,11 +2,11 @@
 
 from __future__ import annotations
 
-from ultron.core.types import ToolResult
-from ultron.skills.executor import SkillExecutor
-from ultron.skills.tool_adapter import SkillTool
-from ultron.skills.types import SkillManifest, SkillStep
-from ultron.tools._stubs import BaseTool, ToolExecutor, ToolSpec
+from moxa_persona.core.types import ToolResult
+from moxa_persona.skills.executor import SkillExecutor
+from moxa_persona.skills.tool_adapter import SkillTool
+from moxa_persona.skills.types import SkillManifest, SkillStep
+from moxa_persona.tools._stubs import BaseTool, ToolExecutor, ToolSpec
 
 
 class _EchoTool(BaseTool):

@@ -2,11 +2,11 @@
 
 from __future__ import annotations
 
-from ultron.core.events import EventBus, EventType
-from ultron.core.types import ToolResult
-from ultron.skills.executor import SkillExecutor
-from ultron.skills.types import SkillManifest, SkillStep
-from ultron.tools._stubs import BaseTool, ToolExecutor, ToolSpec
+from moxa_persona.core.events import EventBus, EventType
+from moxa_persona.core.types import ToolResult
+from moxa_persona.skills.executor import SkillExecutor
+from moxa_persona.skills.types import SkillManifest, SkillStep
+from moxa_persona.tools._stubs import BaseTool, ToolExecutor, ToolSpec
 
 
 class EchoTool(BaseTool):
@@ -270,7 +270,7 @@ class TestSkillExecutorSubSkills:
         )
 
         def resolve_skill(name, context):
-            from ultron.skills.executor import SkillResult
+            from moxa_persona.skills.executor import SkillResult
 
             if name == "upper_skill":
                 return executor.run(child_manifest, initial_context=context)
@@ -303,7 +303,7 @@ class TestSkillExecutorSubSkills:
         executor = SkillExecutor(tool_executor)
 
         def resolve_skill(name, context):
-            from ultron.skills.executor import SkillResult
+            from moxa_persona.skills.executor import SkillResult
 
             return SkillResult(skill_name=name, success=False)
 
@@ -323,7 +323,7 @@ class TestSkillExecutorSubSkills:
 
 class TestSkillTool:
     def test_skill_as_tool(self):
-        from ultron.skills.tool_adapter import SkillTool
+        from moxa_persona.skills.tool_adapter import SkillTool
 
         tools = [EchoTool()]
         tool_executor = ToolExecutor(tools)

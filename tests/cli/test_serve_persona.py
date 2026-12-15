@@ -22,14 +22,14 @@ from unittest.mock import MagicMock, patch
 import pytest
 from click.testing import CliRunner
 
-from ultron.cli import cli
+from moxa_persona.cli import cli
 
 pytest.importorskip("fastapi")
 pytest.importorskip("uvicorn")
 
-# ``ultron.cli.serve`` as a package attribute resolves to the click
+# ``moxa_persona.cli.serve`` as a package attribute resolves to the click
 # *command* (re-exported); grab the real module to monkeypatch its globals.
-serve_mod = importlib.import_module("ultron.cli.serve")
+serve_mod = importlib.import_module("moxa_persona.cli.serve")
 
 
 def _fake_engine() -> MagicMock:
@@ -51,12 +51,12 @@ def test_serve_wires_persona_builder_into_served_agent(
     """The agent built on the serve path must carry a SystemPromptBuilder whose
     assembled prompt includes SOUL.md content (regression for the HTTP persona
     loss)."""
-    from ultron.agents.monitor_operative import MonitorOperativeAgent
-    from ultron.agents.operative import OperativeAgent
-    from ultron.agents.orchestrator import OrchestratorAgent
-    from ultron.agents.simple import SimpleAgent
-    from ultron.core.config import UltronConfig
-    from ultron.core.registry import AgentRegistry
+    from moxa_persona.agents.monitor_operative import MonitorOperativeAgent
+    from moxa_persona.agents.operative import OperativeAgent
+    from moxa_persona.agents.orchestrator import OrchestratorAgent
+    from moxa_persona.agents.simple import SimpleAgent
+    from moxa_persona.core.config import UltronConfig
+    from moxa_persona.core.registry import AgentRegistry
 
     # Persona file with a unique sentinel we can grep for in the built prompt.
     soul = tmp_path / "SOUL.md"
@@ -96,7 +96,7 @@ def test_serve_wires_persona_builder_into_served_agent(
     sec.engine = engine
     sec.capability_policy = None
     sec.audit_logger = None
-    monkeypatch.setattr("ultron.security.setup_security", lambda *a, **k: sec)
+    monkeypatch.setattr("moxa_persona.security.setup_security", lambda *a, **k: sec)
 
     captured: dict = {}
 
@@ -105,8 +105,8 @@ def test_serve_wires_persona_builder_into_served_agent(
         return MagicMock(name="app")
 
     with (
-        patch("ultron.server.app.create_app", side_effect=_capture_create_app),
-        patch("ultron.server.daemon.run_server", lambda *a, **k: None),
+        patch("moxa_persona.server.app.create_app", side_effect=_capture_create_app),
+        patch("moxa_persona.server.daemon.run_server", lambda *a, **k: None),
     ):
         result = CliRunner().invoke(
             cli, ["serve", "--agent", agent_name], catch_exceptions=False

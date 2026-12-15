@@ -4,17 +4,17 @@ from __future__ import annotations
 
 import pytest
 
-from ultron.core.events import EventBus, EventType
-from ultron.core.types import ToolResult
-from ultron.mcp.protocol import (
+from moxa_persona.core.events import EventBus, EventType
+from moxa_persona.core.types import ToolResult
+from moxa_persona.mcp.protocol import (
     INVALID_PARAMS,
     METHOD_NOT_FOUND,
     MCPRequest,
 )
-from ultron.mcp.server import MCPServer
-from ultron.tools._stubs import BaseTool, ToolSpec
-from ultron.tools.calculator import CalculatorTool
-from ultron.tools.think import ThinkTool
+from moxa_persona.mcp.server import MCPServer
+from moxa_persona.tools._stubs import BaseTool, ToolSpec
+from moxa_persona.tools.calculator import CalculatorTool
+from moxa_persona.tools.think import ThinkTool
 
 
 class _ProbeTool(BaseTool):

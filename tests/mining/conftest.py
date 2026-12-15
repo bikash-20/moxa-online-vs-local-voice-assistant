@@ -9,7 +9,7 @@ from unittest.mock import MagicMock
 
 import pytest
 
-from ultron.core.config import GpuInfo, HardwareInfo
+from moxa_persona.core.config import GpuInfo, HardwareInfo
 
 
 @pytest.fixture

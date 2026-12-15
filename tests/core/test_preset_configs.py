@@ -1,7 +1,7 @@
 """Smoke test: every shipped preset config must load cleanly.
 
 Presets are installed via `ultron init --preset <name>`, which copies
-`configs/ultron/examples/<name>.toml` to `~/.openjarvis/config.toml`.
+`configs/moxa_persona/examples/<name>.toml` to `~/.openjarvis/config.toml`.
 A preset that fails to parse via `load_config()` would break first-time
 setup, so we validate the whole set on every commit.
 """
@@ -12,7 +12,7 @@ from pathlib import Path
 
 import pytest
 
-from ultron.core.config import UltronConfig, load_config
+from moxa_persona.core.config import UltronConfig, load_config
 
 PRESETS_DIR = Path(__file__).resolve().parents[2] / "configs" / "ultron" / "examples"
 

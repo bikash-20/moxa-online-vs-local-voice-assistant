@@ -11,11 +11,11 @@ from pathlib import Path
 
 import pytest
 
-from ultron.connectors.obsidian import ObsidianConnector
-from ultron.connectors.pipeline import IngestionPipeline
-from ultron.connectors.store import KnowledgeStore
-from ultron.connectors.sync_engine import SyncEngine
-from ultron.tools.knowledge_search import KnowledgeSearchTool
+from moxa_persona.connectors.obsidian import ObsidianConnector
+from moxa_persona.connectors.pipeline import IngestionPipeline
+from moxa_persona.connectors.store import KnowledgeStore
+from moxa_persona.connectors.sync_engine import SyncEngine
+from moxa_persona.tools.knowledge_search import KnowledgeSearchTool
 
 # Use the real Ultron docs directory
 DOCS_DIR = Path(__file__).resolve().parents[2] / "docs"

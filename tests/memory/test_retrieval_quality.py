@@ -4,8 +4,8 @@ from __future__ import annotations
 
 import pytest
 
-from ultron.core.registry import MemoryRegistry
-from ultron.tools.storage.sqlite import SQLiteMemory
+from moxa_persona.core.registry import MemoryRegistry
+from moxa_persona.tools.storage.sqlite import SQLiteMemory
 
 # ---------------------------------------------------------------------------
 # Shared corpus
@@ -39,7 +39,7 @@ def _make_sqlite(tmp_path):
 
 def _make_bm25():
     bm25_mod = pytest.importorskip(
-        "ultron.tools.storage.bm25",
+        "moxa_persona.tools.storage.bm25",
         exc_type=ImportError,
     )
     BM25Memory = bm25_mod.BM25Memory

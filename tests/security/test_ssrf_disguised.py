@@ -8,7 +8,7 @@ from __future__ import annotations
 
 import pytest
 
-from ultron.security.ssrf import _check_ssrf_python
+from moxa_persona.security.ssrf import _check_ssrf_python
 
 
 class TestSSRFDisguisedForms:

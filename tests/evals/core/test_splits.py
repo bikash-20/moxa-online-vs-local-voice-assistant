@@ -3,7 +3,7 @@ from __future__ import annotations
 
 import pytest
 
-from ultron.evals.core.splits import apply_split
+from moxa_persona.evals.core.splits import apply_split
 
 
 def test_train_is_first_20_percent():

@@ -2,7 +2,7 @@
 
 import textwrap
 
-from ultron.evals.datasets.pinchbench import _parse_task_markdown
+from moxa_persona.evals.datasets.pinchbench import _parse_task_markdown
 
 
 def test_parse_task_markdown_basic():

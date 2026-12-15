@@ -8,8 +8,8 @@ from pathlib import Path
 
 from click.testing import CliRunner
 
-from ultron.cli.scan_cmd import PrivacyScanner, ScanResult, scan
-from ultron.core.config import UltronConfig
+from moxa_persona.cli.scan_cmd import PrivacyScanner, ScanResult, scan
+from moxa_persona.core.config import UltronConfig
 
 
 def _low_noise_config():
@@ -58,10 +58,10 @@ def _low_noise_config():
 
 def _patch_config(monkeypatch, tmp_path, config, config_loaded=True, error=""):
     monkeypatch.setattr(
-        "ultron.cli.scan_cmd._load_data_boundary_config",
+        "moxa_persona.cli.scan_cmd._load_data_boundary_config",
         lambda: (config, tmp_path, config_loaded, error, ""),
     )
-    monkeypatch.setattr("ultron.cli.scan_cmd.get_config_dir", lambda: tmp_path)
+    monkeypatch.setattr("moxa_persona.cli.scan_cmd.get_config_dir", lambda: tmp_path)
 
 
 def test_scan_data_boundaries_json_redacts_paths(monkeypatch, tmp_path):
@@ -248,7 +248,7 @@ def test_existing_scan_quick_json_still_works(monkeypatch):
 
 
 def test_top_level_cli_registers_data_boundary_scan(monkeypatch, tmp_path):
-    from ultron.cli import cli
+    from moxa_persona.cli import cli
 
     config = _low_noise_config()
     _patch_config(monkeypatch, tmp_path, config)
@@ -267,8 +267,8 @@ def test_top_level_scan_data_boundaries_does_not_check_for_updates(
 ):
     import sys
 
-    from ultron.cli import cli
-    from ultron.core.config import UltronConfig
+    from moxa_persona.cli import cli
+    from moxa_persona.core.config import UltronConfig
 
     called = {"value": False}
 
@@ -276,11 +276,11 @@ def test_top_level_scan_data_boundaries_does_not_check_for_updates(
         called["value"] = True
 
     monkeypatch.setattr(
-        "ultron.cli._version_check.check_for_updates",
+        "moxa_persona.cli._version_check.check_for_updates",
         fake_check_for_updates,
     )
     monkeypatch.setattr(
-        "ultron.cli.scan_cmd._load_data_boundary_config",
+        "moxa_persona.cli.scan_cmd._load_data_boundary_config",
         lambda: (UltronConfig(), tmp_path, False, "", ""),
     )
     monkeypatch.setattr(
@@ -298,7 +298,7 @@ def test_top_level_scan_data_boundaries_does_not_check_for_updates(
 def test_update_check_skip_helper_is_precise():
     from click import Command, Context
 
-    from ultron.cli import _should_skip_update_check
+    from moxa_persona.cli import _should_skip_update_check
 
     ctx = Context(Command("ultron"))
     ctx.invoked_subcommand = "scan"
@@ -332,8 +332,8 @@ def test_data_boundary_loader_honors_openjarvis_config(
     monkeypatch,
     tmp_path,
 ):
-    from ultron.cli import scan_cmd
-    from ultron.core.config import load_config
+    from moxa_persona.cli import scan_cmd
+    from moxa_persona.core.config import load_config
 
     config_path = tmp_path / "custom.toml"
     config_path.write_text(
@@ -352,10 +352,10 @@ def test_data_boundary_loader_honors_openjarvis_config(
 
 
 def test_data_boundary_loader_reports_root_error(monkeypatch):
-    from ultron.cli import scan_cmd
+    from moxa_persona.cli import scan_cmd
 
     monkeypatch.setattr(
-        "ultron.cli.scan_cmd.get_config_dir",
+        "moxa_persona.cli.scan_cmd.get_config_dir",
         lambda: (_ for _ in ()).throw(RuntimeError("bad home")),
     )
 
@@ -378,7 +378,7 @@ def test_data_boundary_cli_reports_real_root_error_without_import_crash():
         [
             sys.executable,
             "-c",
-            "from ultron.cli import main; main()",
+            "from moxa_persona.cli import main; main()",
             "scan",
             "--data-boundaries",
             "--json",

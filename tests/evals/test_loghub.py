@@ -6,9 +6,9 @@ from unittest.mock import MagicMock
 
 import pytest
 
-from ultron.evals.core.types import EvalRecord
-from ultron.evals.datasets.loghub import LogHubDataset
-from ultron.evals.scorers.loghub_scorer import LogHubScorer
+from moxa_persona.evals.core.types import EvalRecord
+from moxa_persona.evals.datasets.loghub import LogHubDataset
+from moxa_persona.evals.scorers.loghub_scorer import LogHubScorer
 
 
 class TestLogHubDataset:
@@ -147,20 +147,20 @@ class TestLogHubScorer:
 
 class TestLogHubCLI:
     def test_in_benchmarks_dict(self) -> None:
-        from ultron.evals.cli import BENCHMARKS
+        from moxa_persona.evals.cli import BENCHMARKS
 
         assert "loghub" in BENCHMARKS
         assert BENCHMARKS["loghub"]["category"] == "agentic"
 
     def test_build_dataset(self) -> None:
-        from ultron.evals.cli import _build_dataset
+        from moxa_persona.evals.cli import _build_dataset
 
         ds = _build_dataset("loghub")
         assert ds is not None
         assert ds.dataset_id == "loghub"
 
     def test_build_scorer(self) -> None:
-        from ultron.evals.cli import _build_scorer
+        from moxa_persona.evals.cli import _build_scorer
 
         s = _build_scorer("loghub", _mock_backend(), "test-model")
         assert s is not None

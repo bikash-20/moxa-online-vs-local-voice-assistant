@@ -1,6 +1,6 @@
 """Tests for speech configuration."""
 
-from ultron.core.config import SpeechConfig, UltronConfig
+from moxa_persona.core.config import SpeechConfig, UltronConfig
 
 
 def test_speech_config_defaults():
@@ -21,6 +21,6 @@ def test_ultron_config_has_speech():
 
 def test_ultron_system_has_speech_backend():
     """UltronSystem has a speech_backend attribute."""
-    from ultron.system import UltronSystem
+    from moxa_persona.system import UltronSystem
 
     assert "speech_backend" in UltronSystem.__dataclass_fields__

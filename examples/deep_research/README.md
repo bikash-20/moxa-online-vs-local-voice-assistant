@@ -107,5 +107,5 @@ turns.
   `ToolUsingAgent`, `OrchestratorAgent`) and the `accepts_tools` mechanism.
 - [Architecture: Tools](../../docs/user-guide/tools.md) -- tool registry, MCP adapter, and
   the `ToolExecutor` dispatch pipeline.
-- [Recipes](../../src/ultron/recipes/) -- composable TOML configs that
+- [Recipes](../../src/moxa_persona/recipes/) -- composable TOML configs that
   wire all five pillars.

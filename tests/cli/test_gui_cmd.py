@@ -10,7 +10,7 @@ from unittest import mock
 
 from click.testing import CliRunner
 
-from ultron.cli import gui_cmd
+from moxa_persona.cli import gui_cmd
 
 
 def test_gui_custom_ports_use_project_root_and_same_origin_proxy(

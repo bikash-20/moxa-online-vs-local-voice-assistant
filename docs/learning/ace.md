@@ -54,7 +54,7 @@ cp ~/code/ace/.env.example ~/code/ace/.env
 # Edit ~/code/ace/.env to set API_KEY for your chosen provider.
 
 # 4. Verify the import resolves from Ultron's venv
-python -c "from ultron.learning.agents.ace_optimizer import HAS_ACE; print(HAS_ACE)"
+python -c "from moxa_persona.learning.agents.ace_optimizer import HAS_ACE; print(HAS_ACE)"
 # True
 ```
 
@@ -113,7 +113,7 @@ Ultron traces are adapted into ACE's `train_samples` /
 Traces with empty `query` or `result` are dropped before splitting.
 
 The `DataProcessor` ACE expects is built from `_TraceDataProcessor`
-in `src/ultron/learning/agents/ace_optimizer.py` — it does a
+in `src/moxa_persona/learning/agents/ace_optimizer.py` — it does a
 case-insensitive substring match for `answer_is_correct` and averages
 that for aggregate accuracy. If you're optimizing for a domain where
 substring matching is the wrong correctness signal (math problems,

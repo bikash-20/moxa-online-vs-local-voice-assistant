@@ -10,8 +10,8 @@ from unittest.mock import Mock
 
 import pytest
 
-from ultron.security.capabilities import CapabilityPolicy
-from ultron.security.rate_limiter import RateLimitConfig, RateLimiter
+from moxa_persona.security.capabilities import CapabilityPolicy
+from moxa_persona.security.rate_limiter import RateLimitConfig, RateLimiter
 
 
 @pytest.mark.parametrize("policy_class", [CapabilityPolicy, RateLimiter])
@@ -19,7 +19,7 @@ from ultron.security.rate_limiter import RateLimitConfig, RateLimiter
 def test_available_backend_initialization_errors_propagate(
     monkeypatch, policy_class, error_class
 ):
-    import ultron._rust_bridge as bridge
+    import moxa_persona._rust_bridge as bridge
 
     constructor = Mock(side_effect=error_class("broken native backend"))
     native = SimpleNamespace(CapabilityPolicy=constructor, RateLimiter=constructor)
@@ -31,7 +31,7 @@ def test_available_backend_initialization_errors_propagate(
 
 @pytest.mark.parametrize("use_native", [True, False])
 def test_concurrent_checks_cannot_exceed_burst(monkeypatch, use_native):
-    import ultron._rust_bridge as bridge
+    import moxa_persona._rust_bridge as bridge
 
     if use_native and not bridge.RUST_AVAILABLE:
         pytest.skip("native extension unavailable")
@@ -49,11 +49,11 @@ def test_security_enforcement_in_process_without_native_extension():
         """\
         import sys
         sys.modules['openjarvis_rust'] = None
-        from ultron._rust_bridge import RUST_AVAILABLE
-        from ultron.core.types import ToolCall, ToolResult
-        from ultron.security.capabilities import CapabilityPolicy
-        from ultron.security.rate_limiter import RateLimitConfig, RateLimiter
-        from ultron.tools._stubs import BaseTool, ToolExecutor, ToolSpec
+        from moxa_persona._rust_bridge import RUST_AVAILABLE
+        from moxa_persona.core.types import ToolCall, ToolResult
+        from moxa_persona.security.capabilities import CapabilityPolicy
+        from moxa_persona.security.rate_limiter import RateLimitConfig, RateLimiter
+        from moxa_persona.tools._stubs import BaseTool, ToolExecutor, ToolSpec
         assert RUST_AVAILABLE is False
         effects = []
         class ProbeTool(BaseTool):

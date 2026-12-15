@@ -130,7 +130,7 @@ def _check_voice(reply: str) -> dict:
 
 
 def main():
-    from ultron import Ultron
+    from moxa_persona import Ultron
 
     sys.path.insert(0, str(_THIS.parents[1] / "scripts"))
     from index_docs import build_index  # type: ignore

@@ -171,8 +171,8 @@ tools = ["think", "memory_store", "memory_search"]
 You can load this recipe programmatically:
 
 ```python title="Loading the messaging recipe"
-from ultron.recipes import load_recipe
-from ultron import SystemBuilder
+from moxa_persona.recipes import load_recipe
+from moxa_persona import SystemBuilder
 
 recipe = load_recipe("examples/messaging_hub/messaging.toml")
 system = SystemBuilder(**recipe.to_builder_kwargs()).build()
@@ -206,7 +206,7 @@ ultron scheduler create "Daily inbox summary" \
     --type cron --value "0 17 * * *"
 ```
 
-Or use the operator recipe pattern to run a persistent triage agent on a schedule. See the operator recipes in `src/ultron/recipes/data/operators/` for ready-made examples.
+Or use the operator recipe pattern to run a persistent triage agent on a schedule. See the operator recipes in `src/moxa_persona/recipes/data/operators/` for ready-made examples.
 
 ## See Also
 

@@ -9,9 +9,9 @@ fastapi = pytest.importorskip("fastapi")
 from fastapi import FastAPI  # noqa: E402
 from fastapi.testclient import TestClient  # noqa: E402
 
-from ultron.core.events import EventBus, EventType  # noqa: E402
-from ultron.security.capabilities import CapabilityPolicy  # noqa: E402
-from ultron.server.api_routes import (  # noqa: E402
+from moxa_persona.core.events import EventBus, EventType  # noqa: E402
+from moxa_persona.security.capabilities import CapabilityPolicy  # noqa: E402
+from moxa_persona.server.api_routes import (  # noqa: E402
     include_all_routes,
     memory_index,
     memory_search,
@@ -47,7 +47,7 @@ class TestAgentRoutes:
         assert resp.status_code in (404, 501)
 
     def test_admin_lifecycle_is_capability_gated_before_mutation(self):
-        from ultron.tools.agent_tools import _SPAWNED_AGENTS
+        from moxa_persona.tools.agent_tools import _SPAWNED_AGENTS
 
         app = _make_app()
         app.state.bus = EventBus(record_history=True)
@@ -77,7 +77,7 @@ class TestAgentRoutes:
         }
 
     def test_agent_listing_is_capability_gated_before_disclosure(self):
-        from ultron.tools.agent_tools import _SPAWNED_AGENTS
+        from moxa_persona.tools.agent_tools import _SPAWNED_AGENTS
 
         app = _make_app()
         app.state.bus = EventBus(record_history=True)
@@ -108,7 +108,7 @@ class TestAgentRoutes:
         )
 
     def test_admin_lifecycle_is_rate_limited_before_mutation(self):
-        from ultron.tools.agent_tools import _SPAWNED_AGENTS
+        from moxa_persona.tools.agent_tools import _SPAWNED_AGENTS
 
         class _DenyLimiter:
             def __init__(self) -> None:
@@ -206,7 +206,7 @@ class TestMemoryRustMissing:
         def _boom():
             raise ImportError("No module named 'openjarvis_rust'")
 
-        import ultron._rust_bridge as bridge
+        import moxa_persona._rust_bridge as bridge
 
         monkeypatch.setattr(bridge, "get_rust_module", _boom)
         return TestClient(_make_app())
@@ -286,8 +286,8 @@ class TestMetricsRoute:
         """
         import time
 
-        from ultron.core.types import TelemetryRecord
-        from ultron.telemetry.store import TelemetryStore
+        from moxa_persona.core.types import TelemetryRecord
+        from moxa_persona.telemetry.store import TelemetryStore
 
         monkeypatch.setenv("OPENJARVIS_HOME", str(tmp_path))
 
@@ -318,7 +318,7 @@ class TestMetricsRoute:
     def test_metrics_endpoint_empty_db_no_division_by_zero(self, tmp_path, monkeypatch):
         """An existing but empty telemetry.db (total_calls=0) must not
         raise ZeroDivisionError when computing average latency."""
-        from ultron.telemetry.store import TelemetryStore
+        from moxa_persona.telemetry.store import TelemetryStore
 
         monkeypatch.setenv("OPENJARVIS_HOME", str(tmp_path))
 
@@ -335,8 +335,8 @@ class TestMetricsRoute:
     def test_metrics_endpoint_uses_active_app_telemetry_path(self, tmp_path):
         import time
 
-        from ultron.core.types import TelemetryRecord
-        from ultron.telemetry.store import TelemetryStore
+        from moxa_persona.core.types import TelemetryRecord
+        from moxa_persona.telemetry.store import TelemetryStore
 
         db_path = tmp_path / "runtime" / "custom-telemetry.sqlite"
         store = TelemetryStore(db_path)

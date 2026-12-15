@@ -4,9 +4,9 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from ultron.core.events import EventBus, EventType
-from ultron.core.registry import MemoryRegistry
-from ultron.tools.storage.sqlite import SQLiteMemory
+from moxa_persona.core.events import EventBus, EventType
+from moxa_persona.core.registry import MemoryRegistry
+from moxa_persona.tools.storage.sqlite import SQLiteMemory
 
 
 def _make_backend(tmp_path: Path) -> SQLiteMemory:
@@ -146,7 +146,7 @@ def test_event_bus_integration_store(tmp_path: Path):
     bus = EventBus(record_history=True)
     backend = _make_backend(tmp_path)
     # Monkey-patch the global bus for this test
-    import ultron.tools.storage.sqlite as mod
+    import moxa_persona.tools.storage.sqlite as mod
 
     original = mod.get_event_bus
     mod.get_event_bus = lambda: bus
@@ -164,7 +164,7 @@ def test_event_bus_integration_retrieve(tmp_path: Path):
     bus = EventBus(record_history=True)
     backend = _make_backend(tmp_path)
     backend.store("searchable content for events")
-    import ultron.tools.storage.sqlite as mod
+    import moxa_persona.tools.storage.sqlite as mod
 
     original = mod.get_event_bus
     mod.get_event_bus = lambda: bus

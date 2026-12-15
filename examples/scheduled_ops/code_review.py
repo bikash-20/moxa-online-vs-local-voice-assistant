@@ -62,7 +62,7 @@ def main(repo_path: str, days: int, model: str | None, engine_key: str | None) -
     )
 
     try:
-        from ultron import Ultron
+        from moxa_persona import Ultron
 
         kwargs: dict[str, str | None] = {}
         if model:

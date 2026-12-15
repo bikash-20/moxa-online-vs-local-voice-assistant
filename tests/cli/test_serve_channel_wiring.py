@@ -8,11 +8,11 @@ from __future__ import annotations
 
 from unittest.mock import MagicMock
 
-from ultron.channels._stubs import ChannelMessage
-from ultron.core.config import UltronConfig
-from ultron.core.events import EventBus
-from ultron.sessions.session import SessionStore
-from ultron.system import UltronSystem
+from moxa_persona.channels._stubs import ChannelMessage
+from moxa_persona.core.config import UltronConfig
+from moxa_persona.core.events import EventBus
+from moxa_persona.sessions.session import SessionStore
+from moxa_persona.system import UltronSystem
 
 # ---------------------------------------------------------------------------
 # Helpers
@@ -291,7 +291,7 @@ class TestChannelToolLoading:
 
     def test_tool_using_agent_receives_tools(self, tmp_path):
         """UltronSystem built with a tool list passes tools to the agent via ask()."""
-        from ultron.tools._stubs import BaseTool, ToolSpec
+        from moxa_persona.tools._stubs import BaseTool, ToolSpec
 
         # Minimal fake tool
         class _FakeTool(BaseTool):

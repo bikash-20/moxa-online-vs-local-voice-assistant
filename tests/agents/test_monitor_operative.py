@@ -2,8 +2,8 @@
 
 from unittest.mock import MagicMock
 
-from ultron.agents.monitor_operative import MonitorOperativeAgent
-from ultron.core.registry import AgentRegistry
+from moxa_persona.agents.monitor_operative import MonitorOperativeAgent
+from moxa_persona.core.registry import AgentRegistry
 
 
 def _make_engine(content: str = "Hello") -> MagicMock:
@@ -22,7 +22,7 @@ class TestMonitorOperativeAgent:
     def test_registration(self) -> None:
         # Import triggers registration; re-register after autouse fixture
         # clears the registry (same pattern as test_monitor.py)
-        import ultron.agents.monitor_operative  # noqa: F401
+        import moxa_persona.agents.monitor_operative  # noqa: F401
 
         if not AgentRegistry.contains("monitor_operative"):
             AgentRegistry.register_value("monitor_operative", MonitorOperativeAgent)

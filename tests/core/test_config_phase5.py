@@ -4,8 +4,8 @@ from __future__ import annotations
 
 import pytest
 
-from ultron.core.config import UltronConfig, load_config
-from ultron.core.registry import BenchmarkRegistry
+from moxa_persona.core.config import UltronConfig, load_config
+from moxa_persona.core.registry import BenchmarkRegistry
 
 
 class TestBenchmarkRegistry:
@@ -36,13 +36,13 @@ class TestConfigPhase5:
         assert cfg.learning is not None
 
     def test_benchmark_registry_importable(self):
-        from ultron.core.registry import BenchmarkRegistry
+        from moxa_persona.core.registry import BenchmarkRegistry
 
         assert BenchmarkRegistry is not None
 
     def test_registry_isolation(self):
         """BenchmarkRegistry entries don't leak into other registries."""
-        from ultron.core.registry import ModelRegistry
+        from moxa_persona.core.registry import ModelRegistry
 
         BenchmarkRegistry.register_value("iso-test", "bench-value")
         with pytest.raises(KeyError):

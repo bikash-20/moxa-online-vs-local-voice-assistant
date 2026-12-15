@@ -6,8 +6,8 @@ from unittest import mock
 
 from click.testing import CliRunner
 
-from ultron.channels._stubs import ChannelStatus
-from ultron.cli import cli
+from moxa_persona.channels._stubs import ChannelStatus
+from moxa_persona.cli import cli
 
 
 def _patch_channel(
@@ -25,11 +25,11 @@ def _patch_channel(
     bridge_instance.status.return_value = status_return
 
     config_patch = mock.patch(
-        "ultron.core.config.load_config",
+        "moxa_persona.core.config.load_config",
         return_value=cfg,
     )
     get_channel_patch = mock.patch(
-        "ultron.cli.channel_cmd._get_channel",
+        "moxa_persona.cli.channel_cmd._get_channel",
         return_value=bridge_instance,
     )
     return config_patch, get_channel_patch, bridge_instance

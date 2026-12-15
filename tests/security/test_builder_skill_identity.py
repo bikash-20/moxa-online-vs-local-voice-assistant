@@ -4,14 +4,14 @@ from __future__ import annotations
 
 from types import SimpleNamespace
 
-from ultron.core.config import UltronConfig
-from ultron.core.types import ToolCall
-from ultron.security.capabilities import CapabilityPolicy
-from ultron.skills.executor import SkillExecutor
-from ultron.skills.tool_adapter import SkillTool
-from ultron.skills.types import SkillManifest, SkillStep
-from ultron.system import SystemBuilder
-from ultron.tools.repl import ReplTool
+from moxa_persona.core.config import UltronConfig
+from moxa_persona.core.types import ToolCall
+from moxa_persona.security.capabilities import CapabilityPolicy
+from moxa_persona.skills.executor import SkillExecutor
+from moxa_persona.skills.tool_adapter import SkillTool
+from moxa_persona.skills.types import SkillManifest, SkillStep
+from moxa_persona.system import SystemBuilder
+from moxa_persona.tools.repl import ReplTool
 
 
 class _HealthyEngine:
@@ -68,7 +68,7 @@ def test_builder_nested_skill_cannot_fall_back_to_default_identity(
     repl = ReplTool()
 
     monkeypatch.setattr(
-        "ultron.security.setup_security",
+        "moxa_persona.security.setup_security",
         lambda config, engine, bus: SimpleNamespace(
             engine=engine,
             capability_policy=policy,
@@ -76,7 +76,7 @@ def test_builder_nested_skill_cannot_fall_back_to_default_identity(
             audit_logger=None,
         ),
     )
-    monkeypatch.setattr("ultron.skills.manager.SkillManager", _PipelineSkillManager)
+    monkeypatch.setattr("moxa_persona.skills.manager.SkillManager", _PipelineSkillManager)
 
     builder = (
         SystemBuilder(config)

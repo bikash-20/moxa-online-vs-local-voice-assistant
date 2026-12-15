@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import pytest
 
-from ultron.learning._stubs import (
+from moxa_persona.learning._stubs import (
     AgentLearningPolicy,
     IntelligenceLearningPolicy,
     LearningPolicy,

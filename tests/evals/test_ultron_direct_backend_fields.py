@@ -7,7 +7,7 @@ from unittest.mock import MagicMock
 
 class TestUltronDirectExtendedFields:
     def test_generate_full_includes_framework_and_commit(self) -> None:
-        from ultron.evals.backends.ultron_direct import UltronDirectBackend
+        from moxa_persona.evals.backends.ultron_direct import UltronDirectBackend
 
         # Build the backend without invoking __init__ (which would spin up an
         # engine); set required attrs directly. UltronDirectBackend.generate_full

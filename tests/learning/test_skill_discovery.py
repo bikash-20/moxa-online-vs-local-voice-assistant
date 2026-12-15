@@ -5,7 +5,7 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from typing import List
 
-from ultron.learning.agents.skill_discovery import SkillDiscovery
+from moxa_persona.learning.agents.skill_discovery import SkillDiscovery
 
 # ---------------------------------------------------------------------------
 # Helpers

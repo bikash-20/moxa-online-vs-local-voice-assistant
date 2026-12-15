@@ -8,7 +8,7 @@ from unittest.mock import patch
 import click
 import pytest
 
-from ultron.evals.cli import BACKENDS, _build_backend
+from moxa_persona.evals.cli import BACKENDS, _build_backend
 
 
 class TestBuildBackendDispatch:
@@ -50,7 +50,7 @@ class TestBuildBackendDispatch:
             )
 
     def test_hermes_returns_hermes_backend(self) -> None:
-        from ultron.evals.comparison.third_party import (
+        from moxa_persona.evals.comparison.third_party import (
             ThirdPartyConfig,
             ThirdPartyEntry,
         )
@@ -67,12 +67,12 @@ class TestBuildBackendDispatch:
         )
         with (
             patch(
-                "ultron.evals.backends.external.hermes_agent.load_third_party_config",
+                "moxa_persona.evals.backends.external.hermes_agent.load_third_party_config",
                 return_value=cfg,
             ),
-            patch("ultron.evals.backends.external.hermes_agent.verify_commit_pin"),
+            patch("moxa_persona.evals.backends.external.hermes_agent.verify_commit_pin"),
         ):
-            from ultron.evals.backends.external import HermesBackend
+            from moxa_persona.evals.backends.external import HermesBackend
 
             backend = _build_backend(
                 backend_name="hermes",

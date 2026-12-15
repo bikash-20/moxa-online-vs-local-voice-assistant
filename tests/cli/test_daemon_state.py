@@ -13,7 +13,7 @@ import threading
 import pytest
 from click.testing import CliRunner
 
-from ultron.cli import daemon_cmd
+from moxa_persona.cli import daemon_cmd
 
 
 @pytest.fixture
@@ -40,7 +40,7 @@ def test_bound_address_prefers_recorded_over_config(state_dir):
 
 
 def test_bound_address_falls_back_to_config(state_dir):
-    from ultron.core.config import load_config
+    from moxa_persona.core.config import load_config
 
     config = load_config()
     host, port = daemon_cmd._bound_address()

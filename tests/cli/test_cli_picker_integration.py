@@ -6,28 +6,28 @@ from unittest.mock import MagicMock, patch
 
 from click.testing import CliRunner
 
-from ultron.cli._model_switch import (
+from moxa_persona.cli._model_switch import (
     interactive_pick_model,
     resolve_chat_cli_model,
     variant_preset_model,
 )
-from ultron.cli._runtime_panel import (
+from moxa_persona.cli._runtime_panel import (
     ChatRuntimeOptions,
     interactive_pick_runtime_options,
     runtime_cli_options,
     tty_wants_runtime_panel,
 )
-from ultron.cli.chat_cmd import chat
-from ultron.core.config import UltronConfig
+from moxa_persona.cli.chat_cmd import chat
+from moxa_persona.core.config import UltronConfig
 
 
 def _chat_patches(engine: MagicMock, config: UltronConfig | None = None):
     cfg = config or UltronConfig()
     cfg.intelligence.default_model = "default-m"
     return (
-        patch("ultron.cli.chat_cmd.load_config", return_value=cfg),
-        patch("ultron.engine.get_engine", return_value=("ollama", engine)),
-        patch("ultron.intelligence.register_builtin_models"),
+        patch("moxa_persona.cli.chat_cmd.load_config", return_value=cfg),
+        patch("moxa_persona.engine.get_engine", return_value=("ollama", engine)),
+        patch("moxa_persona.intelligence.register_builtin_models"),
     )
 
 
@@ -72,11 +72,11 @@ class TestModelSwitchBranches:
         eng = MagicMock()
         with (
             patch(
-                "ultron.engine.discover_engines",
+                "moxa_persona.engine.discover_engines",
                 return_value=[("ollama", eng)],
             ),
             patch(
-                "ultron.engine.discover_models",
+                "moxa_persona.engine.discover_models",
                 return_value={"ollama": ["discovered"]},
             ),
         ):
@@ -165,15 +165,15 @@ class TestChatPickerIntegration:
         cfg = UltronConfig()
         cfg.intelligence.default_model = "gpt-4o-mini"
         with (
-            patch("ultron.cli.chat_cmd.load_config", return_value=cfg),
-            patch("ultron.engine.get_engine", return_value=("cloud", engine)),
-            patch("ultron.intelligence.register_builtin_models"),
+            patch("moxa_persona.cli.chat_cmd.load_config", return_value=cfg),
+            patch("moxa_persona.engine.get_engine", return_value=("cloud", engine)),
+            patch("moxa_persona.intelligence.register_builtin_models"),
             patch(
-                "ultron.cli._model_switch.tty_wants_model_picker",
+                "moxa_persona.cli._model_switch.tty_wants_model_picker",
                 return_value=False,
             ),
             patch(
-                "ultron.cli._runtime_panel.tty_wants_runtime_panel",
+                "moxa_persona.cli._runtime_panel.tty_wants_runtime_panel",
                 return_value=True,
             ) as wants_panel,
         ):
@@ -198,11 +198,11 @@ class TestChatPickerIntegration:
         cfg = UltronConfig()
         cfg.intelligence.default_model = "gpt-4o-mini"
         with (
-            patch("ultron.cli.chat_cmd.load_config", return_value=cfg),
-            patch("ultron.engine.get_engine", return_value=("cloud", engine)),
-            patch("ultron.intelligence.register_builtin_models"),
+            patch("moxa_persona.cli.chat_cmd.load_config", return_value=cfg),
+            patch("moxa_persona.engine.get_engine", return_value=("cloud", engine)),
+            patch("moxa_persona.intelligence.register_builtin_models"),
             patch(
-                "ultron.cli._model_switch.tty_wants_model_picker",
+                "moxa_persona.cli._model_switch.tty_wants_model_picker",
                 return_value=False,
             ),
         ):
@@ -221,14 +221,14 @@ class TestChatPickerIntegration:
         cfg = UltronConfig()
         cfg.intelligence.default_model = "default-m"
         with (
-            patch("ultron.cli.chat_cmd.load_config", return_value=cfg),
+            patch("moxa_persona.cli.chat_cmd.load_config", return_value=cfg),
             patch(
-                "ultron.engine.get_engine",
+                "moxa_persona.engine.get_engine",
                 return_value=("[bold]engine[/bold]", engine),
             ),
-            patch("ultron.intelligence.register_builtin_models"),
+            patch("moxa_persona.intelligence.register_builtin_models"),
             patch(
-                "ultron.cli._runtime_panel.tty_wants_runtime_panel",
+                "moxa_persona.cli._runtime_panel.tty_wants_runtime_panel",
                 return_value=False,
             ),
         ):
@@ -244,9 +244,9 @@ class TestChatPickerIntegration:
 
     def test_native_react_gets_engine_options_via_setattr(self) -> None:
         """NativeReActAgent rejects engine_options kwarg; chat uses setattr."""
-        import ultron.agents  # noqa: F401
-        from ultron.agents.native_react import NativeReActAgent
-        from ultron.core.registry import AgentRegistry
+        import moxa_persona.agents  # noqa: F401
+        from moxa_persona.agents.native_react import NativeReActAgent
+        from moxa_persona.core.registry import AgentRegistry
 
         if not AgentRegistry.contains("native_react"):
             AgentRegistry.register_value("native_react", NativeReActAgent)
@@ -262,11 +262,11 @@ class TestChatPickerIntegration:
             p[1],
             p[2],
             patch(
-                "ultron.cli._model_switch.tty_wants_model_picker",
+                "moxa_persona.cli._model_switch.tty_wants_model_picker",
                 return_value=False,
             ),
             patch(
-                "ultron.cli._runtime_panel.tty_wants_runtime_panel",
+                "moxa_persona.cli._runtime_panel.tty_wants_runtime_panel",
                 return_value=False,
             ),
         ):
@@ -288,15 +288,15 @@ class TestChatPickerIntegration:
             p[1],
             p[2],
             patch(
-                "ultron.cli._model_switch.tty_wants_model_picker",
+                "moxa_persona.cli._model_switch.tty_wants_model_picker",
                 return_value=True,
             ),
             patch(
-                "ultron.cli._runtime_panel.tty_wants_runtime_panel",
+                "moxa_persona.cli._runtime_panel.tty_wants_runtime_panel",
                 return_value=False,
             ),
             patch(
-                "ultron.cli._model_switch.interactive_pick_model",
+                "moxa_persona.cli._model_switch.interactive_pick_model",
                 return_value="picked-model",
             ),
         ):
@@ -318,11 +318,11 @@ class TestChatPickerIntegration:
             p[1],
             p[2],
             patch(
-                "ultron.cli._model_switch.tty_wants_model_picker",
+                "moxa_persona.cli._model_switch.tty_wants_model_picker",
                 return_value=False,
             ),
             patch(
-                "ultron.cli._runtime_panel.tty_wants_runtime_panel",
+                "moxa_persona.cli._runtime_panel.tty_wants_runtime_panel",
                 return_value=True,
             ),
         ):
@@ -358,15 +358,15 @@ class TestChatPickerIntegration:
             p[1],
             p[2],
             patch(
-                "ultron.cli._model_switch.tty_wants_model_picker",
+                "moxa_persona.cli._model_switch.tty_wants_model_picker",
                 return_value=False,
             ),
             patch(
-                "ultron.cli._runtime_panel.tty_wants_runtime_panel",
+                "moxa_persona.cli._runtime_panel.tty_wants_runtime_panel",
                 return_value=False,
             ),
             patch(
-                "ultron.cli._model_switch.resolve_chat_cli_model",
+                "moxa_persona.cli._model_switch.resolve_chat_cli_model",
                 return_value="",
             ),
         ):
@@ -385,11 +385,11 @@ class TestChatPickerIntegration:
             p[1],
             p[2],
             patch(
-                "ultron.cli._model_switch.tty_wants_model_picker",
+                "moxa_persona.cli._model_switch.tty_wants_model_picker",
                 return_value=False,
             ),
             patch(
-                "ultron.cli._runtime_panel.tty_wants_runtime_panel",
+                "moxa_persona.cli._runtime_panel.tty_wants_runtime_panel",
                 return_value=False,
             ),
         ):

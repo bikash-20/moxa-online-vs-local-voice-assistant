@@ -9,9 +9,9 @@ from unittest import mock
 
 from click.testing import CliRunner
 
-from ultron.cli import cli
-from ultron.core.types import TelemetryRecord
-from ultron.telemetry.store import TelemetryStore
+from moxa_persona.cli import cli
+from moxa_persona.core.types import TelemetryRecord
+from moxa_persona.telemetry.store import TelemetryStore
 
 
 def _populate_db(db_path: Path, n: int = 3) -> None:
@@ -39,7 +39,7 @@ def _patch_config(tmp_path: Path):
     cfg = mock.MagicMock()
     cfg.telemetry.db_path = str(db_path)
     return mock.patch(
-        "ultron.cli.telemetry_cmd.load_config",
+        "moxa_persona.cli.telemetry_cmd.load_config",
         return_value=cfg,
     ), db_path
 

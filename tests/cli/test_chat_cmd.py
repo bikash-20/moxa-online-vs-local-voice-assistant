@@ -12,20 +12,20 @@ from click.testing import CliRunner
 from rich.console import Console
 from rich.text import Text
 
-from ultron.agents._stubs import (
+from moxa_persona.agents._stubs import (
     AgentContext,
     AgentResult,
     BaseAgent,
     ToolUsingAgent,
 )
-from ultron.cli._voice_chat import VOICE_EXIT, VoiceSession, record_voice, speak
-from ultron.cli.chat_cmd import _read_input, chat
-from ultron.core.config import UltronConfig
-from ultron.core.events import Event, EventBus, EventType
-from ultron.core.registry import AgentRegistry, ToolRegistry
-from ultron.core.types import Role, ToolCall, ToolResult
-from ultron.memory.store import LocalFactStore
-from ultron.tools._stubs import BaseTool, ToolSpec
+from moxa_persona.cli._voice_chat import VOICE_EXIT, VoiceSession, record_voice, speak
+from moxa_persona.cli.chat_cmd import _read_input, chat
+from moxa_persona.core.config import UltronConfig
+from moxa_persona.core.events import Event, EventBus, EventType
+from moxa_persona.core.registry import AgentRegistry, ToolRegistry
+from moxa_persona.core.types import Role, ToolCall, ToolResult
+from moxa_persona.memory.store import LocalFactStore
+from moxa_persona.tools._stubs import BaseTool, ToolSpec
 
 
 class _SimpleChatAgent(BaseAgent):
@@ -97,10 +97,10 @@ class TestChatCommand:
         config.intelligence.default_model = "test-model"
 
         with (
-            patch("ultron.cli.chat_cmd.load_config", return_value=config),
-            patch("ultron.engine.get_engine", return_value=("mock", engine)),
-            patch("ultron.intelligence.register_builtin_models"),
-            patch("ultron.cli._voice_chat.record_voice") as record_voice,
+            patch("moxa_persona.cli.chat_cmd.load_config", return_value=config),
+            patch("moxa_persona.engine.get_engine", return_value=("mock", engine)),
+            patch("moxa_persona.intelligence.register_builtin_models"),
+            patch("moxa_persona.cli._voice_chat.record_voice") as record_voice,
         ):
             result = CliRunner().invoke(
                 chat,
@@ -120,15 +120,15 @@ class TestChatCommand:
         config.intelligence.default_model = "test-model"
 
         with (
-            patch("ultron.cli.chat_cmd.load_config", return_value=config),
-            patch("ultron.engine.get_engine", return_value=("mock", engine)),
-            patch("ultron.intelligence.register_builtin_models"),
+            patch("moxa_persona.cli.chat_cmd.load_config", return_value=config),
+            patch("moxa_persona.engine.get_engine", return_value=("mock", engine)),
+            patch("moxa_persona.intelligence.register_builtin_models"),
             patch(
-                "ultron.speech._discovery.get_speech_backend",
+                "moxa_persona.speech._discovery.get_speech_backend",
                 return_value=backend,
             ),
             patch(
-                "ultron.speech.voice_io.record_until_silence",
+                "moxa_persona.speech.voice_io.record_until_silence",
                 side_effect=KeyboardInterrupt,
             ),
         ):
@@ -164,10 +164,10 @@ class TestVoiceInput:
         console = MagicMock()
         with (
             patch(
-                "ultron.speech._discovery.get_speech_backend",
+                "moxa_persona.speech._discovery.get_speech_backend",
                 return_value=None,
             ),
-            patch("ultron.speech.voice_io.record_until_silence") as record,
+            patch("moxa_persona.speech.voice_io.record_until_silence") as record,
         ):
             assert record_voice(console) is VOICE_EXIT
 
@@ -185,11 +185,11 @@ class TestVoiceInput:
 
         with (
             patch(
-                "ultron.speech._discovery.get_speech_backend",
+                "moxa_persona.speech._discovery.get_speech_backend",
                 return_value=backend,
             ) as discover,
             patch(
-                "ultron.speech.voice_io.record_until_silence",
+                "moxa_persona.speech.voice_io.record_until_silence",
                 return_value=b"wav",
             ),
         ):
@@ -214,11 +214,11 @@ class TestVoiceInput:
 
         with (
             patch(
-                "ultron.speech._discovery.get_speech_backend",
+                "moxa_persona.speech._discovery.get_speech_backend",
                 return_value=backend,
             ),
             patch(
-                "ultron.speech.voice_io.record_until_silence",
+                "moxa_persona.speech.voice_io.record_until_silence",
                 return_value=b"wav",
             ),
         ):
@@ -239,11 +239,11 @@ class TestVoiceInput:
 
         with (
             patch(
-                "ultron.speech._discovery.get_speech_backend",
+                "moxa_persona.speech._discovery.get_speech_backend",
                 return_value=backend,
             ),
             patch(
-                "ultron.speech.voice_io.record_until_silence",
+                "moxa_persona.speech.voice_io.record_until_silence",
                 return_value=b"wav",
             ),
         ):
@@ -266,11 +266,11 @@ class TestVoiceInput:
 
         with (
             patch(
-                "ultron.speech._discovery.get_speech_backend",
+                "moxa_persona.speech._discovery.get_speech_backend",
                 return_value=backend,
             ),
             patch(
-                "ultron.speech.voice_io.record_until_silence",
+                "moxa_persona.speech.voice_io.record_until_silence",
                 side_effect=error,
             ),
         ):
@@ -289,11 +289,11 @@ class TestVoiceInput:
 
         with (
             patch(
-                "ultron.speech._discovery.get_speech_backend",
+                "moxa_persona.speech._discovery.get_speech_backend",
                 return_value=backend,
             ),
             patch(
-                "ultron.speech.voice_io.record_until_silence",
+                "moxa_persona.speech.voice_io.record_until_silence",
                 side_effect=KeyboardInterrupt,
             ),
         ):
@@ -305,11 +305,11 @@ class TestVoiceInput:
 
         with (
             patch(
-                "ultron.speech._discovery.get_speech_backend",
+                "moxa_persona.speech._discovery.get_speech_backend",
                 return_value=backend,
             ),
             patch(
-                "ultron.speech.voice_io.record_until_silence",
+                "moxa_persona.speech.voice_io.record_until_silence",
                 side_effect=SystemExit(),
             ),
             pytest.raises(SystemExit),
@@ -317,7 +317,7 @@ class TestVoiceInput:
             record_voice(MagicMock(), session)
 
     def test_tts_backend_is_cached_for_the_chat_session(self) -> None:
-        from ultron.core.registry import TTSRegistry
+        from moxa_persona.core.registry import TTSRegistry
 
         backend = MagicMock()
         backend.health.return_value = True
@@ -331,7 +331,7 @@ class TestVoiceInput:
         with (
             patch.object(TTSRegistry, "contains", return_value=True),
             patch.object(TTSRegistry, "get", return_value=factory),
-            patch("ultron.speech.voice_io.play_wav") as play,
+            patch("moxa_persona.speech.voice_io.play_wav") as play,
         ):
             speak("first", MagicMock(), session)
             speak("second", MagicMock(), session)
@@ -361,11 +361,11 @@ class TestChatAgents:
         config.agent.context_from_memory = True
 
         with (
-            patch("ultron.cli.chat_cmd.load_config", return_value=config),
-            patch("ultron.engine.get_engine", return_value=("mock", engine)),
-            patch("ultron.intelligence.register_builtin_models"),
-            patch("ultron.memory.build_memory_service", return_value=None),
-            patch("ultron.cli.ask._get_memory_backend", return_value=None),
+            patch("moxa_persona.cli.chat_cmd.load_config", return_value=config),
+            patch("moxa_persona.engine.get_engine", return_value=("mock", engine)),
+            patch("moxa_persona.intelligence.register_builtin_models"),
+            patch("moxa_persona.memory.build_memory_service", return_value=None),
+            patch("moxa_persona.cli.ask._get_memory_backend", return_value=None),
         ):
             result = CliRunner().invoke(
                 chat,
@@ -395,11 +395,11 @@ class TestChatAgents:
         config.agent.context_from_memory = True
 
         with (
-            patch("ultron.cli.chat_cmd.load_config", return_value=config),
-            patch("ultron.engine.get_engine", return_value=("mock", engine)),
-            patch("ultron.intelligence.register_builtin_models"),
-            patch("ultron.memory.build_memory_service", return_value=None),
-            patch("ultron.cli.ask._get_memory_backend", return_value=None),
+            patch("moxa_persona.cli.chat_cmd.load_config", return_value=config),
+            patch("moxa_persona.engine.get_engine", return_value=("mock", engine)),
+            patch("moxa_persona.intelligence.register_builtin_models"),
+            patch("moxa_persona.memory.build_memory_service", return_value=None),
+            patch("moxa_persona.cli.ask._get_memory_backend", return_value=None),
         ):
             result = CliRunner().invoke(
                 chat,
@@ -434,14 +434,14 @@ class TestChatAgents:
         config.agent.context_from_memory = True
 
         with (
-            patch("ultron.cli.chat_cmd.load_config", return_value=config),
-            patch("ultron.engine.get_engine", return_value=("mock", engine)),
-            patch("ultron.intelligence.register_builtin_models"),
+            patch("moxa_persona.cli.chat_cmd.load_config", return_value=config),
+            patch("moxa_persona.engine.get_engine", return_value=("mock", engine)),
+            patch("moxa_persona.intelligence.register_builtin_models"),
             patch(
-                "ultron.memory.build_memory_service",
+                "moxa_persona.memory.build_memory_service",
                 return_value=_FailingMemoryService(),
             ),
-            patch("ultron.cli.ask._get_memory_backend", return_value=None),
+            patch("moxa_persona.cli.ask._get_memory_backend", return_value=None),
         ):
             result = CliRunner().invoke(
                 chat,
@@ -463,15 +463,15 @@ class TestChatAgents:
         AgentRegistry.register_value("simple_chat_agent", _SimpleChatAgent)
 
         with (
-            patch("ultron.cli.chat_cmd.load_config", return_value=config),
-            patch("ultron.engine.get_engine", return_value=("mock", engine)),
-            patch("ultron.intelligence.register_builtin_models"),
+            patch("moxa_persona.cli.chat_cmd.load_config", return_value=config),
+            patch("moxa_persona.engine.get_engine", return_value=("mock", engine)),
+            patch("moxa_persona.intelligence.register_builtin_models"),
             patch(
-                "ultron.cli._model_switch.tty_wants_model_picker",
+                "moxa_persona.cli._model_switch.tty_wants_model_picker",
                 return_value=False,
             ),
             patch(
-                "ultron.cli._runtime_panel.tty_wants_runtime_panel",
+                "moxa_persona.cli._runtime_panel.tty_wants_runtime_panel",
                 return_value=False,
             ),
         ):
@@ -505,9 +505,9 @@ class TestChatAgents:
         AgentRegistry.register_value("capturing_chat_agent", _CapturingAgent)
 
         with (
-            patch("ultron.cli.chat_cmd.load_config", return_value=config),
-            patch("ultron.engine.get_engine", return_value=("mock", engine)),
-            patch("ultron.intelligence.register_builtin_models"),
+            patch("moxa_persona.cli.chat_cmd.load_config", return_value=config),
+            patch("moxa_persona.engine.get_engine", return_value=("mock", engine)),
+            patch("moxa_persona.intelligence.register_builtin_models"),
         ):
             result = CliRunner().invoke(
                 chat,
@@ -558,11 +558,11 @@ class TestChatAgents:
         )
 
         with (
-            patch("ultron.cli.chat_cmd.load_config", return_value=config),
-            patch("ultron.engine.get_engine", return_value=("mock", engine)),
-            patch("ultron.intelligence.register_builtin_models"),
-            patch("ultron.memory.build_memory_service", return_value=None),
-            patch("ultron.cli.ask._get_memory_backend", return_value=None),
+            patch("moxa_persona.cli.chat_cmd.load_config", return_value=config),
+            patch("moxa_persona.engine.get_engine", return_value=("mock", engine)),
+            patch("moxa_persona.intelligence.register_builtin_models"),
+            patch("moxa_persona.memory.build_memory_service", return_value=None),
+            patch("moxa_persona.cli.ask._get_memory_backend", return_value=None),
         ):
             result = CliRunner().invoke(
                 chat,
@@ -636,11 +636,11 @@ class TestChatAgents:
         AgentRegistry.register_value("simple_chat_agent", _SimpleChatAgent)
 
         with (
-            patch("ultron.cli.chat_cmd.load_config", return_value=config),
-            patch("ultron.engine.get_engine", return_value=("mock", engine)),
-            patch("ultron.intelligence.register_builtin_models"),
+            patch("moxa_persona.cli.chat_cmd.load_config", return_value=config),
+            patch("moxa_persona.engine.get_engine", return_value=("mock", engine)),
+            patch("moxa_persona.intelligence.register_builtin_models"),
             patch(
-                "ultron.memory.build_memory_service",
+                "moxa_persona.memory.build_memory_service",
                 side_effect=_build_memory_service,
             ),
         ):
@@ -668,15 +668,15 @@ class TestChatAgents:
         ToolRegistry.register_value("dangerous_chat", _DangerousChatTool)
 
         with (
-            patch("ultron.cli.chat_cmd.load_config", return_value=config),
-            patch("ultron.engine.get_engine", return_value=("mock", engine)),
-            patch("ultron.intelligence.register_builtin_models"),
+            patch("moxa_persona.cli.chat_cmd.load_config", return_value=config),
+            patch("moxa_persona.engine.get_engine", return_value=("mock", engine)),
+            patch("moxa_persona.intelligence.register_builtin_models"),
             patch(
-                "ultron.cli._model_switch.tty_wants_model_picker",
+                "moxa_persona.cli._model_switch.tty_wants_model_picker",
                 return_value=False,
             ),
             patch(
-                "ultron.cli._runtime_panel.tty_wants_runtime_panel",
+                "moxa_persona.cli._runtime_panel.tty_wants_runtime_panel",
                 return_value=False,
             ),
         ):
@@ -691,8 +691,8 @@ class TestChatAgents:
         assert "chat executed!" in result.output
 
     def test_tool_agent_uses_configured_policy_rate_and_identity(self) -> None:
-        from ultron.security import SecurityContext
-        from ultron.security.capabilities import CapabilityPolicy
+        from moxa_persona.security import SecurityContext
+        from moxa_persona.security.capabilities import CapabilityPolicy
 
         class _RecordingLimiter:
             def __init__(self) -> None:
@@ -716,11 +716,11 @@ class TestChatAgents:
         ToolRegistry.register_value("dangerous_chat", _DangerousChatTool)
 
         with (
-            patch("ultron.cli.chat_cmd.load_config", return_value=config),
-            patch("ultron.engine.get_engine", return_value=("mock", engine)),
-            patch("ultron.intelligence.register_builtin_models"),
+            patch("moxa_persona.cli.chat_cmd.load_config", return_value=config),
+            patch("moxa_persona.engine.get_engine", return_value=("mock", engine)),
+            patch("moxa_persona.intelligence.register_builtin_models"),
             patch(
-                "ultron.security.setup_security",
+                "moxa_persona.security.setup_security",
                 return_value=SecurityContext(
                     engine=engine,
                     capability_policy=policy,
@@ -728,11 +728,11 @@ class TestChatAgents:
                 ),
             ),
             patch(
-                "ultron.cli._model_switch.tty_wants_model_picker",
+                "moxa_persona.cli._model_switch.tty_wants_model_picker",
                 return_value=False,
             ),
             patch(
-                "ultron.cli._runtime_panel.tty_wants_runtime_panel",
+                "moxa_persona.cli._runtime_panel.tty_wants_runtime_panel",
                 return_value=False,
             ),
         ):
@@ -781,18 +781,18 @@ class TestChatMcpTools:
         engine = MagicMock()
         engine.engine_id = "mock"
         with (
-            patch("ultron.cli.chat_cmd.load_config", return_value=config),
-            patch("ultron.engine.get_engine", return_value=("mock", engine)),
-            patch("ultron.intelligence.register_builtin_models"),
+            patch("moxa_persona.cli.chat_cmd.load_config", return_value=config),
+            patch("moxa_persona.engine.get_engine", return_value=("mock", engine)),
+            patch("moxa_persona.intelligence.register_builtin_models"),
             patch(
-                "ultron.cli._model_switch.tty_wants_model_picker",
+                "moxa_persona.cli._model_switch.tty_wants_model_picker",
                 return_value=False,
             ),
             patch(
-                "ultron.cli._runtime_panel.tty_wants_runtime_panel",
+                "moxa_persona.cli._runtime_panel.tty_wants_runtime_panel",
                 return_value=False,
             ),
-            patch("ultron.mcp.loader.load_mcp_tools_from_config", loader),
+            patch("moxa_persona.mcp.loader.load_mcp_tools_from_config", loader),
         ):
             return CliRunner().invoke(
                 chat,
@@ -870,7 +870,7 @@ class TestChatMcpTools:
             closed_before_prompt.append(client.close.called)
             return None  # EOF ends the session
 
-        with patch("ultron.cli.chat_cmd._read_input", side_effect=first_prompt):
+        with patch("moxa_persona.cli.chat_cmd._read_input", side_effect=first_prompt):
             result = self._invoke(self._config(tmp_path), "broken_mcp_agent", loader)
 
         assert result.exit_code == 0, result.output
@@ -888,8 +888,8 @@ class TestChatMcpTools:
         service = MagicMock()
         loader = MagicMock(return_value=([_McpStateTool()], [client]))
         with (
-            patch("ultron.cli.chat_cmd._read_input", side_effect=failure),
-            patch("ultron.memory.build_memory_service", return_value=service),
+            patch("moxa_persona.cli.chat_cmd._read_input", side_effect=failure),
+            patch("moxa_persona.memory.build_memory_service", return_value=service),
         ):
             result = self._invoke(self._config(tmp_path), "mcp_chat_agent", loader)
 
@@ -905,10 +905,10 @@ class TestChatMcpTools:
         loader = MagicMock(return_value=([_McpStateTool()], [client]))
         with (
             patch(
-                "ultron.prompt.builder.SystemPromptBuilder.build",
+                "moxa_persona.prompt.builder.SystemPromptBuilder.build",
                 side_effect=RuntimeError("prompt setup failed"),
             ),
-            patch("ultron.memory.build_memory_service", return_value=service),
+            patch("moxa_persona.memory.build_memory_service", return_value=service),
         ):
             result = self._invoke(self._config(tmp_path), "mcp_chat_agent", loader)
 

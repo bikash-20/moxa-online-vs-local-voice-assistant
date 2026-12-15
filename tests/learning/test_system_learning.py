@@ -4,8 +4,8 @@
 class TestSystemLearningIntegration:
     def test_learning_orchestrator_not_created_when_disabled(self):
         """Default config has training_enabled=False, so no orchestrator."""
-        from ultron.core.config import UltronConfig
-        from ultron.system import SystemBuilder
+        from moxa_persona.core.config import UltronConfig
+        from moxa_persona.system import SystemBuilder
 
         config = UltronConfig()
         assert config.learning.training_enabled is False
@@ -14,9 +14,9 @@ class TestSystemLearningIntegration:
 
     def test_learning_orchestrator_created_when_enabled(self):
         """When training_enabled=True, orchestrator is created."""
-        from ultron.core.config import UltronConfig
-        from ultron.learning.learning_orchestrator import LearningOrchestrator
-        from ultron.system import SystemBuilder
+        from moxa_persona.core.config import UltronConfig
+        from moxa_persona.learning.learning_orchestrator import LearningOrchestrator
+        from moxa_persona.system import SystemBuilder
 
         config = UltronConfig()
         config.learning.training_enabled = True
@@ -25,7 +25,7 @@ class TestSystemLearningIntegration:
 
     def test_config_has_training_fields(self):
         """LearningConfig has the training pipeline fields."""
-        from ultron.core.config import LearningConfig
+        from moxa_persona.core.config import LearningConfig
 
         config = LearningConfig()
         assert config.training_enabled is False
@@ -37,7 +37,7 @@ class TestSystemLearningIntegration:
 
     def test_training_components_exported(self):
         """Learning package exports all training components."""
-        from ultron.learning import (
+        from moxa_persona.learning import (
             AgentConfigEvolver,
             LearningOrchestrator,
             LoRATrainer,

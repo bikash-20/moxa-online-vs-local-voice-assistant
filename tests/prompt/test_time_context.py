@@ -6,9 +6,9 @@ from datetime import datetime, timezone
 
 import pytest
 
-from ultron.core.config import SystemPromptConfig
-from ultron.prompt.builder import SystemPromptBuilder
-from ultron.prompt.time_context import (
+from moxa_persona.core.config import SystemPromptConfig
+from moxa_persona.prompt.builder import SystemPromptBuilder
+from moxa_persona.prompt.time_context import (
     current_time_section,
     reset_request_timezone,
     set_request_timezone,
@@ -78,7 +78,7 @@ def test_builder_can_turn_time_off() -> None:
 
 @pytest.mark.parametrize("enabled", [True, False])
 def test_time_settings_loaded_from_config(tmp_path, enabled):
-    from ultron.core.config import load_config
+    from moxa_persona.core.config import load_config
 
     path = tmp_path / "config.toml"
     path.write_text(

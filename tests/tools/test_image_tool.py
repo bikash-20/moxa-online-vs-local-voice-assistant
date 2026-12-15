@@ -6,7 +6,7 @@ import builtins
 import sys
 from unittest.mock import MagicMock
 
-from ultron.tools.image_tool import ImageGenerateTool
+from moxa_persona.tools.image_tool import ImageGenerateTool
 
 
 class TestImageGenerateTool:

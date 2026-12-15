@@ -7,11 +7,11 @@ from unittest import mock
 
 from click.testing import CliRunner
 
-from ultron.cli import cli
-from ultron.core.config import UltronConfig
+from moxa_persona.cli import cli
+from moxa_persona.core.config import UltronConfig
 
 # Import the actual module (not the Click group attribute)
-_model_mod = importlib.import_module("ultron.cli.model")
+_model_mod = importlib.import_module("moxa_persona.cli.model")
 
 
 def _mock_engine():

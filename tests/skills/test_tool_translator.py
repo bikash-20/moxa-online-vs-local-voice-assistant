@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from ultron.skills.tool_translator import TOOL_TRANSLATION, ToolTranslator
+from moxa_persona.skills.tool_translator import TOOL_TRANSLATION, ToolTranslator
 
 
 class TestTranslationTable:

@@ -8,11 +8,11 @@ from unittest.mock import patch
 
 import pytest
 
-from ultron.agents._stubs import AgentResult
-from ultron.core.config import UltronConfig
-from ultron.core.events import EventBus
-from ultron.core.types import Message, Role
-from ultron.system import QueryOrchestrator
+from moxa_persona.agents._stubs import AgentResult
+from moxa_persona.core.config import UltronConfig
+from moxa_persona.core.events import EventBus
+from moxa_persona.core.types import Message, Role
+from moxa_persona.system import QueryOrchestrator
 
 
 class _FakeEngine:
@@ -124,7 +124,7 @@ class TestDetectAgentIntent:
         ],
     )
     def test_morning_digest_triggers(self, query):
-        from ultron.core.registry import AgentRegistry
+        from moxa_persona.core.registry import AgentRegistry
 
         # Register a stub so the intent check returns the name.
         try:
@@ -170,7 +170,7 @@ class TestRunAgentPersonaWiring:
         system = _FakeSystem()
         system.config.agent.system_prompt = configured_prompt
         orch = QueryOrchestrator(system)
-        with patch("ultron.core.registry.AgentRegistry.get", return_value=_Agent):
+        with patch("moxa_persona.core.registry.AgentRegistry.get", return_value=_Agent):
             orch._run_agent(
                 "hi",
                 [Message(role=Role.USER, content="hi")],

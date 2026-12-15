@@ -44,7 +44,7 @@ This loop lets the agent adaptively explore the codebase. For example, the revie
 All three scripts follow the same structure. Understanding this pattern lets you adapt it to any code intelligence task:
 
 ```python title="Core SDK pattern" hl_lines="4 5 6"
-from ultron import Ultron
+from moxa_persona import Ultron
 
 j = Ultron(model="qwen3:8b", engine_key="ollama")  # (1)!
 try:
@@ -137,11 +137,11 @@ The `test_gen.py` script reads a Python module, reasons about its public interfa
 ```bash title="Terminal"
 # Generate pytest tests for a module
 python examples/code_companion/test_gen.py \
-    --module src/ultron/tools/calculator.py
+    --module src/moxa_persona/tools/calculator.py
 
 # Use unittest and specify the output file
 python examples/code_companion/test_gen.py \
-    --module src/ultron/tools/calculator.py \
+    --module src/moxa_persona/tools/calculator.py \
     --framework unittest \
     --output tests/test_calculator_generated.py
 ```

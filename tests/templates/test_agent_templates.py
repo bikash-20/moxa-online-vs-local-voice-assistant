@@ -6,7 +6,7 @@ from pathlib import Path
 
 import pytest
 
-from ultron.templates.agent_templates import (
+from moxa_persona.templates.agent_templates import (
     AgentTemplate,
     discover_templates,
     load_template,

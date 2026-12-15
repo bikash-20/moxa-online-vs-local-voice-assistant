@@ -21,7 +21,7 @@ import pytest
 def table_gen():
     """Load the optional Polars-backed helpers only for tests that need them."""
     pytest.importorskip("polars")
-    from ultron.evals.comparison.table_gen import _build_t1, load_results
+    from moxa_persona.evals.comparison.table_gen import _build_t1, load_results
 
     return _build_t1, load_results
 
@@ -126,8 +126,8 @@ class TestSummaryToDictEmitsRequiredFields:
     """
 
     def test_summary_to_dict_includes_table_gen_fields(self) -> None:
-        from ultron.evals.core.runner import _summary_to_dict
-        from ultron.evals.core.types import EvalResult, RunSummary
+        from moxa_persona.evals.core.runner import _summary_to_dict
+        from moxa_persona.evals.core.types import EvalResult, RunSummary
 
         results = [
             EvalResult(
@@ -181,8 +181,8 @@ class TestSummaryToDictEmitsRequiredFields:
 
     def test_summary_to_dict_without_results_still_works(self) -> None:
         """Backward compat: calling without ``results`` must not error."""
-        from ultron.evals.core.runner import _summary_to_dict
-        from ultron.evals.core.types import RunSummary
+        from moxa_persona.evals.core.runner import _summary_to_dict
+        from moxa_persona.evals.core.types import RunSummary
 
         summary = RunSummary(
             benchmark="gaia",
@@ -210,8 +210,8 @@ class TestExportSummaryJsonEmitsRequiredFields:
     the §6.3 fields, sourced from the ``config`` dict argument."""
 
     def test_export_summary_includes_table_gen_fields(self, tmp_path: Path) -> None:
-        from ultron.evals.core.export import export_summary_json
-        from ultron.evals.core.trace import QueryTrace, TurnTrace
+        from moxa_persona.evals.core.export import export_summary_json
+        from moxa_persona.evals.core.trace import QueryTrace, TurnTrace
 
         # Build minimal traces with enough fields populated so the
         # statistics blocks are non-empty.

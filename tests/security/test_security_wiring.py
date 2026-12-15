@@ -4,19 +4,19 @@ from __future__ import annotations
 
 from unittest.mock import MagicMock
 
-from ultron.agents._stubs import AgentResult, ToolUsingAgent
-from ultron.core.config import (
+from moxa_persona.agents._stubs import AgentResult, ToolUsingAgent
+from moxa_persona.core.config import (
     CapabilitiesConfig,
     SecurityConfig,
     UltronConfig,
 )
-from ultron.core.events import EventBus
-from ultron.core.registry import AgentRegistry
-from ultron.core.types import ToolCall
-from ultron.security import setup_security
-from ultron.security.capabilities import CapabilityPolicy
-from ultron.system import UltronSystem
-from ultron.tools.repl import ReplTool
+from moxa_persona.core.events import EventBus
+from moxa_persona.core.registry import AgentRegistry
+from moxa_persona.core.types import ToolCall
+from moxa_persona.security import setup_security
+from moxa_persona.security.capabilities import CapabilityPolicy
+from moxa_persona.system import UltronSystem
+from moxa_persona.tools.repl import ReplTool
 
 
 class _ConcreteAgent(ToolUsingAgent):
@@ -142,7 +142,7 @@ class TestCapabilityPolicyReachesExecutor:
     def test_cli_ask_propagates_runtime_identity_and_limiter(self, monkeypatch) -> None:
         import importlib
 
-        ask_module = importlib.import_module("ultron.cli.ask")
+        ask_module = importlib.import_module("moxa_persona.cli.ask")
 
         key = "restricted-cli-ask-agent"
         AgentRegistry.register_value(key, _CallingAgent)

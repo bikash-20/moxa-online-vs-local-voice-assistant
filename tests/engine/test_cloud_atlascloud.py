@@ -17,10 +17,10 @@ from unittest import mock
 import pytest
 
 from tests.engine.conftest import CLOUD_KEY_ENV_VARS
-from ultron.core.registry import EngineRegistry
-from ultron.core.types import Message, Role
-from ultron.engine._base import EngineConnectionError
-from ultron.engine.cloud import (
+from moxa_persona.core.registry import EngineRegistry
+from moxa_persona.core.types import Message, Role
+from moxa_persona.engine._base import EngineConnectionError
+from moxa_persona.engine.cloud import (
     _ATLASCLOUD_POPULAR,
     PRICING,
     CloudEngine,
@@ -31,8 +31,8 @@ from ultron.engine.cloud import (
     _is_openai_model,
     estimate_cost,
 )
-from ultron.intelligence.model_catalog import BUILTIN_MODELS
-from ultron.server import cloud_router
+from moxa_persona.intelligence.model_catalog import BUILTIN_MODELS
+from moxa_persona.server import cloud_router
 
 _ALL_CLOUD_KEYS = CLOUD_KEY_ENV_VARS
 

@@ -16,4 +16,4 @@ Discord needs a bot token and intents configured for message content. Add the bo
 
 ## Adding a New Channel
 
-Create a subclass of `BaseChannel` in `src/ultron/channels/your_channel.py`. Decorate with `@ChannelRegistry.register("name")`. Implement `connect`, `disconnect`, `send`, `status`, `list_channels`, and `on_message`.
+Create a subclass of `BaseChannel` in `src/moxa_persona/channels/your_channel.py`. Decorate with `@ChannelRegistry.register("name")`. Implement `connect`, `disconnect`, `send`, `status`, `list_channels`, and `on_message`.

@@ -10,8 +10,8 @@ import httpx
 from click.testing import CliRunner
 from rich.console import Console
 
-from ultron.cli.model import ollama_pull
-from ultron.core.config import UltronConfig
+from moxa_persona.cli.model import ollama_pull
+from moxa_persona.core.config import UltronConfig
 
 
 class TestOllamaPull:
@@ -71,7 +71,7 @@ class TestPullCliMultiEngine:
     """Test the pull CLI command dispatches to correct engine."""
 
     def test_pull_ollama_stream_error_exits_unsuccessfully(self) -> None:
-        from ultron.cli import cli
+        from moxa_persona.cli import cli
 
         response = httpx.Response(
             200,
@@ -79,7 +79,7 @@ class TestPullCliMultiEngine:
             content=b'{"status":"pulling manifest"}\n{"error":"disk full"}\n',
         )
         with (
-            mock.patch("ultron.cli.model.load_config", return_value=UltronConfig()),
+            mock.patch("moxa_persona.cli.model.load_config", return_value=UltronConfig()),
             mock.patch("httpx.stream", return_value=closing(response)),
         ):
             result = CliRunner().invoke(
@@ -91,11 +91,11 @@ class TestPullCliMultiEngine:
         assert "Successfully pulled" not in result.output
 
     def test_pull_llamacpp_uses_huggingface_cli(self) -> None:
-        from ultron.cli import cli
+        from moxa_persona.cli import cli
 
         runner = CliRunner()
         with (
-            mock.patch("ultron.cli.model.load_config") as mock_cfg,
+            mock.patch("moxa_persona.cli.model.load_config") as mock_cfg,
             mock.patch("subprocess.run") as mock_run,
         ):
             mock_cfg.return_value.engine.default = "llamacpp"
@@ -113,11 +113,11 @@ class TestPullCliMultiEngine:
         assert "qwen3.5-9b-q4_k_m.gguf" in call_args
 
     def test_pull_mlx_uses_huggingface_cli(self) -> None:
-        from ultron.cli import cli
+        from moxa_persona.cli import cli
 
         runner = CliRunner()
         with (
-            mock.patch("ultron.cli.model.load_config") as mock_cfg,
+            mock.patch("moxa_persona.cli.model.load_config") as mock_cfg,
             mock.patch("subprocess.run") as mock_run,
         ):
             mock_cfg.return_value.engine.default = "mlx"
@@ -135,11 +135,11 @@ class TestPullCliMultiEngine:
         assert "mlx-community/Qwen3.5-9B-MLX-4bit" in call_args
 
     def test_pull_llamacpp_huggingface_cli_not_found(self) -> None:
-        from ultron.cli import cli
+        from moxa_persona.cli import cli
 
         runner = CliRunner()
         with (
-            mock.patch("ultron.cli.model.load_config") as mock_cfg,
+            mock.patch("moxa_persona.cli.model.load_config") as mock_cfg,
             mock.patch("subprocess.run", side_effect=FileNotFoundError),
         ):
             mock_cfg.return_value.engine.default = "llamacpp"

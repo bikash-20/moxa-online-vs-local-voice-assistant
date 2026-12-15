@@ -14,17 +14,17 @@ from unittest.mock import MagicMock, patch
 import pytest
 from click.testing import CliRunner
 
-from ultron.cli import cli
-from ultron.core.config import UltronConfig
-from ultron.core.events import EventBus, EventType
-from ultron.core.types import Message, Role, TelemetryRecord
-from ultron.telemetry.aggregator import AggregatedStats, TelemetryAggregator
-from ultron.telemetry.energy_monitor import BASIS_GPU, EnergySample
-from ultron.telemetry.instrumented_engine import InstrumentedEngine
-from ultron.telemetry.store import TelemetryStore
+from moxa_persona.cli import cli
+from moxa_persona.core.config import UltronConfig
+from moxa_persona.core.events import EventBus, EventType
+from moxa_persona.core.types import Message, Role, TelemetryRecord
+from moxa_persona.telemetry.aggregator import AggregatedStats, TelemetryAggregator
+from moxa_persona.telemetry.energy_monitor import BASIS_GPU, EnergySample
+from moxa_persona.telemetry.instrumented_engine import InstrumentedEngine
+from moxa_persona.telemetry.store import TelemetryStore
 
-_ask_mod = importlib.import_module("ultron.cli.ask")
-_bench_mod = importlib.import_module("ultron.cli.bench_cmd")
+_ask_mod = importlib.import_module("moxa_persona.cli.ask")
+_bench_mod = importlib.import_module("moxa_persona.cli.bench_cmd")
 
 
 # ---------------------------------------------------------------------------
@@ -203,7 +203,7 @@ class TestCliAskWiring:
         )
         mock_monitor = _mock_energy_monitor()
         with patch(
-            "ultron.telemetry.energy_monitor.create_energy_monitor",
+            "moxa_persona.telemetry.energy_monitor.create_energy_monitor",
             return_value=mock_monitor,
         ):
             result = CliRunner().invoke(cli, ["ask", "Hello"])
@@ -259,7 +259,7 @@ class TestCliAskWiring:
         )
         mock_monitor = _mock_energy_monitor()
         with patch(
-            "ultron.telemetry.energy_monitor.create_energy_monitor",
+            "moxa_persona.telemetry.energy_monitor.create_energy_monitor",
             return_value=mock_monitor,
         ):
             CliRunner().invoke(cli, ["ask", "Hello"])
@@ -290,8 +290,8 @@ class TestCliAskWiring:
         )
 
         # Register a trivial agent that calls engine.generate
-        from ultron.agents._stubs import AgentResult
-        from ultron.core.registry import AgentRegistry
+        from moxa_persona.agents._stubs import AgentResult
+        from moxa_persona.core.registry import AgentRegistry
 
         class _TestAgent:
             agent_id = "test-wiring-agent"
@@ -336,12 +336,12 @@ class TestSdkWiring:
 
     def test_engine_wrapped_in_ensure_engine(self):
         """_ensure_engine wraps with InstrumentedEngine."""
-        from ultron.sdk import Ultron
+        from moxa_persona.sdk import Ultron
 
         engine = _mock_engine()
         cfg = UltronConfig()
         with patch(
-            "ultron.sdk.get_engine",
+            "moxa_persona.sdk.get_engine",
             return_value=("mock", engine),
         ):
             j = Ultron(config=cfg, model="test-model")
@@ -351,7 +351,7 @@ class TestSdkWiring:
 
     def test_energy_monitor_stored(self, tmp_path):
         """Energy monitor is created and stored on Ultron instance."""
-        from ultron.sdk import Ultron
+        from moxa_persona.sdk import Ultron
 
         engine = _mock_engine()
         cfg = _energy_config(tmp_path, gpu_metrics=True)
@@ -359,11 +359,11 @@ class TestSdkWiring:
 
         with (
             patch(
-                "ultron.sdk.get_engine",
+                "moxa_persona.sdk.get_engine",
                 return_value=("mock", engine),
             ),
             patch(
-                "ultron.telemetry.energy_monitor.create_energy_monitor",
+                "moxa_persona.telemetry.energy_monitor.create_energy_monitor",
                 return_value=mock_monitor,
             ),
         ):
@@ -375,14 +375,14 @@ class TestSdkWiring:
 
     def test_no_energy_monitor_when_gpu_metrics_off(self):
         """No energy monitor when gpu_metrics=False."""
-        from ultron.sdk import Ultron
+        from moxa_persona.sdk import Ultron
 
         engine = _mock_engine()
         cfg = UltronConfig()
         cfg.telemetry.gpu_metrics = False
 
         with patch(
-            "ultron.sdk.get_engine",
+            "moxa_persona.sdk.get_engine",
             return_value=("mock", engine),
         ):
             j = Ultron(config=cfg, model="test-model")
@@ -392,7 +392,7 @@ class TestSdkWiring:
 
     def test_ask_full_records_energy(self, tmp_path):
         """ask_full records energy via InstrumentedEngine."""
-        from ultron.sdk import Ultron
+        from moxa_persona.sdk import Ultron
 
         engine = _mock_engine()
         cfg = _energy_config(tmp_path, gpu_metrics=True)
@@ -400,11 +400,11 @@ class TestSdkWiring:
 
         with (
             patch(
-                "ultron.sdk.get_engine",
+                "moxa_persona.sdk.get_engine",
                 return_value=("mock", engine),
             ),
             patch(
-                "ultron.telemetry.energy_monitor.create_energy_monitor",
+                "moxa_persona.telemetry.energy_monitor.create_energy_monitor",
                 return_value=mock_monitor,
             ),
         ):
@@ -423,7 +423,7 @@ class TestSdkWiring:
 
     def test_close_cleans_up_energy_monitor(self):
         """close() releases the energy monitor."""
-        from ultron.sdk import Ultron
+        from moxa_persona.sdk import Ultron
 
         engine = _mock_engine()
         cfg = UltronConfig()
@@ -432,11 +432,11 @@ class TestSdkWiring:
 
         with (
             patch(
-                "ultron.sdk.get_engine",
+                "moxa_persona.sdk.get_engine",
                 return_value=("mock", engine),
             ),
             patch(
-                "ultron.telemetry.energy_monitor.create_energy_monitor",
+                "moxa_persona.telemetry.energy_monitor.create_energy_monitor",
                 return_value=mock_monitor,
             ),
         ):
@@ -448,7 +448,7 @@ class TestSdkWiring:
 
     def test_double_close_safe(self):
         """Double close doesn't crash."""
-        from ultron.sdk import Ultron
+        from moxa_persona.sdk import Ultron
 
         engine = _mock_engine()
         cfg = UltronConfig()
@@ -457,11 +457,11 @@ class TestSdkWiring:
 
         with (
             patch(
-                "ultron.sdk.get_engine",
+                "moxa_persona.sdk.get_engine",
                 return_value=("mock", engine),
             ),
             patch(
-                "ultron.telemetry.energy_monitor.create_energy_monitor",
+                "moxa_persona.telemetry.energy_monitor.create_energy_monitor",
                 return_value=mock_monitor,
             ),
         ):
@@ -601,15 +601,15 @@ class TestBenchWiring:
 
         with (
             patch(
-                "ultron.cli.bench_cmd.get_engine",
+                "moxa_persona.cli.bench_cmd.get_engine",
                 return_value=("mock", engine),
             ),
             patch(
-                "ultron.cli.bench_cmd.load_config",
+                "moxa_persona.cli.bench_cmd.load_config",
                 return_value=cfg,
             ),
             patch(
-                "ultron.telemetry.energy_monitor.create_energy_monitor",
+                "moxa_persona.telemetry.energy_monitor.create_energy_monitor",
                 return_value=mock_monitor,
             ) as mock_create,
         ):
@@ -641,11 +641,11 @@ class TestBenchWiring:
 
         with (
             patch(
-                "ultron.cli.bench_cmd.get_engine",
+                "moxa_persona.cli.bench_cmd.get_engine",
                 return_value=("mock", engine),
             ),
             patch(
-                "ultron.cli.bench_cmd.load_config",
+                "moxa_persona.cli.bench_cmd.load_config",
                 return_value=cfg,
             ),
         ):
@@ -675,11 +675,11 @@ class TestBenchWiring:
 
         with (
             patch(
-                "ultron.cli.bench_cmd.get_engine",
+                "moxa_persona.cli.bench_cmd.get_engine",
                 return_value=("mock", engine),
             ),
             patch(
-                "ultron.cli.bench_cmd.load_config",
+                "moxa_persona.cli.bench_cmd.load_config",
                 return_value=cfg,
             ),
         ):
@@ -719,7 +719,7 @@ def _patch_telemetry_config(tmp_path: Path):
     cfg = mock.MagicMock()
     cfg.telemetry.db_path = str(db_path)
     return mock.patch(
-        "ultron.cli.telemetry_cmd.load_config",
+        "moxa_persona.cli.telemetry_cmd.load_config",
         return_value=cfg,
     ), db_path
 
@@ -968,7 +968,7 @@ class TestEndToEndPipeline:
 
         mock_monitor = _mock_energy_monitor()
         with patch(
-            "ultron.telemetry.energy_monitor.create_energy_monitor",
+            "moxa_persona.telemetry.energy_monitor.create_energy_monitor",
             return_value=mock_monitor,
         ):
             CliRunner().invoke(cli, ["ask", "Hello"])
@@ -977,7 +977,7 @@ class TestEndToEndPipeline:
         telem_cfg = mock.MagicMock()
         telem_cfg.telemetry.db_path = cfg.telemetry.db_path
         with mock.patch(
-            "ultron.cli.telemetry_cmd.load_config",
+            "moxa_persona.cli.telemetry_cmd.load_config",
             return_value=telem_cfg,
         ):
             result = CliRunner().invoke(
@@ -1017,7 +1017,7 @@ class TestEndToEndPipeline:
 
         mock_monitor = _mock_energy_monitor()
         with patch(
-            "ultron.telemetry.energy_monitor.create_energy_monitor",
+            "moxa_persona.telemetry.energy_monitor.create_energy_monitor",
             return_value=mock_monitor,
         ):
             CliRunner().invoke(cli, ["ask", "Hello"])
@@ -1026,7 +1026,7 @@ class TestEndToEndPipeline:
         telem_cfg = mock.MagicMock()
         telem_cfg.telemetry.db_path = cfg.telemetry.db_path
         with mock.patch(
-            "ultron.cli.telemetry_cmd.load_config",
+            "moxa_persona.cli.telemetry_cmd.load_config",
             return_value=telem_cfg,
         ):
             result = CliRunner().invoke(

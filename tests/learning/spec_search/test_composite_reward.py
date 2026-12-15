@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import pytest
 
-from ultron.learning.spec_search.composite_reward import (
+from moxa_persona.learning.spec_search.composite_reward import (
     RewardWeights,
     TrainingSample,
     score_batch,

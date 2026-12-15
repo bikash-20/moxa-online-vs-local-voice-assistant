@@ -1,10 +1,10 @@
-"""Tests for resolve_mcp_servers in ultron.core.config."""
+"""Tests for resolve_mcp_servers in moxa_persona.core.config."""
 
 from pathlib import Path
 
 import pytest
 
-from ultron.core.config import resolve_mcp_servers
+from moxa_persona.core.config import resolve_mcp_servers
 
 
 class TestResolveMcpServers:

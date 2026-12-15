@@ -8,11 +8,11 @@ from unittest.mock import MagicMock
 
 import pytest
 
-from ultron.core.types import StepType, Trace, TraceStep
-from ultron.evals.core.backend import InferenceBackend
-from ultron.evals.core.types import RunSummary
-from ultron.learning.optimize.llm_optimizer import LLMOptimizer
-from ultron.learning.optimize.types import (
+from moxa_persona.core.types import StepType, Trace, TraceStep
+from moxa_persona.evals.core.backend import InferenceBackend
+from moxa_persona.evals.core.types import RunSummary
+from moxa_persona.learning.optimize.llm_optimizer import LLMOptimizer
+from moxa_persona.learning.optimize.types import (
     SampleScore,
     SearchDimension,
     SearchSpace,

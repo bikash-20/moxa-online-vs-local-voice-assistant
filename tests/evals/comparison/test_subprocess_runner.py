@@ -1,4 +1,4 @@
-"""Tests for ultron.evals.backends.external._subprocess_runner."""
+"""Tests for moxa_persona.evals.backends.external._subprocess_runner."""
 
 from __future__ import annotations
 
@@ -8,7 +8,7 @@ from unittest.mock import MagicMock, patch
 
 import pytest
 
-from ultron.evals.backends.external._subprocess_runner import (
+from moxa_persona.evals.backends.external._subprocess_runner import (
     EnergySample,
     SubprocessResult,
     run_one_shot,
@@ -154,7 +154,7 @@ class TestEnergySampler:
         self, monkeypatch: pytest.MonkeyPatch
     ) -> None:
         """When all samplers fail to initialize, return the null sampler."""
-        from ultron.evals.backends.external import _subprocess_runner as m
+        from moxa_persona.evals.backends.external import _subprocess_runner as m
 
         # Force every probe to fail
         monkeypatch.setattr(m, "_try_start_nvml", lambda: None)

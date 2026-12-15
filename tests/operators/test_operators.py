@@ -8,7 +8,7 @@ from unittest.mock import MagicMock, patch
 
 import pytest
 
-from ultron.operators.types import OperatorManifest
+from moxa_persona.operators.types import OperatorManifest
 
 # ---------------------------------------------------------------------------
 # Fixtures
@@ -109,8 +109,8 @@ def _make_system(
     memory_backend=None,
 ):
     """Build a minimal mock UltronSystem."""
-    from ultron.core.config import UltronConfig
-    from ultron.core.events import EventBus
+    from moxa_persona.core.config import UltronConfig
+    from moxa_persona.core.events import EventBus
 
     system = MagicMock()
     system.config = UltronConfig()
@@ -169,7 +169,7 @@ class TestOperatorManifest:
 
 class TestOperatorLoader:
     def test_load_from_toml(self, tmp_path):
-        from ultron.operators.loader import load_operator
+        from moxa_persona.operators.loader import load_operator
 
         toml_content = """\
 [operator]
@@ -204,7 +204,7 @@ system_prompt = "You are a test operator."
         assert m.system_prompt == "You are a test operator."
 
     def test_inline_prompt(self, tmp_path):
-        from ultron.operators.loader import load_operator
+        from moxa_persona.operators.loader import load_operator
 
         toml_content = """\
 [operator]
@@ -221,7 +221,7 @@ system_prompt = "Do things."
         assert m.system_prompt == "Do things."
 
     def test_external_prompt_file(self, tmp_path):
-        from ultron.operators.loader import load_operator
+        from moxa_persona.operators.loader import load_operator
 
         prompt_file = tmp_path / "prompt.md"
         prompt_file.write_text("External prompt content.")
@@ -241,7 +241,7 @@ system_prompt_path = "prompt.md"
         assert m.system_prompt == "External prompt content."
 
     def test_missing_file_returns_empty_prompt(self, tmp_path):
-        from ultron.operators.loader import load_operator
+        from moxa_persona.operators.loader import load_operator
 
         toml_content = """\
 [operator]
@@ -258,7 +258,7 @@ system_prompt_path = "nonexistent.md"
         assert m.system_prompt == ""
 
     def test_stem_as_default_id(self, tmp_path):
-        from ultron.operators.loader import load_operator
+        from moxa_persona.operators.loader import load_operator
 
         toml_content = """\
 [operator]
@@ -278,7 +278,7 @@ name = "NoID"
 
 class TestOperatorManager:
     def test_register(self):
-        from ultron.operators.manager import OperatorManager
+        from moxa_persona.operators.manager import OperatorManager
 
         system = _make_system()
         mgr = OperatorManager(system)
@@ -288,7 +288,7 @@ class TestOperatorManager:
         assert mgr.get_manifest("test") is m
 
     def test_discover(self, tmp_path):
-        from ultron.operators.manager import OperatorManager
+        from moxa_persona.operators.manager import OperatorManager
 
         toml_content = """\
 [operator]
@@ -305,8 +305,8 @@ name = "Discovered"
         assert mgr.get_manifest("discovered") is not None
 
     def test_activate_creates_scheduler_task(self):
-        from ultron.operators.manager import OperatorManager
-        from ultron.scheduler.scheduler import TaskScheduler
+        from moxa_persona.operators.manager import OperatorManager
+        from moxa_persona.scheduler.scheduler import TaskScheduler
 
         store = FakeSchedulerStore()
         scheduler = TaskScheduler(store)
@@ -330,8 +330,8 @@ name = "Discovered"
         assert task_dict["agent"] == "operative"
 
     def test_activate_uses_operative_agent(self):
-        from ultron.operators.manager import OperatorManager
-        from ultron.scheduler.scheduler import TaskScheduler
+        from moxa_persona.operators.manager import OperatorManager
+        from moxa_persona.scheduler.scheduler import TaskScheduler
 
         store = FakeSchedulerStore()
         scheduler = TaskScheduler(store)
@@ -346,8 +346,8 @@ name = "Discovered"
         assert task_dict["agent"] == "operative"
 
     def test_activate_passes_metadata(self):
-        from ultron.operators.manager import OperatorManager
-        from ultron.scheduler.scheduler import TaskScheduler
+        from moxa_persona.operators.manager import OperatorManager
+        from moxa_persona.scheduler.scheduler import TaskScheduler
 
         store = FakeSchedulerStore()
         scheduler = TaskScheduler(store)
@@ -370,8 +370,8 @@ name = "Discovered"
         assert meta["temperature"] == 0.5
 
     def test_deactivate(self):
-        from ultron.operators.manager import OperatorManager
-        from ultron.scheduler.scheduler import TaskScheduler
+        from moxa_persona.operators.manager import OperatorManager
+        from moxa_persona.scheduler.scheduler import TaskScheduler
 
         store = FakeSchedulerStore()
         scheduler = TaskScheduler(store)
@@ -387,8 +387,8 @@ name = "Discovered"
         assert task_dict["status"] == "cancelled"
 
     def test_pause_resume(self):
-        from ultron.operators.manager import OperatorManager
-        from ultron.scheduler.scheduler import TaskScheduler
+        from moxa_persona.operators.manager import OperatorManager
+        from moxa_persona.scheduler.scheduler import TaskScheduler
 
         store = FakeSchedulerStore()
         scheduler = TaskScheduler(store)
@@ -408,7 +408,7 @@ name = "Discovered"
         assert task_dict["status"] == "active"
 
     def test_status(self):
-        from ultron.operators.manager import OperatorManager
+        from moxa_persona.operators.manager import OperatorManager
 
         system = _make_system()
         mgr = OperatorManager(system)
@@ -423,8 +423,8 @@ name = "Discovered"
         assert statuses[0]["status"] == "registered"
 
     def test_activate_idempotent(self):
-        from ultron.operators.manager import OperatorManager
-        from ultron.scheduler.scheduler import TaskScheduler
+        from moxa_persona.operators.manager import OperatorManager
+        from moxa_persona.scheduler.scheduler import TaskScheduler
 
         store = FakeSchedulerStore()
         scheduler = TaskScheduler(store)
@@ -438,7 +438,7 @@ name = "Discovered"
         assert id1 == id2
 
     def test_activate_without_scheduler_raises(self):
-        from ultron.operators.manager import OperatorManager
+        from moxa_persona.operators.manager import OperatorManager
 
         system = _make_system(scheduler=None)
         mgr = OperatorManager(system)
@@ -450,7 +450,7 @@ name = "Discovered"
             mgr.activate("no_sched")
 
     def test_run_once(self):
-        from ultron.operators.manager import OperatorManager
+        from moxa_persona.operators.manager import OperatorManager
 
         system = _make_system()
         system.ask = MagicMock(return_value={"content": "Tick done."})
@@ -482,11 +482,11 @@ name = "Discovered"
 
 class TestOperativeAgent:
     def test_init_defaults(self):
-        from ultron.agents.operative import OperativeAgent
+        from moxa_persona.agents.operative import OperativeAgent
 
         engine = FakeEngine()
         with patch(
-            "ultron.agents._stubs.load_config",
+            "moxa_persona.agents._stubs.load_config",
             side_effect=Exception("no config"),
         ):
             agent = OperativeAgent(engine, "test-model")
@@ -496,12 +496,12 @@ class TestOperativeAgent:
         assert agent._max_turns == 20
 
     def test_accepts_tools(self):
-        from ultron.agents.operative import OperativeAgent
+        from moxa_persona.agents.operative import OperativeAgent
 
         assert OperativeAgent.accepts_tools is True
 
     def test_run_with_system_prompt(self):
-        from ultron.agents.operative import OperativeAgent
+        from moxa_persona.agents.operative import OperativeAgent
 
         engine = FakeEngine([{"content": "Response with prompt."}])
         agent = OperativeAgent(
@@ -520,7 +520,7 @@ class TestOperativeAgent:
         )
 
     def test_run_loads_session(self):
-        from ultron.agents.operative import OperativeAgent
+        from moxa_persona.agents.operative import OperativeAgent
 
         session_store = FakeSessionStore()
         # Pre-populate session with history
@@ -541,7 +541,7 @@ class TestOperativeAgent:
         assert result.content == "New tick done."
 
     def test_run_saves_session(self):
-        from ultron.agents.operative import OperativeAgent
+        from moxa_persona.agents.operative import OperativeAgent
 
         session_store = FakeSessionStore()
 
@@ -561,7 +561,7 @@ class TestOperativeAgent:
         assert saved[1]["content"] == "Tick response."
 
     def test_run_recalls_state(self):
-        from ultron.agents.operative import OperativeAgent
+        from moxa_persona.agents.operative import OperativeAgent
 
         memory = FakeMemoryBackend()
         memory.store("operator:recall_test:state", '{"last_run": "2024-01-01"}')
@@ -583,8 +583,8 @@ class TestOperativeAgent:
         assert any("Previous State" in m.content for m in sys_msgs)
 
     def test_run_tool_loop(self):
-        from ultron.agents.operative import OperativeAgent
-        from ultron.tools._stubs import BaseTool
+        from moxa_persona.agents.operative import OperativeAgent
+        from moxa_persona.tools._stubs import BaseTool
 
         # Mock tool
         tool = MagicMock(spec=BaseTool)
@@ -623,7 +623,7 @@ class TestOperativeAgent:
         assert result.turns == 2
 
     def test_run_without_persistence(self):
-        from ultron.agents.operative import OperativeAgent
+        from moxa_persona.agents.operative import OperativeAgent
 
         engine = FakeEngine([{"content": "No persistence needed."}])
         agent = OperativeAgent(engine, "test-model")
@@ -631,7 +631,7 @@ class TestOperativeAgent:
         assert result.content == "No persistence needed."
 
     def test_run_auto_persists_state(self):
-        from ultron.agents.operative import OperativeAgent
+        from moxa_persona.agents.operative import OperativeAgent
 
         memory = FakeMemoryBackend()
 
@@ -649,7 +649,7 @@ class TestOperativeAgent:
         assert "Tick complete." in state
 
     def test_blank_result_preserves_previous_state(self):
-        from ultron.agents.operative import OperativeAgent
+        from moxa_persona.agents.operative import OperativeAgent
 
         memory = FakeMemoryBackend()
         state_key = "operator:persist_test:state"
@@ -666,7 +666,7 @@ class TestOperativeAgent:
         assert memory.retrieve(state_key) == "waiting for a reply"
 
     def test_max_turns_exceeded(self):
-        from ultron.agents.operative import OperativeAgent
+        from moxa_persona.agents.operative import OperativeAgent
 
         # Engine always returns tool calls, never a final answer
         responses = [
@@ -713,7 +713,7 @@ class TestOperativeAgent:
 class TestSystemAskPassthrough:
     def test_system_prompt_forwarded(self):
         """system_prompt kwarg reaches the agent."""
-        from ultron.system import UltronSystem
+        from moxa_persona.system import UltronSystem
 
         engine = FakeEngine([{"content": "OK"}])
         system = _make_system(engine=engine)
@@ -734,7 +734,7 @@ class TestSystemAskPassthrough:
             captured.update(kwargs)
             return {"content": "OK"}
 
-        from ultron.system import QueryOrchestrator
+        from moxa_persona.system import QueryOrchestrator
 
         with patch.object(QueryOrchestrator, "_run_agent", patched_run_agent):
             real_system = UltronSystem(
@@ -751,7 +751,7 @@ class TestSystemAskPassthrough:
 
     def test_operator_id_forwarded(self):
         """operator_id kwarg reaches the agent."""
-        from ultron.system import UltronSystem
+        from moxa_persona.system import UltronSystem
 
         engine = FakeEngine([{"content": "OK"}])
         system = _make_system(engine=engine)
@@ -771,7 +771,7 @@ class TestSystemAskPassthrough:
             captured.update(kwargs)
             return {"content": "OK"}
 
-        from ultron.system import QueryOrchestrator
+        from moxa_persona.system import QueryOrchestrator
 
         with patch.object(QueryOrchestrator, "_run_agent", patched_run_agent):
             real_system = UltronSystem(
@@ -795,7 +795,7 @@ class TestSystemAskPassthrough:
 class TestSchedulerOperatorExecution:
     def test_execute_task_with_operator_metadata(self):
         """Scheduler passes operator metadata through to system.ask()."""
-        from ultron.scheduler.scheduler import ScheduledTask, TaskScheduler
+        from moxa_persona.scheduler.scheduler import ScheduledTask, TaskScheduler
 
         store = FakeSchedulerStore()
         mock_system = MagicMock()
@@ -837,7 +837,7 @@ class TestSchedulerOperatorExecution:
 
 class TestOperatorsConfig:
     def test_config_defaults(self):
-        from ultron.core.config import OperatorsConfig
+        from moxa_persona.core.config import OperatorsConfig
 
         cfg = OperatorsConfig()
         assert cfg.enabled is False
@@ -845,7 +845,7 @@ class TestOperatorsConfig:
         assert cfg.auto_activate == ""
 
     def test_config_in_ultron_config(self):
-        from ultron.core.config import UltronConfig
+        from moxa_persona.core.config import UltronConfig
 
         cfg = UltronConfig()
         assert hasattr(cfg, "operators")
@@ -859,7 +859,7 @@ class TestOperatorsConfig:
 
 class TestOperatorEvents:
     def test_event_types_exist(self):
-        from ultron.core.events import EventType
+        from moxa_persona.core.events import EventType
 
         assert hasattr(EventType, "OPERATOR_TICK_START")
         assert hasattr(EventType, "OPERATOR_TICK_END")
@@ -874,11 +874,11 @@ class TestOperatorEvents:
 
 class TestAgentRegistration:
     def test_operative_registered(self):
-        from ultron.core.registry import AgentRegistry
+        from moxa_persona.core.registry import AgentRegistry
 
         # Re-register if cleared by another test
         if not AgentRegistry.contains("operative"):
-            from ultron.agents.operative import OperativeAgent
+            from moxa_persona.agents.operative import OperativeAgent
 
             AgentRegistry.register_value("operative", OperativeAgent)
 
@@ -906,7 +906,7 @@ class TestLoadBundledOperators:
         return ops_dir
 
     def test_researcher_loads(self, operators_dir):
-        from ultron.operators.loader import load_operator
+        from moxa_persona.operators.loader import load_operator
 
         m = load_operator(operators_dir / "researcher.toml")
         assert m.id == "researcher"
@@ -914,21 +914,21 @@ class TestLoadBundledOperators:
         assert m.schedule_type == "interval"
 
     def test_news_digest_loads(self, operators_dir):
-        from ultron.operators.loader import load_operator
+        from moxa_persona.operators.loader import load_operator
 
         m = load_operator(operators_dir / "news_digest.toml")
         assert m.id == "news_digest"
         assert m.schedule_type == "cron"
 
     def test_knowledge_curator_loads(self, operators_dir):
-        from ultron.operators.loader import load_operator
+        from moxa_persona.operators.loader import load_operator
 
         m = load_operator(operators_dir / "knowledge_curator.toml")
         assert m.id == "knowledge_curator"
         assert "knowledge_add_entity" in m.tools
 
     def test_system_monitor_loads(self, operators_dir):
-        from ultron.operators.loader import load_operator
+        from moxa_persona.operators.loader import load_operator
 
         m = load_operator(operators_dir / "system_monitor.toml")
         assert m.id == "system_monitor"

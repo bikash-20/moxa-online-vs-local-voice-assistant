@@ -2,8 +2,8 @@
 
 from __future__ import annotations
 
-from ultron.cli.serve import _resolve_server_model
-from ultron.core.config import UltronConfig
+from moxa_persona.cli.serve import _resolve_server_model
+from moxa_persona.core.config import UltronConfig
 
 
 class _FakeEngine:

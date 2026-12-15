@@ -13,9 +13,9 @@ from unittest.mock import MagicMock
 import pytest
 from click.testing import CliRunner
 
-from ultron.cli.model import model
+from moxa_persona.cli.model import model
 
-model_module = importlib.import_module("ultron.cli.model")
+model_module = importlib.import_module("moxa_persona.cli.model")
 
 
 class TestModelConvert:

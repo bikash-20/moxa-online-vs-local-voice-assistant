@@ -7,7 +7,7 @@ from pathlib import Path
 
 import pytest
 
-from ultron.recipes.loader import (
+from moxa_persona.recipes.loader import (
     Recipe,
     discover_recipes,
     load_recipe,

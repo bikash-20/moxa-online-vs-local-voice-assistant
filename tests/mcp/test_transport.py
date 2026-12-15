@@ -10,16 +10,16 @@ from unittest.mock import MagicMock, patch
 
 import pytest
 
-from ultron.mcp.protocol import MCPRequest
-from ultron.mcp.server import MCPServer
-from ultron.mcp.transport import (
+from moxa_persona.mcp.protocol import MCPRequest
+from moxa_persona.mcp.server import MCPServer
+from moxa_persona.mcp.transport import (
     InProcessTransport,
     SSETransport,
     StdioTransport,
     StreamableHTTPTransport,
 )
-from ultron.tools.calculator import CalculatorTool
-from ultron.tools.think import ThinkTool
+from moxa_persona.tools.calculator import CalculatorTool
+from moxa_persona.tools.think import ThinkTool
 
 
 @pytest.fixture

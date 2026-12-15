@@ -10,11 +10,11 @@ import pytest
 
 pytest.importorskip("fastapi")
 
-from ultron.agents._stubs import AgentResult  # noqa: E402
-from ultron.core.events import EventBus  # noqa: E402
-from ultron.core.types import ToolResult  # noqa: E402
-from ultron.server.models import ChatCompletionRequest  # noqa: E402
-from ultron.server.stream_bridge import AgentStreamBridge  # noqa: E402
+from moxa_persona.agents._stubs import AgentResult  # noqa: E402
+from moxa_persona.core.events import EventBus  # noqa: E402
+from moxa_persona.core.types import ToolResult  # noqa: E402
+from moxa_persona.server.models import ChatCompletionRequest  # noqa: E402
+from moxa_persona.server.stream_bridge import AgentStreamBridge  # noqa: E402
 
 
 def _streamed_content(events: list[str]) -> str:

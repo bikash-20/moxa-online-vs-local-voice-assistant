@@ -4,11 +4,11 @@ from __future__ import annotations
 
 from unittest.mock import patch
 
-from ultron.agents._stubs import AgentResult
-from ultron.agents.executor import AgentExecutor
-from ultron.agents.manager import AgentManager
-from ultron.core.events import EventBus, EventType
-from ultron.traces.store import TraceStore
+from moxa_persona.agents._stubs import AgentResult
+from moxa_persona.agents.executor import AgentExecutor
+from moxa_persona.agents.manager import AgentManager
+from moxa_persona.core.events import EventBus, EventType
+from moxa_persona.traces.store import TraceStore
 
 
 def test_executor_records_trace(tmp_path):
@@ -58,7 +58,7 @@ def test_executor_records_trace(tmp_path):
 
 def test_executor_records_error_trace(tmp_path):
     """execute_tick records an error trace on failure."""
-    from ultron.agents.errors import FatalError
+    from moxa_persona.agents.errors import FatalError
 
     mgr = AgentManager(str(tmp_path / "agents.db"))
     trace_store = TraceStore(str(tmp_path / "traces.db"))

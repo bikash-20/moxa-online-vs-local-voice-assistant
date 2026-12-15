@@ -1,4 +1,4 @@
-"""Tests for ultron.evals.backends.external.openclaw.OpenClawBackend."""
+"""Tests for moxa_persona.evals.backends.external.openclaw.OpenClawBackend."""
 
 from __future__ import annotations
 
@@ -7,9 +7,9 @@ from unittest.mock import patch
 
 import pytest
 
-from ultron.evals.backends.external._subprocess_runner import SubprocessResult
-from ultron.evals.backends.external.openclaw import OpenClawBackend
-from ultron.evals.comparison.third_party import (
+from moxa_persona.evals.backends.external._subprocess_runner import SubprocessResult
+from moxa_persona.evals.backends.external.openclaw import OpenClawBackend
+from moxa_persona.evals.comparison.third_party import (
     CommitDriftError,
     ThirdPartyConfig,
     ThirdPartyEntry,
@@ -24,7 +24,7 @@ def _fake_third_party(tmp_path: Path) -> ThirdPartyConfig:
                 path=tmp_path,
                 pinned_commit="def456",
                 runner_script=(
-                    "src/ultron/evals/backends/external/_runners/openclaw_runner.mjs"
+                    "src/moxa_persona/evals/backends/external/_runners/openclaw_runner.mjs"
                 ),
                 node_executable="",
             )
@@ -39,14 +39,14 @@ class TestOpenClawBackend:
         cfg = _fake_third_party(tmp_path)
         with (
             patch(
-                "ultron.evals.backends.external.openclaw.load_third_party_config",
+                "moxa_persona.evals.backends.external.openclaw.load_third_party_config",
                 return_value=cfg,
             ),
             patch(
-                "ultron.evals.backends.external.openclaw.verify_commit_pin",
+                "moxa_persona.evals.backends.external.openclaw.verify_commit_pin",
             ),
             patch(
-                "ultron.evals.backends.external.openclaw.run_one_shot",
+                "moxa_persona.evals.backends.external.openclaw.run_one_shot",
             ) as mock_run,
         ):
             mock_run.return_value = SubprocessResult(
@@ -85,14 +85,14 @@ class TestOpenClawBackend:
         cfg = _fake_third_party(tmp_path)
         with (
             patch(
-                "ultron.evals.backends.external.openclaw.load_third_party_config",
+                "moxa_persona.evals.backends.external.openclaw.load_third_party_config",
                 return_value=cfg,
             ),
             patch(
-                "ultron.evals.backends.external.openclaw.verify_commit_pin",
+                "moxa_persona.evals.backends.external.openclaw.verify_commit_pin",
             ),
             patch(
-                "ultron.evals.backends.external.openclaw.run_one_shot",
+                "moxa_persona.evals.backends.external.openclaw.run_one_shot",
             ) as mock_run,
         ):
             mock_run.return_value = SubprocessResult(
@@ -130,14 +130,14 @@ class TestOpenClawBackend:
         cfg = _fake_third_party(tmp_path)
         with (
             patch(
-                "ultron.evals.backends.external.openclaw.load_third_party_config",
+                "moxa_persona.evals.backends.external.openclaw.load_third_party_config",
                 return_value=cfg,
             ),
             patch(
-                "ultron.evals.backends.external.openclaw.verify_commit_pin",
+                "moxa_persona.evals.backends.external.openclaw.verify_commit_pin",
             ),
             patch(
-                "ultron.evals.backends.external.openclaw.run_one_shot",
+                "moxa_persona.evals.backends.external.openclaw.run_one_shot",
             ) as mock_run,
         ):
             mock_run.return_value = SubprocessResult(
@@ -165,11 +165,11 @@ class TestOpenClawBackend:
         cfg = _fake_third_party(tmp_path)
         with (
             patch(
-                "ultron.evals.backends.external.openclaw.load_third_party_config",
+                "moxa_persona.evals.backends.external.openclaw.load_third_party_config",
                 return_value=cfg,
             ),
             patch(
-                "ultron.evals.backends.external.openclaw.verify_commit_pin",
+                "moxa_persona.evals.backends.external.openclaw.verify_commit_pin",
                 side_effect=CommitDriftError("drift!"),
             ),
         ):

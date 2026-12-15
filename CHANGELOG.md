@@ -92,7 +92,7 @@ its fact. Readers now take the same lock as writers.
 
 **Two tests that could not pass on Windows.** The notarization preflight tests
 ran WSL's `bash` and decoded its output as cp1252; the tool-timeout test's 3 s
-limit also counted a cold `import ultron`.
+limit also counted a cold `import moxa_persona`.
 
 **Apple Silicon energy was never measured, only modelled.**
 `telemetry/energy_apple.py` imported `AppleSiliconMonitor` from
@@ -145,7 +145,7 @@ credential safe for WebSocket protocol syntax and does not encrypt it, so use
 `wss://` for remote connections.
 
 The former `?token=<key>` WebSocket authentication path is no longer accepted.
-Custom browser clients must migrate to the `ultron.auth.v1` subprotocol
+Custom browser clients must migrate to the `moxa_persona.auth.v1` subprotocol
 format documented in the API server guide.
 
 ## [1.0.2] - 2026-05-24
@@ -161,9 +161,9 @@ for Windows that missed the v1.0.1 cutoff.
 **`openjarvis/traces/` missing from the v1.0.1 PyPI wheel** (#372).
 The `.gitignore` carried an unanchored `traces/` pattern, which
 hatchling honored at wheel-build time and matched the runtime module
-`src/ultron/traces/` — silently dropping the whole package. Every
+`src/moxa_persona/traces/` — silently dropping the whole package. Every
 fresh `pip install openjarvis==1.0.1` then failed at import with
-`ModuleNotFoundError: No module named 'ultron.traces'` on the
+`ModuleNotFoundError: No module named 'moxa_persona.traces'` on the
 first `ultron ask`, learning, or server call. Anchored the pattern to
 `/traces/`. Verified: a clean `uv build` now produces a wheel
 containing all four `traces/` files.
@@ -226,7 +226,7 @@ behavior.
 
 **`ultron self-update`** subcommand. Detects how Ultron was
 installed (pip, uv tool, editable git checkout) by inspecting
-`ultron.__file__`, then runs the right upgrade command. Supports
+`moxa_persona.__file__`, then runs the right upgrade command. Supports
 `--check` (print the command without running) and `-y` (skip the
 confirmation prompt). The post-command "new version available" hint
 now points users at this command instead of guessing at the right
@@ -293,7 +293,7 @@ Companion blog post:
 **Five composable primitives.** Intelligence, Engine, Agents, Tools & Memory,
 and Learning each sit behind a single typed interface — any slot is
 substitutable without touching the rest. The composition layer is
-`UltronSystem` in `src/ultron/system.py`, driven by a TOML config.
+`UltronSystem` in `src/moxa_persona/system.py`, driven by a TOML config.
 
 **Built-in agents across three execution modes.** Eight agents spanning a
 single-turn chat baseline, a deep-research agent with inline citations,
@@ -314,12 +314,12 @@ in `engine/_discovery.py` picks a sensible default per host.
 ### Added — hybrid local-cloud capabilities
 
 **Per-query routing via a query-complexity analyzer**
-(`src/ultron/learning/routing/complexity.py`). Produces a 0.0–1.0
+(`src/moxa_persona/learning/routing/complexity.py`). Produces a 0.0–1.0
 complexity score with code/math/reasoning signals and a suggested token
 budget, populating `RoutingContext` so easy queries stay local and only
 queries that need frontier capability escalate.
 
-**LLM-guided spec search** (`src/ultron/learning/spec_search/`).
+**LLM-guided spec search** (`src/moxa_persona/learning/spec_search/`).
 `SpecSearchOrchestrator` wires diagnose → plan → execute → gate into a
 single learning session: a frontier model reads traces, proposes
 coordinated edits across all five primitives, and a held-out benchmark
@@ -327,7 +327,7 @@ gate (`gate/benchmark_gate.py`, `gate/regression.py`, `gate/cold_start.py`)
 accepts only non-regressing edits. Ships with the `spec-search-quickstart`
 preset and a runnable tutorial at `examples/ultron/spec_search_quickstart.py`.
 
-**Six hybrid coordination paradigms** in `src/ultron/agents/hybrid/`.
+**Six hybrid coordination paradigms** in `src/moxa_persona/agents/hybrid/`.
 Each paradigm pairs a local student with a frontier cloud teacher under
 a different orchestration shape, as `LocalCloudAgent` subclasses:
 
@@ -338,7 +338,7 @@ a different orchestration shape, as `LocalCloudAgent` subclasses:
 - `skillorchestra` — per-query router across local skills
 - `toolorchestra` — RL'd local model with a tool pool
 
-A runner CLI (`python -m ultron.agents.hybrid.runner --cell <name>`)
+A runner CLI (`python -m moxa_persona.agents.hybrid.runner --cell <name>`)
 and a 35-cell experiment registry (one TOML per method × benchmark ×
 model triple) let researchers run, score, and compare these on equal
 footing. Includes a Modal-backed SWE-bench-Verified harness scorer
@@ -448,7 +448,7 @@ existing 30+ benchmark suite.
   routing, spec search, optimizers, and the orchestrator.
 - `docs/tutorials/` — code-companion, deep-research, messaging-hub,
   scheduled-ops, and skills-workflow walkthroughs.
-- `src/ultron/agents/hybrid/registry/*.toml` — 35-cell registry of
+- `src/moxa_persona/agents/hybrid/registry/*.toml` — 35-cell registry of
   paradigm × benchmark × model experiments.
 
 ### Migration from 0.x
@@ -456,8 +456,8 @@ existing 30+ benchmark suite.
 - **`learning/distillation/` is now `learning/spec_search/`.** The
   subsystem was renamed to match the LLM-guided spec search semantics
   documented in the companion paper. Update any imports
-  (`from ultron.learning.distillation.*` →
-  `from ultron.learning.spec_search.*`). The `ultron distillation`
+  (`from moxa_persona.learning.distillation.*` →
+  `from moxa_persona.learning.spec_search.*`). The `ultron distillation`
   CLI command is removed; use `spec_search`-prefixed config keys instead.
 - **`_third_party.toml` no longer ships default paths.** Set
   `HERMES_AGENT_PATH` and `OPENCLAW_PATH` env vars to point at your

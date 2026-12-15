@@ -4,8 +4,8 @@ from __future__ import annotations
 
 import pytest
 
-from ultron.core.registry import MemoryRegistry
-from ultron.tools.storage.sqlite import SQLiteMemory
+from moxa_persona.core.registry import MemoryRegistry
+from moxa_persona.tools.storage.sqlite import SQLiteMemory
 
 # ---------------------------------------------------------------------------
 # Backend factory helpers
@@ -20,7 +20,7 @@ def _make_sqlite(tmp_path):
 
 def _make_bm25():
     bm25_mod = pytest.importorskip(
-        "ultron.tools.storage.bm25",
+        "moxa_persona.tools.storage.bm25",
         exc_type=ImportError,
     )
     BM25Memory = bm25_mod.BM25Memory
@@ -37,19 +37,19 @@ def _make_backend(key, tmp_path):
         return _make_bm25()
     elif key == "faiss":
         mod = pytest.importorskip(
-            "ultron.tools.storage.faiss_backend",
+            "moxa_persona.tools.storage.faiss_backend",
             exc_type=ImportError,
         )
         return mod.FAISSMemory(db_path=str(tmp_path / "faiss"))
     elif key == "colbert":
         mod = pytest.importorskip(
-            "ultron.tools.storage.colbert_backend",
+            "moxa_persona.tools.storage.colbert_backend",
             exc_type=ImportError,
         )
         return mod.ColBERTMemory(db_path=str(tmp_path / "colbert"))
     elif key == "hybrid":
         mod = pytest.importorskip(
-            "ultron.tools.storage.hybrid",
+            "moxa_persona.tools.storage.hybrid",
             exc_type=ImportError,
         )
         sqlite = _make_sqlite(tmp_path)

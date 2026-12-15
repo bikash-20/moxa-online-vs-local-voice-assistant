@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from ultron.telemetry.session import (
+from moxa_persona.telemetry.session import (
     TelemetrySample,
     TelemetrySession,
     _PythonRingBuffer,

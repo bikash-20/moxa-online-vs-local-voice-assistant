@@ -9,9 +9,9 @@ import pytest
 import tomllib
 from click.testing import CliRunner
 
-from ultron.cli import _analytics_consent
-from ultron.cli.init_cmd import init
-from ultron.core.config import load_config
+from moxa_persona.cli import _analytics_consent
+from moxa_persona.cli.init_cmd import init
+from moxa_persona.core.config import load_config
 
 
 class TerminalInput(io.StringIO):

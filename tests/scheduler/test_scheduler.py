@@ -8,8 +8,8 @@ from unittest.mock import MagicMock
 
 import pytest
 
-from ultron.scheduler.scheduler import ScheduledTask, TaskScheduler
-from ultron.scheduler.store import SchedulerStore
+from moxa_persona.scheduler.scheduler import ScheduledTask, TaskScheduler
+from moxa_persona.scheduler.store import SchedulerStore
 
 
 @pytest.fixture()
@@ -209,7 +209,7 @@ class TestComputeNextRun:
             schedule_value="0 5 * * *",
             metadata={"timezone": "America/Los_Angeles"},
         )
-        monkeypatch.setattr("ultron.scheduler.scheduler.datetime", FixedDatetime)
+        monkeypatch.setattr("moxa_persona.scheduler.scheduler.datetime", FixedDatetime)
 
         next_run = scheduler._compute_next_run(task)
 

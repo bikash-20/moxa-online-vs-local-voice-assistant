@@ -1,7 +1,7 @@
 from __future__ import annotations
 
-from ultron.core.types import Message, Role, ToolCall
-from ultron.engine._base import estimate_prompt_tokens
+from moxa_persona.core.types import Message, Role, ToolCall
+from moxa_persona.engine._base import estimate_prompt_tokens
 
 
 def test_estimate_prompt_tokens_handles_none_content_tool_call_turn() -> None:

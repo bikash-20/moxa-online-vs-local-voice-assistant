@@ -6,9 +6,9 @@ import time
 
 import pytest
 
-from ultron.core.types import TelemetryRecord
-from ultron.telemetry.aggregator import TelemetryAggregator
-from ultron.telemetry.store import TelemetryStore
+from moxa_persona.core.types import TelemetryRecord
+from moxa_persona.telemetry.aggregator import TelemetryAggregator
+from moxa_persona.telemetry.store import TelemetryStore
 
 
 class TestTokensPerJouleStorage:

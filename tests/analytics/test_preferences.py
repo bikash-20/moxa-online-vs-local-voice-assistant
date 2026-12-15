@@ -12,11 +12,11 @@ import tomllib
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
-from ultron.analytics.client import AnalyticsClient
-from ultron.core.config import UltronConfig, load_config
-from ultron.core.events import EventBus, EventType
-from ultron.server import analytics_routes
-from ultron.server.auth_middleware import AuthMiddleware
+from moxa_persona.analytics.client import AnalyticsClient
+from moxa_persona.core.config import UltronConfig, load_config
+from moxa_persona.core.events import EventBus, EventType
+from moxa_persona.server import analytics_routes
+from moxa_persona.server.auth_middleware import AuthMiddleware
 
 
 @pytest.fixture

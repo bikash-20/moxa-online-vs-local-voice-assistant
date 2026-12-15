@@ -16,18 +16,18 @@ from unittest.mock import MagicMock, patch
 
 import pytest
 
-from ultron.core.config import UltronConfig
-from ultron.system.builder import SystemBuilder
+from moxa_persona.core.config import UltronConfig
+from moxa_persona.system.builder import SystemBuilder
 
 
 @pytest.fixture
 def _mock_mcp_stack():
     """Patch MCPClient / transports / MCPToolProvider so no real I/O happens."""
     with (
-        patch("ultron.mcp.client.MCPClient") as MockClient,
-        patch("ultron.mcp.transport.StreamableHTTPTransport") as MockHttp,
-        patch("ultron.mcp.transport.StdioTransport") as MockStdio,
-        patch("ultron.tools.mcp_adapter.MCPToolProvider") as MockProvider,
+        patch("moxa_persona.mcp.client.MCPClient") as MockClient,
+        patch("moxa_persona.mcp.transport.StreamableHTTPTransport") as MockHttp,
+        patch("moxa_persona.mcp.transport.StdioTransport") as MockStdio,
+        patch("moxa_persona.tools.mcp_adapter.MCPToolProvider") as MockProvider,
     ):
         MockProvider.return_value.discover.return_value = []
         MockClient.return_value.initialize.return_value = None

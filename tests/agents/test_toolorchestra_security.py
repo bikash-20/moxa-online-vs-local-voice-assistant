@@ -5,10 +5,10 @@ from __future__ import annotations
 from pathlib import Path
 from unittest.mock import MagicMock
 
-import ultron.agents.hybrid.toolorchestra as toolorchestra_module
-from ultron.agents.hybrid.toolorchestra import ToolOrchestraAgent
-from ultron.core.events import EventBus, EventType
-from ultron.security.capabilities import CapabilityPolicy
+import moxa_persona.agents.hybrid.toolorchestra as toolorchestra_module
+from moxa_persona.agents.hybrid.toolorchestra import ToolOrchestraAgent
+from moxa_persona.core.events import EventBus, EventType
+from moxa_persona.security.capabilities import CapabilityPolicy
 
 
 class _Limiter:

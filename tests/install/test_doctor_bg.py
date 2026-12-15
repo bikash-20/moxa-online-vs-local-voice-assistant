@@ -6,7 +6,7 @@ from pathlib import Path
 
 from click.testing import CliRunner
 
-from ultron.cli.doctor_cmd import doctor
+from moxa_persona.cli.doctor_cmd import doctor
 
 
 def test_doctor_shows_bg_section_when_state_present(

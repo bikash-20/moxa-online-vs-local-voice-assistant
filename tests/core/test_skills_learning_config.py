@@ -2,8 +2,8 @@
 
 from __future__ import annotations
 
-from ultron.core.config import LearningConfig, SkillsLearningConfig
-from ultron.core.paths import get_config_dir
+from moxa_persona.core.config import LearningConfig, SkillsLearningConfig
+from moxa_persona.core.paths import get_config_dir
 
 
 class TestSkillsLearningConfig:

@@ -6,10 +6,10 @@ from collections.abc import AsyncIterator, Sequence
 from typing import Any, Dict, List
 from unittest import mock
 
-from ultron.core.events import EventBus, EventType
-from ultron.core.types import Message, Role, TelemetryRecord
-from ultron.engine._base import InferenceEngine
-from ultron.telemetry.wrapper import instrumented_generate
+from moxa_persona.core.events import EventBus, EventType
+from moxa_persona.core.types import Message, Role, TelemetryRecord
+from moxa_persona.engine._base import InferenceEngine
+from moxa_persona.telemetry.wrapper import instrumented_generate
 
 
 class _StubEngine(InferenceEngine):

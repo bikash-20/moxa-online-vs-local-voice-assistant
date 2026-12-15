@@ -4,8 +4,8 @@ from __future__ import annotations
 
 from datetime import datetime, timedelta, timezone
 
-from ultron.connectors.hybrid_search import HybridSearch
-from ultron.connectors.store import KnowledgeStore
+from moxa_persona.connectors.hybrid_search import HybridSearch
+from moxa_persona.connectors.store import KnowledgeStore
 
 
 def _store_doc(

@@ -19,8 +19,8 @@ All benchmarks implement the `BaseBenchmark` abstract base class.
 
 ```python
 from abc import ABC, abstractmethod
-from ultron.bench._stubs import BenchmarkResult
-from ultron.engine._stubs import InferenceEngine
+from moxa_persona.bench._stubs import BenchmarkResult
+from moxa_persona.engine._stubs import InferenceEngine
 
 class BaseBenchmark(ABC):
 
@@ -140,9 +140,9 @@ throughput (10 samples, 0 errors)
 The `BenchmarkSuite` class runs a collection of benchmarks and provides aggregation and serialization utilities.
 
 ```python
-from ultron.bench._stubs import BenchmarkSuite
-from ultron.bench.latency import LatencyBenchmark
-from ultron.bench.throughput import ThroughputBenchmark
+from moxa_persona.bench._stubs import BenchmarkSuite
+from moxa_persona.bench.latency import LatencyBenchmark
+from moxa_persona.bench.throughput import ThroughputBenchmark
 
 suite = BenchmarkSuite([LatencyBenchmark(), ThroughputBenchmark()])
 
@@ -248,10 +248,10 @@ Create a custom benchmark by subclassing `BaseBenchmark` and registering it with
 
 ```python
 import time
-from ultron.bench._stubs import BaseBenchmark, BenchmarkResult
-from ultron.core.registry import BenchmarkRegistry
-from ultron.core.types import Message, Role
-from ultron.engine._stubs import InferenceEngine
+from moxa_persona.bench._stubs import BaseBenchmark, BenchmarkResult
+from moxa_persona.core.registry import BenchmarkRegistry
+from moxa_persona.core.types import Message, Role
+from moxa_persona.engine._stubs import InferenceEngine
 
 
 class ContextLengthBenchmark(BaseBenchmark):
@@ -329,7 +329,7 @@ ultron bench run -b context_length
 And through the `BenchmarkSuite`:
 
 ```python
-from ultron.core.registry import BenchmarkRegistry
+from moxa_persona.core.registry import BenchmarkRegistry
 
 bench_cls = BenchmarkRegistry.get("context_length")
 bench = bench_cls()

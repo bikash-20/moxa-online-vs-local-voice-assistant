@@ -7,7 +7,7 @@ from unittest.mock import patch
 
 from click.testing import CliRunner
 
-from ultron.cli import cli
+from moxa_persona.cli import cli
 
 
 class TestBenchSkillsCommand:
@@ -17,7 +17,7 @@ class TestBenchSkillsCommand:
         assert "condition" in result.output.lower()
 
     def test_runs_all_conditions_with_mocked_runner(self, tmp_path: Path) -> None:
-        from ultron.evals.skill_benchmark import (
+        from moxa_persona.evals.skill_benchmark import (
             ConditionComparison,
             ConditionResult,
             SkillBenchmarkConfig,
@@ -52,11 +52,11 @@ class TestBenchSkillsCommand:
         )
 
         with patch(
-            "ultron.evals.skill_benchmark.SkillBenchmarkRunner.run_all_conditions",
+            "moxa_persona.evals.skill_benchmark.SkillBenchmarkRunner.run_all_conditions",
             return_value=fake_cmp,
         ):
             with patch(
-                "ultron.evals.skill_benchmark.SkillBenchmarkRunner.write_report",
+                "moxa_persona.evals.skill_benchmark.SkillBenchmarkRunner.write_report",
                 return_value=tmp_path / "fake-report.md",
             ):
                 result = CliRunner().invoke(
@@ -77,7 +77,7 @@ class TestBenchSkillsCommand:
                 assert "skills_optimized_dspy" in result.output
 
     def test_runs_single_condition(self, tmp_path: Path) -> None:
-        from ultron.evals.skill_benchmark import ConditionResult
+        from moxa_persona.evals.skill_benchmark import ConditionResult
 
         fake_result = ConditionResult(
             condition="skills_optimized_dspy",
@@ -92,7 +92,7 @@ class TestBenchSkillsCommand:
         )
 
         with patch(
-            "ultron.evals.skill_benchmark.SkillBenchmarkRunner.run_condition",
+            "moxa_persona.evals.skill_benchmark.SkillBenchmarkRunner.run_condition",
             return_value=fake_result,
         ):
             result = CliRunner().invoke(

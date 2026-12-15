@@ -17,12 +17,12 @@ try:
 except ImportError:
     HAS_FASTAPI = False
 
-from ultron.connectors.store import KnowledgeStore
-from ultron.core.events import EventBus
-from ultron.core.registry import ToolRegistry
-from ultron.core.types import Role, ToolResult
-from ultron.security.capabilities import CapabilityPolicy
-from ultron.tools._stubs import BaseTool, ToolSpec
+from moxa_persona.connectors.store import KnowledgeStore
+from moxa_persona.core.events import EventBus
+from moxa_persona.core.registry import ToolRegistry
+from moxa_persona.core.types import Role, ToolResult
+from moxa_persona.security.capabilities import CapabilityPolicy
+from moxa_persona.tools._stubs import BaseTool, ToolSpec
 
 
 class _ConfiguredResearchProbe(BaseTool):
@@ -115,7 +115,7 @@ def test_deep_research_agent_gets_tools(tmp_path: Path) -> None:
     store = KnowledgeStore(str(db_path))
     store.store("test content", source="test", doc_type="note")
 
-    from ultron.server.agent_manager_routes import _build_deep_research_tools
+    from moxa_persona.server.agent_manager_routes import _build_deep_research_tools
 
     tools = _build_deep_research_tools(
         engine=MagicMock(),
@@ -135,7 +135,7 @@ def test_deep_research_agent_gets_tools(tmp_path: Path) -> None:
 @pytest.mark.skipif(not HAS_FASTAPI, reason="fastapi not installed")
 def test_deep_research_tools_returns_empty_when_no_db() -> None:
     """When knowledge.db doesn't exist, returns empty list."""
-    from ultron.server.agent_manager_routes import _build_deep_research_tools
+    from moxa_persona.server.agent_manager_routes import _build_deep_research_tools
 
     tools = _build_deep_research_tools(
         engine=MagicMock(),
@@ -161,7 +161,7 @@ async def test_server_deep_research_merges_and_executes_all_tool_sources(
 ) -> None:
     """Configured and MCP tools reach Deep Research with or without its DB."""
 
-    from ultron.server import agent_manager_routes as routes
+    from moxa_persona.server import agent_manager_routes as routes
 
     start_worker = MagicMock(wraps=routes._start_managed_worker)
     monkeypatch.setattr(routes, "_start_managed_worker", start_worker)
@@ -297,9 +297,9 @@ async def test_disconnected_research_stream_keeps_tick_until_worker_finishes(
     import asyncio
     import threading
 
-    from ultron.agents._stubs import AgentResult
-    from ultron.agents.manager import AgentManager
-    from ultron.server import agent_manager_routes as routes
+    from moxa_persona.agents._stubs import AgentResult
+    from moxa_persona.agents.manager import AgentManager
+    from moxa_persona.server import agent_manager_routes as routes
 
     started = threading.Event()
     release = threading.Event()
@@ -319,7 +319,7 @@ async def test_disconnected_research_stream_keeps_tick_until_worker_finishes(
 
     monkeypatch.setattr(routes, "resolve_agent_tools", lambda *args, **kwargs: toolkit)
     monkeypatch.setattr(
-        "ultron.agents.deep_research.DeepResearchAgent",
+        "moxa_persona.agents.deep_research.DeepResearchAgent",
         BlockedResearchAgent,
     )
     manager = AgentManager(str(tmp_path / "agents.db"))

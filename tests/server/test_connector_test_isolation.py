@@ -18,11 +18,11 @@ def test_delayed_sync_finishes_before_database_paths_are_restored(
     from fastapi.testclient import TestClient
 
     from tests.server.conftest import _finish_connector_syncs, _isolate_connector_dbs
-    from ultron.connectors import embeddings, sync_engine
-    from ultron.connectors.pipeline import IngestionPipeline
-    from ultron.connectors.store import KnowledgeStore
-    from ultron.core import config
-    from ultron.server import connectors_router
+    from moxa_persona.connectors import embeddings, sync_engine
+    from moxa_persona.connectors.pipeline import IngestionPipeline
+    from moxa_persona.connectors.store import KnowledgeStore
+    from moxa_persona.core import config
+    from moxa_persona.server import connectors_router
 
     baseline = tmp_path / "restored-home"
     isolated = tmp_path / "isolated-home"

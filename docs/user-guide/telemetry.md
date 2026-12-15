@@ -33,8 +33,8 @@ Each inference call produces a `TelemetryRecord` with the following fields:
 The `TelemetryStore` is an append-only SQLite database that persists telemetry records. It integrates with the event bus to capture records automatically.
 
 ```python
-from ultron.telemetry.store import TelemetryStore
-from ultron.core.events import EventBus
+from moxa_persona.telemetry.store import TelemetryStore
+from moxa_persona.core.events import EventBus
 
 bus = EventBus()
 store = TelemetryStore(db_path="~/.openjarvis/telemetry.db")
@@ -65,7 +65,7 @@ All CLI commands and SDK methods use this wrapper, so telemetry is recorded tran
 The `TelemetryAggregator` provides read-only query and aggregation methods over stored telemetry data.
 
 ```python
-from ultron.telemetry.aggregator import TelemetryAggregator
+from moxa_persona.telemetry.aggregator import TelemetryAggregator
 
 agg = TelemetryAggregator(db_path="~/.openjarvis/telemetry.db")
 
@@ -233,10 +233,10 @@ Each step in a trace records a single action the agent took.
 The `TraceCollector` wraps any `BaseAgent` to automatically record a `Trace` for every `run()` call. It subscribes to event bus events during execution and converts them into `TraceStep` objects.
 
 ```python
-from ultron.agents.orchestrator import OrchestratorAgent
-from ultron.traces.collector import TraceCollector
-from ultron.traces.store import TraceStore
-from ultron.core.events import EventBus
+from moxa_persona.agents.orchestrator import OrchestratorAgent
+from moxa_persona.traces.collector import TraceCollector
+from moxa_persona.traces.store import TraceStore
+from moxa_persona.core.events import EventBus
 
 bus = EventBus()
 store = TraceStore(db_path="./traces.db")
@@ -265,7 +265,7 @@ print(result.content)
 The `TraceStore` is an SQLite-backed database for persisting complete traces with their steps.
 
 ```python
-from ultron.traces.store import TraceStore
+from moxa_persona.traces.store import TraceStore
 
 store = TraceStore(db_path="./traces.db")
 
@@ -309,7 +309,7 @@ store.close()
 The `TraceAnalyzer` provides read-only aggregated statistics over stored traces. These statistics are used by the learning system to update routing policies.
 
 ```python
-from ultron.traces.analyzer import TraceAnalyzer
+from moxa_persona.traces.analyzer import TraceAnalyzer
 
 analyzer = TraceAnalyzer(store=trace_store)
 

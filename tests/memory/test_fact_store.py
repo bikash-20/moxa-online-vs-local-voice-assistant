@@ -1,4 +1,4 @@
-"""Tests for the persistent fact store (ultron.memory.store)."""
+"""Tests for the persistent fact store (moxa_persona.memory.store)."""
 
 from __future__ import annotations
 
@@ -9,8 +9,8 @@ import time
 
 import pytest
 
-from ultron.core.registry import FactStoreRegistry
-from ultron.memory.store import (
+from moxa_persona.core.registry import FactStoreRegistry
+from moxa_persona.memory.store import (
     TRUST_AUTO,
     TRUST_TRUSTED,
     TRUST_UNTRUSTED,

@@ -124,7 +124,7 @@ curl -fsS http://127.0.0.1:8000/health
 - **Windows desktop orb + tray + HUD**:
 
   ```powershell
-  .venv\Scripts\pythonw.exe -m ultron.ultron_desktop --open
+  .venv\Scripts\pythonw.exe -m moxa_persona.ultron_desktop --open
   ```
 
   Or double-click `Start Ultron.cmd` in the repository root.

@@ -4,10 +4,10 @@ from __future__ import annotations
 
 import pytest
 
-from ultron.agents.orchestrator import OrchestratorAgent
-from ultron.core.types import ToolResult
-from ultron.engine._stubs import InferenceEngine
-from ultron.tools._stubs import BaseTool, ToolSpec
+from moxa_persona.agents.orchestrator import OrchestratorAgent
+from moxa_persona.core.types import ToolResult
+from moxa_persona.engine._stubs import InferenceEngine
+from moxa_persona.tools._stubs import BaseTool, ToolSpec
 
 # -- Mocks -------------------------------------------------------------------
 

@@ -1,6 +1,6 @@
 """Tests for the security_scanner dataset."""
 
-from ultron.evals.datasets.security_scanner import SecurityScannerDataset
+from moxa_persona.evals.datasets.security_scanner import SecurityScannerDataset
 
 
 def test_dataset_loads():

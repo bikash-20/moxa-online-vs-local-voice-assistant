@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from click.testing import CliRunner
 
-from ultron.cli import cli
+from moxa_persona.cli import cli
 
 
 class TestEvalCLI:

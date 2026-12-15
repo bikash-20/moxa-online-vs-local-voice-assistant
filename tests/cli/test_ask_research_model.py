@@ -2,9 +2,9 @@
 
 from __future__ import annotations
 
-from ultron.agents.research_loop import DEFAULT_PLANNER_MODEL
-from ultron.cli.ask import _resolve_research_model
-from ultron.core.config import UltronConfig
+from moxa_persona.agents.research_loop import DEFAULT_PLANNER_MODEL
+from moxa_persona.cli.ask import _resolve_research_model
+from moxa_persona.core.config import UltronConfig
 
 
 def test_explicit_model_flag_wins() -> None:

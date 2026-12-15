@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import pytest
 
-from ultron.sandbox.wasm_runner import WasmResult, WasmRunner, create_sandbox_runner
+from moxa_persona.sandbox.wasm_runner import WasmResult, WasmRunner, create_sandbox_runner
 
 
 class TestWasmRunner:

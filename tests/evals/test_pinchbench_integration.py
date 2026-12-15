@@ -7,8 +7,8 @@ without requiring the actual PinchBench repo or cloud API keys.
 import textwrap
 from pathlib import Path
 
-from ultron.evals.core.event_recorder import EventRecorder, EventType
-from ultron.evals.datasets.pinchbench import PinchBenchDataset
+from moxa_persona.evals.core.event_recorder import EventRecorder, EventType
+from moxa_persona.evals.datasets.pinchbench import PinchBenchDataset
 
 
 def _create_test_repo(tmp_path: Path) -> Path:

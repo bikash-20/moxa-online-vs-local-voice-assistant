@@ -18,7 +18,7 @@ from types import SimpleNamespace
 import httpx
 import pytest
 
-import ultron.agents.opencode as opencode
+import moxa_persona.agents.opencode as opencode
 
 
 def _assistant(number: int, text: str, **changes) -> dict:

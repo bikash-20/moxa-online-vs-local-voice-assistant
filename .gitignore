@@ -53,7 +53,7 @@ results/
 logs/
 # Anchored to repo root — DO NOT use the unanchored form `traces/`.
 # hatchling honors .gitignore when building the wheel; an unanchored
-# `traces/` pattern matches src/ultron/traces/ and silently drops
+# `traces/` pattern matches src/moxa_persona/traces/ and silently drops
 # the runtime module from the wheel (issue #372).
 /traces/
 coding_task_*
@@ -71,7 +71,7 @@ frontend/dist/
 # Desktop
 desktop/node_modules/
 desktop/dist/
-src/ultron/server/static/
+src/moxa_persona/server/static/
 
 # Desktop (Tauri)
 frontend/src-tauri/target/
@@ -101,8 +101,8 @@ CLAUDE.md
 # Research output
 research_mining_*
 .python-version
-src/ultron/channels/whatsapp_baileys_bridge/node_modules/
-src/ultron/agents/claude_code_runner/node_modules/
+src/moxa_persona/channels/whatsapp_baileys_bridge/node_modules/
+src/moxa_persona/agents/claude_code_runner/node_modules/
 
 # SQLite in-memory artifacts
 :memory:

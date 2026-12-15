@@ -48,10 +48,10 @@ COPY src/ src/
 COPY rust/ rust/
 COPY scripts/install scripts/install
 COPY deploy/windows deploy/windows
-COPY configs/ultron/examples configs/ultron/examples
+COPY configs/moxa_persona/examples configs/moxa_persona/examples
 
 # Copy built frontend into the server static directory
-COPY --from=frontend /src/ultron/server/static src/ultron/server/static/
+COPY --from=frontend /src/moxa_persona/server/static src/moxa_persona/server/static/
 
 # Install the project itself without re-resolving dependencies.
 RUN uv pip install --system --no-deps . && \

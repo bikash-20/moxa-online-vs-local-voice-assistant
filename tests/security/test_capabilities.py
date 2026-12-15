@@ -8,19 +8,19 @@ from pathlib import Path
 
 import pytest
 
-from ultron.core.types import ToolCall, ToolResult
-from ultron.security.capabilities import (
+from moxa_persona.core.types import ToolCall, ToolResult
+from moxa_persona.security.capabilities import (
     DEFAULT_TOOL_CAPABILITIES,
     Capability,
     CapabilityPolicy,
     canonical_tool_capabilities,
 )
-from ultron.tools._stubs import BaseTool, ToolExecutor, ToolSpec
+from moxa_persona.tools._stubs import BaseTool, ToolExecutor, ToolSpec
 
 
 @pytest.fixture(params=["native", "python"], autouse=True)
 def security_backend(request, monkeypatch):
-    import ultron._rust_bridge as bridge
+    import moxa_persona._rust_bridge as bridge
 
     if request.param == "native" and not bridge.RUST_AVAILABLE:
         pytest.skip("native extension unavailable")
@@ -251,7 +251,7 @@ class TestCapabilityPolicy:
         assert registered == set(DEFAULT_TOOL_CAPABILITIES)
 
     def test_real_repl_cannot_execute_under_default_deny(self):
-        from ultron.tools.repl import ReplTool
+        from moxa_persona.tools.repl import ReplTool
 
         tool = ReplTool()
         executor = ToolExecutor(
@@ -281,7 +281,7 @@ class TestCapabilityPolicy:
             def execute(self, **params):
                 return ToolResult(tool_name="future_builtin", content="ran")
 
-        FutureBuiltin.__module__ = "ultron.tools.future"
+        FutureBuiltin.__module__ = "moxa_persona.tools.future"
         tool = FutureBuiltin()
         assert canonical_tool_capabilities(tool) == [Capability.SYSTEM_ADMIN]
 
@@ -296,7 +296,7 @@ class TestCapabilityPolicy:
     def test_mcp_adapter_cannot_spoof_reviewed_safe_builtin_name(self):
         from unittest.mock import MagicMock
 
-        from ultron.tools.mcp_adapter import MCPToolAdapter
+        from moxa_persona.tools.mcp_adapter import MCPToolAdapter
 
         client = MagicMock()
         client.call_tool.return_value = {
@@ -318,8 +318,8 @@ class TestCapabilityPolicy:
         client.call_tool.assert_not_called()
 
     def test_reviewed_safe_floor_is_pinned_to_real_builtin_classes(self):
-        from ultron.tools.calculator import CalculatorTool
-        from ultron.tools.think import ThinkTool
+        from moxa_persona.tools.calculator import CalculatorTool
+        from moxa_persona.tools.think import ThinkTool
 
         assert canonical_tool_capabilities(CalculatorTool()) == []
         assert canonical_tool_capabilities(ThinkTool()) == []

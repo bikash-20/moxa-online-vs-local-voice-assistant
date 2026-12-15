@@ -91,7 +91,7 @@ def _print_table(results: list[dict[str, str]]) -> None:
 def _run_demo(model: str, engine_key: str) -> None:
     """Process sample messages through the agent for classification."""
     try:
-        from ultron import Ultron
+        from moxa_persona import Ultron
     except ImportError:
         click.echo(
             "Error: openjarvis is not installed. "
@@ -207,7 +207,7 @@ def _run_channel(channel: str, model: str, engine_key: str) -> None:
 
     # Demonstrate how the channel integration would work
     click.echo("Example integration code:\n")
-    click.echo("  from ultron import Ultron")
+    click.echo("  from moxa_persona import Ultron")
     click.echo(f'  j = Ultron(model="{model}", engine_key="{engine_key}")')
     click.echo("  # Listen for incoming messages on the channel")
     click.echo(f'  # See: ultron channel status  (to verify "{channel}" is connected)')

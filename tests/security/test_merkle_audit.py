@@ -5,8 +5,8 @@ from __future__ import annotations
 import threading
 import time
 
-from ultron.security.audit import AuditLogger
-from ultron.security.types import (
+from moxa_persona.security.audit import AuditLogger
+from moxa_persona.security.types import (
     ScanFinding,
     SecurityEvent,
     SecurityEventType,

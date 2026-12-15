@@ -2,8 +2,8 @@
 
 from __future__ import annotations
 
-from ultron.learning.optimize.store import OptimizationStore
-from ultron.learning.optimize.types import (
+from moxa_persona.learning.optimize.store import OptimizationStore
+from moxa_persona.learning.optimize.types import (
     OptimizationRun,
     SampleScore,
     SearchDimension,

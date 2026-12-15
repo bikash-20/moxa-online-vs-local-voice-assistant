@@ -1,13 +1,16 @@
 #!/usr/bin/env bash
-# Moxa macOS launcher — dual online (OmniRoute + Edge male TTS) & local offline fallback
-# (Ollama llama3.2:3b + Faster-Whisper small.en + Apple Silicon MLX male voice / Kokoro CPU male).
+# Moxa macOS launcher — dual online (OmniRoute / Direct OpenRouter + Clean Natural Male TTS / ElevenLabs)
+# & local offline fallback (Ollama llama3.2:3b + Faster-Whisper small.en + Apple Silicon MLX Ryan / Kokoro CPU bm_daniel).
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 export MOXA_HOME="${MOXA_HOME:-$HOME/.moxa}"
 export OMNIROUTE_LOCAL_FALLBACK="${OMNIROUTE_LOCAL_FALLBACK:-llama3.2:3b}"
-export MOXA_VOICE="${MOXA_VOICE:-en-US-ChristopherNeural}"
+export MOXA_VOICE="${MOXA_VOICE:-en-US-BrianMultilingualNeural}"
 export MOXA_HINDI_VOICE="${MOXA_HINDI_VOICE:-hi-IN-MadhurNeural}"
+export MOXA_FX="${MOXA_FX:-0}"
+export MOXA_PITCH="${MOXA_PITCH:-+0Hz}"
+export MOXA_RATE="${MOXA_RATE:-+0%}"
 export MOXA_LOCAL_VOICE="${MOXA_LOCAL_VOICE:-Ryan}"
 export MOXA_FALLBACK_VOICE="${MOXA_FALLBACK_VOICE:-bm_daniel}"
 export UV_NO_SYNC=1
@@ -85,7 +88,7 @@ case "$MODE" in
     if [[ "$OFFLINE" -eq 1 ]]; then
       DESKTOP_ARGS+=(--offline)
     fi
-    exec "$PY_BIN" -m ultron.ultron_desktop "${DESKTOP_ARGS[@]}" ${EXTRA_ARGS[@]+"${EXTRA_ARGS[@]}"}
+    exec "$PY_BIN" -m moxa_persona.ultron_desktop "${DESKTOP_ARGS[@]}" ${EXTRA_ARGS[@]+"${EXTRA_ARGS[@]}"}
     ;;
   serve)
     exec "$MOXA_BIN" serve ${EXTRA_ARGS[@]+"${EXTRA_ARGS[@]}"}

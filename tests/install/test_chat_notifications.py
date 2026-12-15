@@ -2,8 +2,8 @@
 
 from __future__ import annotations
 
-from ultron.cli._bg_state import BgStatus
-from ultron.cli._chat_notifications import NotificationDispatcher
+from moxa_persona.cli._bg_state import BgStatus
+from moxa_persona.cli._chat_notifications import NotificationDispatcher
 
 
 def test_no_notifications_when_unchanged() -> None:

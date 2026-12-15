@@ -21,7 +21,7 @@ import sys
 import time
 from pathlib import Path
 
-from ultron.tools.storage.dense import (
+from moxa_persona.tools.storage.dense import (
     DenseMemory,
     MdChunk,
     chunk_markdown,

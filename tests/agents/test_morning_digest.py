@@ -4,20 +4,20 @@ from __future__ import annotations
 
 from unittest.mock import MagicMock, patch
 
-from ultron.agents._stubs import AgentResult
-from ultron.core.registry import AgentRegistry
-from ultron.core.types import ToolResult
+from moxa_persona.agents._stubs import AgentResult
+from moxa_persona.core.registry import AgentRegistry
+from moxa_persona.core.types import ToolResult
 
 
 def test_morning_digest_registered():
-    from ultron.agents.morning_digest import MorningDigestAgent
+    from moxa_persona.agents.morning_digest import MorningDigestAgent
 
     AgentRegistry.register_value("morning_digest", MorningDigestAgent)
     assert AgentRegistry.contains("morning_digest")
 
 
 def test_morning_digest_run(tmp_path):
-    from ultron.agents.morning_digest import MorningDigestAgent
+    from moxa_persona.agents.morning_digest import MorningDigestAgent
 
     mock_engine = MagicMock()
     mock_engine.generate.return_value = {
@@ -46,7 +46,7 @@ def test_morning_digest_run(tmp_path):
         mock_engine,
         "test-model",
         tools=[],
-        persona="ultron",
+        persona = "moxa_persona",
         sections=["world"],
         section_sources={"world": ["hackernews", "news_rss"]},
         digest_store_path=str(tmp_path / "digest.db"),
@@ -76,7 +76,7 @@ def test_morning_digest_run(tmp_path):
 
 
 def test_load_persona():
-    from ultron.agents.morning_digest import _load_persona
+    from moxa_persona.agents.morning_digest import _load_persona
 
     # Nonexistent persona returns empty string
     result = _load_persona("nonexistent_persona_xyz")

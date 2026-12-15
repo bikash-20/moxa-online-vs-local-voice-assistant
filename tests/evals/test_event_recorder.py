@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import threading
 
-from ultron.evals.core.event_recorder import AgentEvent, EventRecorder, EventType
+from moxa_persona.evals.core.event_recorder import AgentEvent, EventRecorder, EventType
 
 
 class TestEventType:

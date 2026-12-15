@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import logging
 
-from ultron.cli.log_config import setup_logging
+from moxa_persona.cli.log_config import setup_logging
 
 
 class TestSetupLogging:

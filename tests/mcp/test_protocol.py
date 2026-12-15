@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import json
 
-from ultron.mcp.protocol import (
+from moxa_persona.mcp.protocol import (
     INTERNAL_ERROR,
     INVALID_PARAMS,
     INVALID_REQUEST,

@@ -9,13 +9,13 @@ from datetime import datetime, timedelta
 
 import pytest
 
-from ultron.connectors._stubs import Document
+from moxa_persona.connectors._stubs import Document
 
 
 @pytest.mark.cloud
 class TestOuraLive:
     def test_sync_returns_documents(self):
-        from ultron.connectors.oura import OuraConnector
+        from moxa_persona.connectors.oura import OuraConnector
 
         conn = OuraConnector()  # Uses default token path
         docs = list(conn.sync(since=datetime.now() - timedelta(days=1)))
@@ -27,7 +27,7 @@ class TestOuraLive:
 @pytest.mark.cloud
 class TestStravaLive:
     def test_sync_returns_documents(self):
-        from ultron.connectors.strava import StravaConnector
+        from moxa_persona.connectors.strava import StravaConnector
 
         conn = StravaConnector()
         docs = list(conn.sync(since=datetime.now() - timedelta(days=7)))
@@ -38,7 +38,7 @@ class TestStravaLive:
 @pytest.mark.cloud
 class TestSpotifyLive:
     def test_sync_returns_documents(self):
-        from ultron.connectors.spotify import SpotifyConnector
+        from moxa_persona.connectors.spotify import SpotifyConnector
 
         conn = SpotifyConnector()
         docs = list(conn.sync(since=datetime.now() - timedelta(days=1)))
@@ -49,7 +49,7 @@ class TestSpotifyLive:
 @pytest.mark.cloud
 class TestGoogleTasksLive:
     def test_sync_returns_documents(self):
-        from ultron.connectors.google_tasks import GoogleTasksConnector
+        from moxa_persona.connectors.google_tasks import GoogleTasksConnector
 
         conn = GoogleTasksConnector()
         docs = list(conn.sync(since=datetime.now() - timedelta(days=7)))

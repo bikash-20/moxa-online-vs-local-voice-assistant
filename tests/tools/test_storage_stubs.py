@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import pytest
 
-from ultron.tools.storage._stubs import MemoryBackend, RetrievalResult
+from moxa_persona.tools.storage._stubs import MemoryBackend, RetrievalResult
 
 
 class _DummyStorage(MemoryBackend):
@@ -67,20 +67,20 @@ class TestStorageStubs:
 
     def test_backward_compat_import(self) -> None:
         """Memory imports should still work via shim."""
-        from ultron.tools.storage._stubs import MemoryBackend as MB
-        from ultron.tools.storage._stubs import RetrievalResult as RR
+        from moxa_persona.tools.storage._stubs import MemoryBackend as MB
+        from moxa_persona.tools.storage._stubs import RetrievalResult as RR
 
         assert MB is MemoryBackend
         assert RR is RetrievalResult
 
     def test_canonical_import(self) -> None:
         """Canonical import from tools.storage should work."""
-        from ultron.tools.storage._stubs import MemoryBackend as MB
+        from moxa_persona.tools.storage._stubs import MemoryBackend as MB
 
         assert MB is MemoryBackend
 
     def test_sqlite_backward_compat(self) -> None:
         """SQLiteMemory should be importable from the canonical location."""
-        from ultron.tools.storage.sqlite import SQLiteMemory as S1
+        from moxa_persona.tools.storage.sqlite import SQLiteMemory as S1
 
         assert S1 is not None

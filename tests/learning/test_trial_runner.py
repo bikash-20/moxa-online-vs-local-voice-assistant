@@ -1,13 +1,13 @@
-"""Tests for ultron.optimize.trial_runner module."""
+"""Tests for moxa_persona.optimize.trial_runner module."""
 
 from __future__ import annotations
 
 from pathlib import Path
 from unittest.mock import MagicMock, patch
 
-from ultron.evals.core.types import RunConfig, RunSummary
-from ultron.learning.optimize.trial_runner import TrialRunner
-from ultron.learning.optimize.types import TrialConfig, TrialResult
+from moxa_persona.evals.core.types import RunConfig, RunSummary
+from moxa_persona.learning.optimize.trial_runner import TrialRunner
+from moxa_persona.learning.optimize.types import TrialConfig, TrialResult
 
 
 class TestTrialRunnerInit:
@@ -182,11 +182,11 @@ class TestRunTrial:
         defaults.update(overrides)
         return RunSummary(**defaults)
 
-    @patch("ultron.evals.cli._build_scorer")
-    @patch("ultron.evals.cli._build_judge_backend")
-    @patch("ultron.evals.cli._build_dataset")
-    @patch("ultron.evals.cli._build_backend")
-    @patch("ultron.evals.core.runner.EvalRunner")
+    @patch("moxa_persona.evals.cli._build_scorer")
+    @patch("moxa_persona.evals.cli._build_judge_backend")
+    @patch("moxa_persona.evals.cli._build_dataset")
+    @patch("moxa_persona.evals.cli._build_backend")
+    @patch("moxa_persona.evals.core.runner.EvalRunner")
     def test_run_trial_returns_trial_result(
         self,
         mock_runner_cls,
@@ -219,11 +219,11 @@ class TestRunTrial:
         mock_runner_cls.assert_called_once()
         mock_runner_instance.run.assert_called_once()
 
-    @patch("ultron.evals.cli._build_scorer")
-    @patch("ultron.evals.cli._build_judge_backend")
-    @patch("ultron.evals.cli._build_dataset")
-    @patch("ultron.evals.cli._build_backend")
-    @patch("ultron.evals.core.runner.EvalRunner")
+    @patch("moxa_persona.evals.cli._build_scorer")
+    @patch("moxa_persona.evals.cli._build_judge_backend")
+    @patch("moxa_persona.evals.cli._build_dataset")
+    @patch("moxa_persona.evals.cli._build_backend")
+    @patch("moxa_persona.evals.core.runner.EvalRunner")
     def test_run_trial_accuracy_from_summary(
         self,
         mock_runner_cls,
@@ -243,11 +243,11 @@ class TestRunTrial:
 
         assert result.accuracy == 0.92
 
-    @patch("ultron.evals.cli._build_scorer")
-    @patch("ultron.evals.cli._build_judge_backend")
-    @patch("ultron.evals.cli._build_dataset")
-    @patch("ultron.evals.cli._build_backend")
-    @patch("ultron.evals.core.runner.EvalRunner")
+    @patch("moxa_persona.evals.cli._build_scorer")
+    @patch("moxa_persona.evals.cli._build_judge_backend")
+    @patch("moxa_persona.evals.cli._build_dataset")
+    @patch("moxa_persona.evals.cli._build_backend")
+    @patch("moxa_persona.evals.core.runner.EvalRunner")
     def test_run_trial_tokens_summed(
         self,
         mock_runner_cls,
@@ -270,11 +270,11 @@ class TestRunTrial:
 
         assert result.total_tokens == 5000
 
-    @patch("ultron.evals.cli._build_scorer")
-    @patch("ultron.evals.cli._build_judge_backend")
-    @patch("ultron.evals.cli._build_dataset")
-    @patch("ultron.evals.cli._build_backend")
-    @patch("ultron.evals.core.runner.EvalRunner")
+    @patch("moxa_persona.evals.cli._build_scorer")
+    @patch("moxa_persona.evals.cli._build_judge_backend")
+    @patch("moxa_persona.evals.cli._build_dataset")
+    @patch("moxa_persona.evals.cli._build_backend")
+    @patch("moxa_persona.evals.core.runner.EvalRunner")
     def test_run_trial_summary_attached(
         self,
         mock_runner_cls,
@@ -294,11 +294,11 @@ class TestRunTrial:
 
         assert result.summary is summary
 
-    @patch("ultron.evals.cli._build_scorer")
-    @patch("ultron.evals.cli._build_judge_backend")
-    @patch("ultron.evals.cli._build_dataset")
-    @patch("ultron.evals.cli._build_backend")
-    @patch("ultron.evals.core.runner.EvalRunner")
+    @patch("moxa_persona.evals.cli._build_scorer")
+    @patch("moxa_persona.evals.cli._build_judge_backend")
+    @patch("moxa_persona.evals.cli._build_dataset")
+    @patch("moxa_persona.evals.cli._build_backend")
+    @patch("moxa_persona.evals.core.runner.EvalRunner")
     def test_run_trial_failure_modes_on_errors(
         self,
         mock_runner_cls,
@@ -319,11 +319,11 @@ class TestRunTrial:
         assert len(result.failure_modes) == 1
         assert "5" in result.failure_modes[0]
 
-    @patch("ultron.evals.cli._build_scorer")
-    @patch("ultron.evals.cli._build_judge_backend")
-    @patch("ultron.evals.cli._build_dataset")
-    @patch("ultron.evals.cli._build_backend")
-    @patch("ultron.evals.core.runner.EvalRunner")
+    @patch("moxa_persona.evals.cli._build_scorer")
+    @patch("moxa_persona.evals.cli._build_judge_backend")
+    @patch("moxa_persona.evals.cli._build_dataset")
+    @patch("moxa_persona.evals.cli._build_backend")
+    @patch("moxa_persona.evals.core.runner.EvalRunner")
     def test_run_trial_no_failure_modes_when_clean(
         self,
         mock_runner_cls,
@@ -343,11 +343,11 @@ class TestRunTrial:
 
         assert result.failure_modes == []
 
-    @patch("ultron.evals.cli._build_scorer")
-    @patch("ultron.evals.cli._build_judge_backend")
-    @patch("ultron.evals.cli._build_dataset")
-    @patch("ultron.evals.cli._build_backend")
-    @patch("ultron.evals.core.runner.EvalRunner")
+    @patch("moxa_persona.evals.cli._build_scorer")
+    @patch("moxa_persona.evals.cli._build_judge_backend")
+    @patch("moxa_persona.evals.cli._build_dataset")
+    @patch("moxa_persona.evals.cli._build_backend")
+    @patch("moxa_persona.evals.core.runner.EvalRunner")
     def test_run_trial_closes_backends(
         self,
         mock_runner_cls,
@@ -370,11 +370,11 @@ class TestRunTrial:
         mock_backend.close.assert_called_once()
         mock_judge.close.assert_called_once()
 
-    @patch("ultron.evals.cli._build_scorer")
-    @patch("ultron.evals.cli._build_judge_backend")
-    @patch("ultron.evals.cli._build_dataset")
-    @patch("ultron.evals.cli._build_backend")
-    @patch("ultron.evals.core.runner.EvalRunner")
+    @patch("moxa_persona.evals.cli._build_scorer")
+    @patch("moxa_persona.evals.cli._build_judge_backend")
+    @patch("moxa_persona.evals.cli._build_dataset")
+    @patch("moxa_persona.evals.cli._build_backend")
+    @patch("moxa_persona.evals.core.runner.EvalRunner")
     def test_run_trial_populates_sample_scores(
         self,
         mock_runner_cls,
@@ -383,7 +383,7 @@ class TestRunTrial:
         mock_build_judge,
         mock_build_scorer,
     ) -> None:
-        from ultron.evals.core.types import EvalResult
+        from moxa_persona.evals.core.types import EvalResult
 
         summary = self._make_summary()
         mock_runner_instance = MagicMock()

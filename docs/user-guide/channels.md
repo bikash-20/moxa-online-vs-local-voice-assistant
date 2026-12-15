@@ -60,7 +60,7 @@ graph LR
 ### Connecting
 
 ```python title="connect.py"
-from ultron.channels.telegram import TelegramChannel
+from moxa_persona.channels.telegram import TelegramChannel
 
 channel = TelegramChannel(
     bot_token="YOUR_BOT_TOKEN",  # (1)!
@@ -75,7 +75,7 @@ print(channel.status())  # ChannelStatus.CONNECTED
 ### Sending Messages
 
 ```python title="send_message.py"
-from ultron.channels.telegram import TelegramChannel
+from moxa_persona.channels.telegram import TelegramChannel
 
 channel = TelegramChannel()
 channel.connect()
@@ -100,8 +100,8 @@ channel.disconnect()
 Register handler callbacks before calling `connect()`. Each handler receives a `ChannelMessage` and can optionally return a reply string.
 
 ```python title="receive_messages.py"
-from ultron.channels._stubs import ChannelMessage
-from ultron.channels.discord_channel import DiscordChannel
+from moxa_persona.channels._stubs import ChannelMessage
+from moxa_persona.channels.discord_channel import DiscordChannel
 
 channel = DiscordChannel()
 
@@ -125,7 +125,7 @@ channel.connect()                    # (2)!
 ### Listing Available Channels
 
 ```python title="list_channels.py"
-from ultron.channels.slack import SlackChannel
+from moxa_persona.channels.slack import SlackChannel
 
 channel = SlackChannel()
 channel.connect()
@@ -164,8 +164,8 @@ Every incoming message is delivered to handlers as a `ChannelMessage` dataclass.
 Pass an `EventBus` to publish channel events to the rest of the system:
 
 ```python title="channel_events.py"
-from ultron.core.events import EventBus, EventType
-from ultron.channels.telegram import TelegramChannel
+from moxa_persona.core.events import EventBus, EventType
+from moxa_persona.channels.telegram import TelegramChannel
 
 bus = EventBus()
 
@@ -312,9 +312,9 @@ This example connects a Telegram channel, registers a handler that echoes messag
 
 ```python title="full_example.py"
 import time
-from ultron.channels._stubs import ChannelMessage
-from ultron.channels.telegram import TelegramChannel
-from ultron.core.events import EventBus
+from moxa_persona.channels._stubs import ChannelMessage
+from moxa_persona.channels.telegram import TelegramChannel
+from moxa_persona.core.events import EventBus
 
 bus = EventBus()
 channel = TelegramChannel(
@@ -416,7 +416,7 @@ To get a dedicated number, upgrade to a paid SendBlue plan.
 ### Programmatic Setup
 
 ```python title="sendblue_setup.py"
-from ultron.channels.sendblue import SendBlueChannel
+from moxa_persona.channels.sendblue import SendBlueChannel
 
 channel = SendBlueChannel(
     api_key_id="YOUR_API_KEY_ID",         # or SENDBLUE_API_KEY_ID env var
@@ -538,7 +538,7 @@ If `ready` is `false`, the Messaging tab shows a "Disconnected" badge with a "Re
 ### Connecting
 
 ```python title="whatsapp_connect.py"
-from ultron.channels.whatsapp_baileys import WhatsAppBaileysChannel
+from moxa_persona.channels.whatsapp_baileys import WhatsAppBaileysChannel
 
 channel = WhatsAppBaileysChannel(
     assistant_name="Ultron",           # (1)!
@@ -555,8 +555,8 @@ On first connection, the bridge will print a QR code to the terminal. Scan it wi
 ### Receiving Messages
 
 ```python title="whatsapp_receive.py"
-from ultron.channels._stubs import ChannelMessage
-from ultron.channels.whatsapp_baileys import WhatsAppBaileysChannel
+from moxa_persona.channels._stubs import ChannelMessage
+from moxa_persona.channels.whatsapp_baileys import WhatsAppBaileysChannel
 
 channel = WhatsAppBaileysChannel()
 

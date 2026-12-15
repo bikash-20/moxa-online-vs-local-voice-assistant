@@ -115,7 +115,7 @@ H100/H200 validation artifacts for the published repos.
 Model support metadata lives in:
 
 ```text
-src/ultron/mining/_models.py
+src/moxa_persona/mining/_models.py
 ```
 
 `ultron mine models` renders that registry. Planned models are visible to users

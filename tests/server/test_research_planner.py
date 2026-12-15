@@ -7,9 +7,9 @@ from types import SimpleNamespace
 
 import pytest
 
-from ultron.agents.research_loop import DEFAULT_PLANNER_MODEL
-from ultron.core.config import UltronConfig
-from ultron.server import research_router
+from moxa_persona.agents.research_loop import DEFAULT_PLANNER_MODEL
+from moxa_persona.core.config import UltronConfig
+from moxa_persona.server import research_router
 
 
 class _DummyEngine:

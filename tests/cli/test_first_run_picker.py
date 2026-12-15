@@ -6,10 +6,10 @@ from unittest.mock import MagicMock, patch
 
 import pytest
 
-from ultron.cli._first_run import check_and_route
-from ultron.cli.chat_cmd import chat as chat_cmd
-from ultron.cli.init_cmd import init as init_cmd
-from ultron.core import config as _cfg
+from moxa_persona.cli._first_run import check_and_route
+from moxa_persona.cli.chat_cmd import chat as chat_cmd
+from moxa_persona.cli.init_cmd import init as init_cmd
+from moxa_persona.core import config as _cfg
 
 
 @pytest.fixture()

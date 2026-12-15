@@ -42,7 +42,7 @@ export type OrbFrame = {
   /** seconds since the wake word / the finished reply, or Infinity */
   sinceWake: number;
   sinceDone: number;
-  /** accent colour '#rrggbb'; the orb is drawn red and hue-shifted to it */
+  /** accent colour '#rrggbb'; drawn in native warm chocolate-caramel and hue-shifted if another accent is picked */
   accent: string;
 };
 
@@ -237,8 +237,9 @@ uniform vec2 uHue;     // cos / sin of the hue turn toward the accent colour
 out vec4 o;
 
 vec3 ramp(float v) {
-  const vec3 c0 = vec3(0.0), c1 = vec3(70.0, 3.0, 6.0), c2 = vec3(190.0, 16.0, 18.0),
-             c3 = vec3(255.0, 60.0, 40.0), c4 = vec3(255.0, 150.0, 110.0), c5 = vec3(255.0, 238.0, 228.0);
+  // Rich molten dark chocolate -> roasted cocoa -> warm caramel -> creamy ivory core
+  const vec3 c0 = vec3(0.0), c1 = vec3(58.0, 30.0, 14.0), c2 = vec3(142.0, 82.0, 42.0),
+             c3 = vec3(216.0, 146.0, 84.0), c4 = vec3(246.0, 204.0, 152.0), c5 = vec3(255.0, 248.0, 236.0);
   if (v < 0.18) return mix(c0, c1, v / 0.18);
   if (v < 0.42) return mix(c1, c2, (v - 0.18) / 0.24);
   if (v < 0.68) return mix(c2, c3, (v - 0.42) / 0.26);
@@ -268,14 +269,14 @@ vec3 colorAt(vec2 p) {
   float v = 1.0 - exp(-I * 0.55 * (1.0 + 1.3 * uHeat));
   vec3 rgb = ramp(v);
   float rimI = A.b * 1.4 + M.b * 3.0;
-  rgb += (1.0 - exp(-rimI * 0.35)) * vec3(205.0, 18.0, 42.0);
+  rgb += (1.0 - exp(-rimI * 0.35)) * vec3(178.0, 108.0, 56.0);
   float eI = A.a * 2.2 + M.a * 1.8;
-  rgb += (1.0 - exp(-eI * 0.45)) * vec3(255.0, 165.0, 55.0);
-  rgb += (1.0 - exp(-eI * 0.10)) * vec3(120.0, 110.0, 80.0);
+  rgb += (1.0 - exp(-eI * 0.45)) * vec3(248.0, 194.0, 118.0);
+  rgb += (1.0 - exp(-eI * 0.10)) * vec3(136.0, 112.0, 84.0);
   float dist = sqrt(dot(d, d));
-  rgb += (shockAt(dist, uWakeU, 1.0) + shockAt(dist, uDoneU, 1.3)) * vec3(255.0, 110.0, 90.0);
+  rgb += (shockAt(dist, uWakeU, 1.0) + shockAt(dist, uDoneU, 1.3)) * vec3(246.0, 198.0, 138.0);
   float haze = exp(-rr2 / 2.4);
-  rgb += vec3(28.0 * haze * (1.0 + 0.6 * uAmp + 0.8 * uHeat), 2.0 * haze + 6.0 * uHeat * haze, 4.0 * haze);
+  rgb += vec3(32.0 * haze * (1.0 + 0.55 * uAmp + 0.7 * uHeat), 18.0 * haze + 8.0 * uHeat * haze, 9.0 * haze);
   return rgb;
 }
 
@@ -338,7 +339,7 @@ export function hueAngle(hex: string): number {
   const q = 0.211 * r - 0.523 * g + 0.312 * b;
   return Math.atan2(q, i);
 }
-const ULTRON_RED_HUE = hueAngle('#ff2a1f');
+const MOXA_CHOCOLATE_HUE = hueAngle('#dda168');
 
 type Target = { fb: WebGLFramebuffer; tex: WebGLTexture; w: number; h: number };
 
@@ -708,14 +709,14 @@ export class NeuralOrb {
     bind(0, acc, 'uA');
     bind(1, halfBlur, 'uM');
     bind(2, quarterBlur, 'uW');
-    const turn = hueAngle(f.accent) - ULTRON_RED_HUE;
-    const isRed = Math.abs(Math.atan2(Math.sin(turn), Math.cos(turn))) < 0.05;
+    const turn = hueAngle(f.accent) - MOXA_CHOCOLATE_HUE;
+    const isNative = Math.abs(Math.atan2(Math.sin(turn), Math.cos(turn))) < 0.05;
     this.set(cp, {
       uRes: [S, S], uC: [C, C], uR: R, uSC: SC, uHeat: heat, uBreathe: breathe, uAmp: amp,
       uCore: p('core') + 1.4 * amp + 2.5 * flash, uGlitch: p('glitch'), uTime: t,
       uWakeU: f.sinceWake >= 0 && f.sinceWake <= 0.9 ? f.sinceWake / 0.9 : -1,
       uDoneU: sd >= 0 && sd <= 0.9 ? sd / 0.9 : -1,
-      uHue: isRed ? [1, 0] : [Math.cos(turn), Math.sin(turn)],
+      uHue: isNative ? [1, 0] : [Math.cos(turn), Math.sin(turn)],
     });
     gl.bindVertexArray(this.quadVao);
     gl.drawArrays(gl.TRIANGLES, 0, 3);

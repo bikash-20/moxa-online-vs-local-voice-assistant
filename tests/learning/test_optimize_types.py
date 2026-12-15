@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from ultron.learning.optimize.types import (
+from moxa_persona.learning.optimize.types import (
     OptimizationRun,
     SampleScore,
     SearchDimension,
@@ -11,7 +11,7 @@ from ultron.learning.optimize.types import (
     TrialFeedback,
     TrialResult,
 )
-from ultron.recipes.loader import Recipe
+from moxa_persona.recipes.loader import Recipe
 
 # ---------------------------------------------------------------------------
 # SearchDimension

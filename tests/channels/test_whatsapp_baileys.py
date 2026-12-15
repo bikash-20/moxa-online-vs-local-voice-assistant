@@ -9,10 +9,10 @@ from unittest.mock import MagicMock, patch
 
 import pytest
 
-from ultron.channels._stubs import ChannelMessage, ChannelStatus
-from ultron.channels.whatsapp_baileys import WhatsAppBaileysChannel
-from ultron.core.events import EventBus, EventType
-from ultron.core.registry import ChannelRegistry
+from moxa_persona.channels._stubs import ChannelMessage, ChannelStatus
+from moxa_persona.channels.whatsapp_baileys import WhatsAppBaileysChannel
+from moxa_persona.core.events import EventBus, EventType
+from moxa_persona.core.registry import ChannelRegistry
 
 
 @pytest.fixture(autouse=True)

@@ -5,7 +5,7 @@ from __future__ import annotations
 import textwrap
 from pathlib import Path
 
-from ultron.skills.index import SkillIndex
+from moxa_persona.skills.index import SkillIndex
 
 
 class TestSkillIndex:

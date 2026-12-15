@@ -4,8 +4,8 @@ from __future__ import annotations
 
 import pytest
 
-from ultron.learning._stubs import RoutingContext
-from ultron.learning.routing.heuristic_reward import HeuristicRewardFunction
+from moxa_persona.learning._stubs import RoutingContext
+from moxa_persona.learning.routing.heuristic_reward import HeuristicRewardFunction
 
 
 class TestHeuristicRewardFunction:

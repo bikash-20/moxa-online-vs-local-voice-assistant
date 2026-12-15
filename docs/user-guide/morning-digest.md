@@ -34,7 +34,7 @@ default_model = "qwen3.5:9b"
 enabled = true
 schedule = "0 6 * * *"          # 6 AM daily (cron syntax)
 timezone = "America/Los_Angeles"
-persona = "ultron"
+persona = "moxa_persona"
 honorific = "sir"               # or "ma'am", "boss", etc.
 tts_backend = "cartesia"        # or "openai"
 voice_id = "c8f7835e-28a3-4f0c-80d7-c1302ac62aae"  # Alistair (British male)
@@ -170,7 +170,7 @@ For example: `CARTESIA_MODEL=sonic-3.5 ultron digest --fresh`.
 
 ### Persona
 
-The `persona` field loads a prompt file from `configs/ultron/prompts/personas/{name}.md`. The default `ultron` persona delivers briefings with dry British wit, prioritizes urgent items, and interprets health data as trends rather than raw numbers.
+The `persona` field loads a prompt file from `configs/moxa_persona/prompts/personas/{name}.md`. The default `ultron` persona delivers briefings with dry British wit, prioritizes urgent items, and interprets health data as trends rather than raw numbers.
 
 To create a custom persona, add a new `.md` file in the personas directory.
 

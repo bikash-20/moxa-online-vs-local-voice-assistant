@@ -7,9 +7,9 @@ import tempfile
 
 import pytest
 
-from ultron.mcp.server import MCPServer
-from ultron.tools.storage._stubs import MemoryBackend, RetrievalResult
-from ultron.tools.storage_tools import (
+from moxa_persona.mcp.server import MCPServer
+from moxa_persona.tools.storage._stubs import MemoryBackend, RetrievalResult
+from moxa_persona.tools.storage_tools import (
     MemoryIndexTool,
     MemoryRetrieveTool,
     MemorySearchTool,
@@ -225,7 +225,7 @@ class TestMemoryIndexTool:
 class TestStorageToolsRegistration:
     def test_storage_tools_importable(self):
         """All storage tools are importable and instantiable."""
-        from ultron.tools.storage_tools import (
+        from moxa_persona.tools.storage_tools import (
             MemoryIndexTool,
             MemoryRetrieveTool,
             MemorySearchTool,
@@ -241,7 +241,7 @@ class TestStorageToolsRegistration:
     def test_auto_discover_finds_storage_tools(self):
         """MCPServer auto-discovery finds storage tools."""
         server = MCPServer()
-        from ultron.mcp.protocol import MCPRequest
+        from moxa_persona.mcp.protocol import MCPRequest
 
         req = MCPRequest(method="tools/list", id=1)
         resp = server.handle(req)

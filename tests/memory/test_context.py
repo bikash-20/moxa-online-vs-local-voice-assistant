@@ -5,16 +5,16 @@ from __future__ import annotations
 import uuid
 from typing import Any, Dict, List, Optional
 
-from ultron.core.events import EventBus, EventType
-from ultron.core.types import Message, Role
-from ultron.memory.store import (
+from moxa_persona.core.events import EventBus, EventType
+from moxa_persona.core.types import Message, Role
+from moxa_persona.memory.store import (
     TRUST_AUTO,
     TRUST_TRUSTED,
     TRUST_UNTRUSTED,
     Fact,
 )
-from ultron.tools.storage._stubs import MemoryBackend, RetrievalResult
-from ultron.tools.storage.context import (
+from moxa_persona.tools.storage._stubs import MemoryBackend, RetrievalResult
+from moxa_persona.tools.storage.context import (
     ContextConfig,
     build_context_message,
     format_context,
@@ -359,7 +359,7 @@ def test_inject_context_publishes_event():
     backend = _FakeMemory(results)
     messages = [Message(role=Role.USER, content="hello")]
 
-    import ultron.tools.storage.context as mod
+    import moxa_persona.tools.storage.context as mod
 
     original = mod.get_event_bus
     mod.get_event_bus = lambda: bus

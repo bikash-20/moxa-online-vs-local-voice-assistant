@@ -1105,8 +1105,8 @@ The `default_tools` name still works via a backward-compatible property.
 You can configure Ultron entirely from Python without a TOML file:
 
 ```python
-from ultron import Ultron
-from ultron.core.config import (
+from moxa_persona import Ultron
+from moxa_persona.core.config import (
     AgentConfig,
     EngineConfig,
     IntelligenceConfig,

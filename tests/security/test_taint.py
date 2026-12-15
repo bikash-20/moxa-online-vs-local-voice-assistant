@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import pytest
 
-from ultron.security.taint import (
+from moxa_persona.security.taint import (
     SINK_POLICY,
     TaintLabel,
     TaintSet,

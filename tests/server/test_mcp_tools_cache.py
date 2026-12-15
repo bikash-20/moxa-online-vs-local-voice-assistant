@@ -49,10 +49,10 @@ def _make_adapter(name: str) -> MagicMock:
 # ---------------------------------------------------------------------------
 
 
-@patch("ultron.core.config.load_config")
+@patch("moxa_persona.core.config.load_config")
 def test_returns_tools_from_mcp_server(mock_load_config: MagicMock):
     """With a mocked MCP server, discovered tools are returned."""
-    from ultron.server.agent_manager_routes import _get_mcp_tools
+    from moxa_persona.server.agent_manager_routes import _get_mcp_tools
 
     server_cfg = [{"name": "test-server", "url": "http://localhost:9999"}]
     mock_load_config.return_value = _make_config(
@@ -62,9 +62,9 @@ def test_returns_tools_from_mcp_server(mock_load_config: MagicMock):
     mock_adapter = _make_adapter("get_weather")
 
     with (
-        patch("ultron.mcp.transport.StreamableHTTPTransport"),
-        patch("ultron.mcp.client.MCPClient"),
-        patch("ultron.tools.mcp_adapter.MCPToolProvider") as MockProvider,
+        patch("moxa_persona.mcp.transport.StreamableHTTPTransport"),
+        patch("moxa_persona.mcp.client.MCPClient"),
+        patch("moxa_persona.tools.mcp_adapter.MCPToolProvider") as MockProvider,
     ):
         MockProvider.return_value.discover.return_value = [mock_adapter]
 
@@ -76,13 +76,13 @@ def test_returns_tools_from_mcp_server(mock_load_config: MagicMock):
     assert "get_weather" in adapters
 
 
-@patch("ultron.core.config.load_config")
+@patch("moxa_persona.core.config.load_config")
 def test_returns_tools_from_external_mcp_file(
     mock_load_config: MagicMock, tmp_path: Path
 ):
     """Managed-agent discovery uses the same file-backed config semantics."""
 
-    from ultron.server.agent_manager_routes import _get_mcp_tools
+    from moxa_persona.server.agent_manager_routes import _get_mcp_tools
 
     server_file = tmp_path / "mcp-servers.json"
     server_file.write_text(
@@ -95,9 +95,9 @@ def test_returns_tools_from_external_mcp_file(
     mock_adapter = _make_adapter("file_tool")
 
     with (
-        patch("ultron.mcp.transport.StreamableHTTPTransport"),
-        patch("ultron.mcp.client.MCPClient"),
-        patch("ultron.tools.mcp_adapter.MCPToolProvider") as provider,
+        patch("moxa_persona.mcp.transport.StreamableHTTPTransport"),
+        patch("moxa_persona.mcp.client.MCPClient"),
+        patch("moxa_persona.tools.mcp_adapter.MCPToolProvider") as provider,
     ):
         provider.return_value.discover.return_value = [mock_adapter]
         tools, adapters = _get_mcp_tools(_FakeAppState())
@@ -106,10 +106,10 @@ def test_returns_tools_from_external_mcp_file(
     assert adapters == {"file_tool": mock_adapter}
 
 
-@patch("ultron.core.config.load_config")
+@patch("moxa_persona.core.config.load_config")
 def test_caches_successful_discovery(mock_load_config: MagicMock):
     """Second call returns cached result without re-discovering."""
-    from ultron.server.agent_manager_routes import _get_mcp_tools
+    from moxa_persona.server.agent_manager_routes import _get_mcp_tools
 
     server_cfg = [{"name": "test-server", "url": "http://localhost:9999"}]
     mock_load_config.return_value = _make_config(
@@ -119,9 +119,9 @@ def test_caches_successful_discovery(mock_load_config: MagicMock):
     mock_adapter = _make_adapter("cached_tool")
 
     with (
-        patch("ultron.mcp.transport.StreamableHTTPTransport"),
-        patch("ultron.mcp.client.MCPClient"),
-        patch("ultron.tools.mcp_adapter.MCPToolProvider") as MockProvider,
+        patch("moxa_persona.mcp.transport.StreamableHTTPTransport"),
+        patch("moxa_persona.mcp.client.MCPClient"),
+        patch("moxa_persona.tools.mcp_adapter.MCPToolProvider") as MockProvider,
     ):
         MockProvider.return_value.discover.return_value = [mock_adapter]
 
@@ -138,10 +138,10 @@ def test_caches_successful_discovery(mock_load_config: MagicMock):
         assert MockProvider.return_value.discover.call_count == discover_call_count
 
 
-@patch("ultron.core.config.load_config")
+@patch("moxa_persona.core.config.load_config")
 def test_does_not_cache_empty_results(mock_load_config: MagicMock):
     """Failed/empty discovery is not cached so it can be retried."""
-    from ultron.server.agent_manager_routes import _get_mcp_tools
+    from moxa_persona.server.agent_manager_routes import _get_mcp_tools
 
     server_cfg = [{"name": "failing-server", "url": "http://localhost:9999"}]
     mock_load_config.return_value = _make_config(
@@ -149,9 +149,9 @@ def test_does_not_cache_empty_results(mock_load_config: MagicMock):
     )
 
     with (
-        patch("ultron.mcp.transport.StreamableHTTPTransport"),
-        patch("ultron.mcp.client.MCPClient") as MockClient,
-        patch("ultron.tools.mcp_adapter.MCPToolProvider") as MockProvider,
+        patch("moxa_persona.mcp.transport.StreamableHTTPTransport"),
+        patch("moxa_persona.mcp.client.MCPClient") as MockClient,
+        patch("moxa_persona.tools.mcp_adapter.MCPToolProvider") as MockProvider,
     ):
         # First call: discovery returns empty
         MockProvider.return_value.discover.return_value = []
@@ -174,10 +174,10 @@ def test_does_not_cache_empty_results(mock_load_config: MagicMock):
         assert tools2[0]["function"]["name"] == "retry_tool"
 
 
-@patch("ultron.core.config.load_config")
+@patch("moxa_persona.core.config.load_config")
 def test_handles_config_load_failure(mock_load_config: MagicMock):
     """Config load failure returns empty, no crash."""
-    from ultron.server.agent_manager_routes import _get_mcp_tools
+    from moxa_persona.server.agent_manager_routes import _get_mcp_tools
 
     mock_load_config.side_effect = RuntimeError("config broken")
 
@@ -188,11 +188,11 @@ def test_handles_config_load_failure(mock_load_config: MagicMock):
     assert adapters == {}
 
 
-@patch("ultron.core.config.load_config")
+@patch("moxa_persona.core.config.load_config")
 def test_uses_preloaded_full_system_pool(mock_load_config: MagicMock):
     """Server and scheduled paths reuse one unfiltered MCP discovery."""
 
-    from ultron.server.agent_manager_routes import _get_mcp_tools
+    from moxa_persona.server.agent_manager_routes import _get_mcp_tools
 
     adapter = _make_adapter("preloaded_tool")
     app_state = _FakeAppState()
@@ -205,11 +205,11 @@ def test_uses_preloaded_full_system_pool(mock_load_config: MagicMock):
     assert adapters == {"preloaded_tool": adapter}
 
 
-@patch("ultron.core.config.load_config")
+@patch("moxa_persona.core.config.load_config")
 def test_preloaded_duplicate_names_are_first_wins(mock_load_config: MagicMock):
     """SSE and executor paths choose the same adapter on name collisions."""
 
-    from ultron.server.agent_manager_routes import _get_mcp_tools
+    from moxa_persona.server.agent_manager_routes import _get_mcp_tools
 
     first = _make_adapter("duplicate")
     second = _make_adapter("duplicate")
@@ -228,9 +228,9 @@ def test_app_shutdown_stops_scheduler_before_closing_shared_mcp_clients() -> Non
 
     from fastapi.testclient import TestClient
 
-    from ultron.core.config import UltronConfig
-    from ultron.server.agent_manager_routes import _start_managed_worker
-    from ultron.server.app import create_app
+    from moxa_persona.core.config import UltronConfig
+    from moxa_persona.server.agent_manager_routes import _start_managed_worker
+    from moxa_persona.server.app import create_app
 
     events: list[str] = []
     release_worker = threading.Event()
@@ -302,12 +302,12 @@ def test_shutdown_interrupts_mcp_client_during_lazy_initialization() -> None:
 
     from fastapi.testclient import TestClient
 
-    from ultron.core.config import UltronConfig
-    from ultron.server.agent_manager_routes import (
+    from moxa_persona.core.config import UltronConfig
+    from moxa_persona.server.agent_manager_routes import (
         _get_mcp_tools,
         _start_managed_worker,
     )
-    from ultron.server.app import create_app
+    from moxa_persona.server.app import create_app
 
     initialize_started = threading.Event()
     initialize_released = threading.Event()
@@ -345,9 +345,9 @@ def test_shutdown_interrupts_mcp_client_during_lazy_initialization() -> None:
             discovery_finished.set()
 
     with (
-        patch("ultron.core.config.load_config", return_value=mcp_config),
-        patch("ultron.mcp.transport.StreamableHTTPTransport"),
-        patch("ultron.mcp.client.MCPClient", return_value=client),
+        patch("moxa_persona.core.config.load_config", return_value=mcp_config),
+        patch("moxa_persona.mcp.transport.StreamableHTTPTransport"),
+        patch("moxa_persona.mcp.client.MCPClient", return_value=client),
     ):
         _start_managed_worker(
             app.state,
@@ -372,9 +372,9 @@ def test_app_shutdown_closes_lazily_created_memory_backend(monkeypatch) -> None:
 
     from fastapi.testclient import TestClient
 
-    from ultron.core.config import UltronConfig
-    from ultron.server import agent_manager_routes as routes
-    from ultron.server.app import create_app
+    from moxa_persona.core.config import UltronConfig
+    from moxa_persona.server import agent_manager_routes as routes
+    from moxa_persona.server.app import create_app
 
     backend = MagicMock()
     monkeypatch.setattr(routes, "_resolve_memory_backend", lambda config: backend)
@@ -398,9 +398,9 @@ def test_app_shutdown_keeps_owned_memory_open_for_live_worker(monkeypatch) -> No
 
     from fastapi.testclient import TestClient
 
-    from ultron.core.config import UltronConfig
-    from ultron.server import app as app_module
-    from ultron.server.agent_manager_routes import _start_managed_worker
+    from moxa_persona.core.config import UltronConfig
+    from moxa_persona.server import app as app_module
+    from moxa_persona.server.agent_manager_routes import _start_managed_worker
 
     monkeypatch.setattr(app_module, "_MANAGED_SHUTDOWN_GRACE_SECONDS", 0.01)
     monkeypatch.setattr(app_module, "_MANAGED_SHUTDOWN_DRAIN_SECONDS", 0.01)
@@ -462,8 +462,8 @@ def test_app_shutdown_leaves_borrowed_memory_backend_open() -> None:
 
     from fastapi.testclient import TestClient
 
-    from ultron.core.config import UltronConfig
-    from ultron.server.app import create_app
+    from moxa_persona.core.config import UltronConfig
+    from moxa_persona.server.app import create_app
 
     backend = MagicMock()
     config = UltronConfig()

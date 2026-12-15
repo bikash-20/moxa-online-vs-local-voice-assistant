@@ -6,8 +6,8 @@ import httpx
 import pytest
 import respx
 
-from ultron.core.types import Message, Role
-from ultron.engine.openai_compat_engines import (
+from moxa_persona.core.types import Message, Role
+from moxa_persona.engine.openai_compat_engines import (
     OpenAICompatEngine,
     VLLMEngine,
     normalize_openai_base_url,

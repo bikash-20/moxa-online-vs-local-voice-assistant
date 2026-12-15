@@ -90,7 +90,7 @@ All agents extend the abstract `BaseAgent` class.
 
 ```python
 from abc import ABC, abstractmethod
-from ultron.agents._stubs import AgentContext, AgentResult
+from moxa_persona.agents._stubs import AgentContext, AgentResult
 
 class BaseAgent(ABC):
     agent_id: str
@@ -233,7 +233,7 @@ Models may also return one complete JSON object, optionally inside a JSON code f
 **When to use:** For queries that benefit from explicit step-by-step reasoning with tool use, where you want visibility into the agent's thought process.
 
 !!! note "Backward compatibility"
-    The registry alias `"react"` maps to `NativeReActAgent`. The old import `from ultron.agents.react import ReActAgent` also still works.
+    The registry alias `"react"` maps to `NativeReActAgent`. The old import `from moxa_persona.agents.react import ReActAgent` also still works.
 
 ---
 
@@ -358,7 +358,7 @@ ultron ask --agent openhands "Fix the bug in test_utils.py"
 ### Via Python SDK
 
 ```python
-from ultron import Ultron
+from moxa_persona import Ultron
 
 j = Ultron()
 
@@ -428,7 +428,7 @@ The `ClaudeCodeAgent` wraps the `@anthropic-ai/claude-agent-sdk` package via a b
 **When to use:** For software engineering tasks where the Claude Agent SDK's built-in tools (code editing, bash execution, file operations) provide capabilities beyond what Ultron tool-calling agents support.
 
 ```python
-from ultron.agents.claude_code import ClaudeCodeAgent
+from moxa_persona.agents.claude_code import ClaudeCodeAgent
 
 agent = ClaudeCodeAgent(
     engine=None,          # not used
@@ -481,7 +481,7 @@ The `OpenCodeAgent` delegates coding tasks to [opencode](https://opencode.ai), t
 | `timeout`           | `int`             | `600`            | HTTP timeout in seconds                                  |
 
 ```python
-from ultron.agents.opencode import OpenCodeAgent
+from moxa_persona.agents.opencode import OpenCodeAgent
 
 agent = OpenCodeAgent(engine, "qwen3:8b", workspace="/path/to/project", agent="build")
 result = agent.run("Add type hints to utils.py and run the tests")
@@ -541,7 +541,7 @@ The `OperativeAgent` is a persistent, scheduled autonomous agent with built-in s
 **When to use:** For autonomous agents that run on a schedule (e.g., via `TaskScheduler`) and need to maintain state between invocations. The agent automatically manages session history and state persistence across ticks.
 
 ```python
-from ultron.agents.operative import OperativeAgent
+from moxa_persona.agents.operative import OperativeAgent
 
 agent = OperativeAgent(
     engine,
@@ -629,7 +629,7 @@ The `MonitorOperativeAgent` is a long-horizon agent with four configurable strat
 **When to use:** For long-horizon benchmark evaluation and complex multi-step tasks that benefit from configurable strategies for memory management, context compression, and task decomposition. Particularly useful for benchmarks like GAIA, FRAMES, and LifelongAgent where strategy selection impacts performance.
 
 ```python
-from ultron.agents.monitor_operative import MonitorOperativeAgent
+from moxa_persona.agents.monitor_operative import MonitorOperativeAgent
 
 agent = MonitorOperativeAgent(
     engine,
@@ -680,8 +680,8 @@ See also the [`ContainerRunner`](#containerrunner) reference below, which manage
 | `bus`                  | `EventBus`        | `None`       | Event bus for telemetry                           |
 
 ```python
-from ultron.sandbox import ContainerRunner, SandboxedAgent
-from ultron.agents.simple import SimpleAgent
+from moxa_persona.sandbox import ContainerRunner, SandboxedAgent
+from moxa_persona.agents.simple import SimpleAgent
 
 runner = ContainerRunner(
     image="openjarvis-sandbox:latest",
@@ -737,7 +737,7 @@ If `mount_allowlist_path` is not set, no root restriction is applied. Blocked pa
 Agents are registered via the `@AgentRegistry.register()` decorator. This makes them discoverable by name at runtime:
 
 ```python
-from ultron.core.registry import AgentRegistry
+from moxa_persona.core.registry import AgentRegistry
 
 # Check if an agent is registered
 AgentRegistry.contains("orchestrator")  # True

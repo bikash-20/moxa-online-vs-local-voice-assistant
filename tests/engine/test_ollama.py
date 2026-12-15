@@ -15,10 +15,10 @@ except ImportError:  # respx is an optional test-only dep; the async MockTranspo
     respx = None  # type: ignore[assignment]  # pins below run without it.
     _HAS_RESPX = False
 
-from ultron.core.registry import EngineRegistry
-from ultron.core.types import Message, Role
-from ultron.engine._base import EngineConnectionError
-from ultron.engine.ollama import OllamaEngine, _is_control_token_only_args
+from moxa_persona.core.registry import EngineRegistry
+from moxa_persona.core.types import Message, Role
+from moxa_persona.engine._base import EngineConnectionError
+from moxa_persona.engine.ollama import OllamaEngine, _is_control_token_only_args
 
 # respx-backed tests exercise the SYNC client paths (generate/list_models/health)
 # and the respx-driven stream tests; they skip cleanly when respx is absent. The

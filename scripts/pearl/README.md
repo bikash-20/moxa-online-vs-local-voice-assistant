@@ -6,6 +6,6 @@ model enablement or validation but are not part of the Ultron runtime.
 - `model_converter.py` creates experimental Pearl-compatible staging
   checkpoints from raw Hugging Face safetensors models.
 
-Keep user-facing mining commands in `src/ultron/cli/` and runtime provider
-code in `src/ultron/mining/`. Scripts here should be explicit operational
+Keep user-facing mining commands in `src/moxa_persona/cli/` and runtime provider
+code in `src/moxa_persona/mining/`. Scripts here should be explicit operational
 tools that developers run manually.

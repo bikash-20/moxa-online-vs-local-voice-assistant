@@ -67,4 +67,4 @@ WORKDIR /app
 
 LABEL openjarvis-sandbox=true
 
-ENTRYPOINT ["python", "-m", "ultron.sandbox.entrypoint"]
+ENTRYPOINT ["python", "-m", "moxa_persona.sandbox.entrypoint"]

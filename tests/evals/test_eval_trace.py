@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import pytest
 
-from ultron.evals.core.trace import QueryTrace, TurnTrace
+from moxa_persona.evals.core.trace import QueryTrace, TurnTrace
 
 
 class TestTurnTrace:

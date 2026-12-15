@@ -48,7 +48,7 @@ def main() -> None:
     args = parser.parse_args()
 
     try:
-        from ultron import Ultron
+        from moxa_persona import Ultron
     except ImportError:
         print(
             "Error: openjarvis is not installed. "

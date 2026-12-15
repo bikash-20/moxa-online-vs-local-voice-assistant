@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import pytest
 
-from ultron.telemetry.itl import compute_itl_stats
+from moxa_persona.telemetry.itl import compute_itl_stats
 
 
 class TestComputeItlStats:

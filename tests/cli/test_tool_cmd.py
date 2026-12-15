@@ -4,8 +4,8 @@ from __future__ import annotations
 
 from click.testing import CliRunner
 
-from ultron.cli import cli
-from ultron.core.registry import ToolRegistry
+from moxa_persona.cli import cli
+from moxa_persona.core.registry import ToolRegistry
 
 
 class TestToolCmd:
@@ -47,7 +47,7 @@ class TestToolCmd:
     def test_tool_inspect_known_tool(self) -> None:
         """Test that inspecting a known tool shows details."""
         # First, trigger tool registration
-        import ultron.tools  # noqa: F401
+        import moxa_persona.tools  # noqa: F401
 
         # Get a known tool name
         registered_tools = ToolRegistry.keys()
@@ -73,7 +73,7 @@ class TestToolCmd:
     def test_tool_list_with_registered_tools(self) -> None:
         """Test that tool list shows details for registered tools."""
         # Trigger tool registration
-        import ultron.tools  # noqa: F401
+        import moxa_persona.tools  # noqa: F401
 
         result = CliRunner().invoke(cli, ["tool", "list"])
         assert result.exit_code == 0
@@ -99,7 +99,7 @@ class TestToolCmd:
 
     def test_tool_inspect_with_spec_details(self) -> None:
         """Test that inspect shows full spec details for tools with specs."""
-        import ultron.tools  # noqa: F401
+        import moxa_persona.tools  # noqa: F401
 
         registered_tools = ToolRegistry.keys()
         if registered_tools:

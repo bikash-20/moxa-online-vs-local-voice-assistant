@@ -96,7 +96,7 @@ does not delete previously submitted entries from Supabase.
 
 The canonical, authoritative list with every property name and its
 type validator lives in
-[`src/ultron/analytics/events.py`](../src/ultron/analytics/events.py).
+[`src/moxa_persona/analytics/events.py`](../src/moxa_persona/analytics/events.py).
 That file is the only place new events can be added — PR review is
 the gate.
 
@@ -121,8 +121,8 @@ Backend events use a property allowlist and value-level redaction:
 
 Two independent filters run before backend event properties are sent:
 
-1. [`src/ultron/analytics/redaction.py`](../src/ultron/analytics/redaction.py) — value-level pattern matching (20+ regexes for PII).
-2. [`src/ultron/analytics/events.py`](../src/ultron/analytics/events.py) — structural allowlist (event name + property name + type validator).
+1. [`src/moxa_persona/analytics/redaction.py`](../src/moxa_persona/analytics/redaction.py) — value-level pattern matching (20+ regexes for PII).
+2. [`src/moxa_persona/analytics/events.py`](../src/moxa_persona/analytics/events.py) — structural allowlist (event name + property name + type validator).
 
 Any failure at either layer → the event or property is silently
 dropped. Tests covering the patterns: [`tests/analytics/test_redaction.py`](../tests/analytics/test_redaction.py).
@@ -163,9 +163,9 @@ previous UUID remain on the receiving service until deleted there.
 
 ## For researchers and contributors
 
-- **Adding an event**: edit `src/ultron/analytics/events.py`,
+- **Adding an event**: edit `src/moxa_persona/analytics/events.py`,
   declare the spec, then update this page. PR review enforces both.
-- **Adding a PII pattern**: edit `src/ultron/analytics/redaction.py`
+- **Adding a PII pattern**: edit `src/moxa_persona/analytics/redaction.py`
   and add a test case in `tests/analytics/test_redaction.py`.
 - **Inspecting what your install sends**: run with
   `OPENJARVIS_LOG_LEVEL=DEBUG` and grep for `Analytics`. You'll see
@@ -175,7 +175,7 @@ previous UUID remain on the receiving service until deleted there.
 
 - Local telemetry (FLOPs, energy, latency stored in
   `~/.openjarvis/telemetry.db`) is a **separate** subsystem documented
-  in [`src/ultron/telemetry/`](../src/ultron/telemetry/). It
+  in [`src/moxa_persona/telemetry/`](../src/moxa_persona/telemetry/). It
   never leaves the machine and is controlled by `[telemetry]` (not
   `[analytics]`) in `config.toml`.
 - The leaderboard / contest opt-in (`OptInModal.tsx`) is a separate,

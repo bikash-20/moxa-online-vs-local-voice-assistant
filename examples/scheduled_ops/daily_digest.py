@@ -51,7 +51,7 @@ def main(topics: str, model: str | None, engine_key: str | None) -> None:
     )
 
     try:
-        from ultron import Ultron
+        from moxa_persona import Ultron
 
         kwargs: dict[str, str | None] = {}
         if model:

@@ -6,7 +6,7 @@ from unittest.mock import MagicMock
 
 import pytest
 
-from ultron.learning.training.lora import HAS_TORCH, LoRATrainer, LoRATrainingConfig
+from moxa_persona.learning.training.lora import HAS_TORCH, LoRATrainer, LoRATrainingConfig
 
 # ---------------------------------------------------------------------------
 # Config tests (no torch required)

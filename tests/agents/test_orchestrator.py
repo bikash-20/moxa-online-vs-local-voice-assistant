@@ -8,11 +8,11 @@ from unittest.mock import MagicMock
 
 import pytest
 
-from ultron.agents._stubs import AgentContext
-from ultron.agents.orchestrator import OrchestratorAgent
-from ultron.core.events import EventBus, EventType
-from ultron.core.types import Conversation, Message, Role, ToolResult
-from ultron.tools._stubs import BaseTool, ToolSpec
+from moxa_persona.agents._stubs import AgentContext
+from moxa_persona.agents.orchestrator import OrchestratorAgent
+from moxa_persona.core.events import EventBus, EventType
+from moxa_persona.core.types import Conversation, Message, Role, ToolResult
+from moxa_persona.tools._stubs import BaseTool, ToolSpec
 
 # ---------------------------------------------------------------------------
 # Helpers

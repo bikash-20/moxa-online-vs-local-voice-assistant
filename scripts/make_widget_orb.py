@@ -1,7 +1,7 @@
 """Render the floating widget's orb from the v3 orb (frontend/src/lib/neuralOrb.ts).
 
 Needs the frontend dev server (default http://127.0.0.1:5174) and Playwright + Edge.
-Writes one looping WebP per look to src/ultron/widget_orb/; re-run after orb changes.
+Writes one looping WebP per look to src/moxa_persona/widget_orb/; re-run after orb changes.
 
     python scripts/make_widget_orb.py [vite_url]
 """

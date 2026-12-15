@@ -7,10 +7,10 @@ from pathlib import Path
 
 import pytest
 
-from ultron.connectors._stubs import Attachment, Document
-from ultron.connectors.attachment_store import AttachmentStore
-from ultron.connectors.pipeline import IngestionPipeline
-from ultron.connectors.store import KnowledgeStore
+from moxa_persona.connectors._stubs import Attachment, Document
+from moxa_persona.connectors.attachment_store import AttachmentStore
+from moxa_persona.connectors.pipeline import IngestionPipeline
+from moxa_persona.connectors.store import KnowledgeStore
 
 # ---------------------------------------------------------------------------
 # Helpers

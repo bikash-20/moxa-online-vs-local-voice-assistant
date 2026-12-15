@@ -7,7 +7,7 @@ from pathlib import Path
 
 import pytest
 
-from ultron.server.session_store import SessionStore
+from moxa_persona.server.session_store import SessionStore
 
 
 @pytest.fixture

@@ -6,13 +6,13 @@ import json
 
 import pytest
 
-from ultron.core.events import EventBus, EventType
-from ultron.core.types import ToolCall, ToolResult
-from ultron.security.audit import AuditLogger
-from ultron.security.capabilities import DEFAULT_TOOL_CAPABILITIES
-from ultron.security.types import ThreatLevel
-from ultron.tools._stubs import BaseTool, ToolExecutor, ToolSpec
-from ultron.tools.code_interpreter import CodeInterpreterTool
+from moxa_persona.core.events import EventBus, EventType
+from moxa_persona.core.types import ToolCall, ToolResult
+from moxa_persona.security.audit import AuditLogger
+from moxa_persona.security.capabilities import DEFAULT_TOOL_CAPABILITIES
+from moxa_persona.security.types import ThreatLevel
+from moxa_persona.tools._stubs import BaseTool, ToolExecutor, ToolSpec
+from moxa_persona.tools.code_interpreter import CodeInterpreterTool
 
 # ---------------------------------------------------------------------------
 # Helpers

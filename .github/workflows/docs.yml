@@ -6,13 +6,13 @@ on:
     paths:
       - "docs/**"
       - "mkdocs.yml"
-      - "src/ultron/**"
+      - "src/moxa_persona/**"
   pull_request:
     branches: [main]
     paths:
       - "docs/**"
       - "mkdocs.yml"
-      - "src/ultron/**"
+      - "src/moxa_persona/**"
   workflow_dispatch:
 
 permissions:

@@ -136,8 +136,8 @@ uv run python examples/scheduled_ops/gym_scheduler.py \
 The equivalent Python code:
 
 ```python title="Programmatic task registration"
-from ultron.scheduler import TaskScheduler
-from ultron.scheduler.store import SchedulerStore
+from moxa_persona.scheduler import TaskScheduler
+from moxa_persona.scheduler.store import SchedulerStore
 
 store = SchedulerStore()
 scheduler = TaskScheduler(store)
@@ -160,7 +160,7 @@ print(f"Next run:        {task.next_run}")
 The digest script is the simplest of the three. It builds a date-stamped prompt and passes it to an orchestrator with `web_search` and `think`:
 
 ```python title="examples/scheduled_ops/daily_digest.py" hl_lines="5 6 7 8"
-from ultron import Ultron
+from moxa_persona import Ultron
 
 j = Ultron()  # uses defaults from ~/.openjarvis/config.toml
 response = j.ask(
@@ -185,7 +185,7 @@ uv run python examples/scheduled_ops/daily_digest.py \
 Or add channel output inside the script:
 
 ```python title="In-script channel output"
-from ultron.channels import ChannelRegistry
+from moxa_persona.channels import ChannelRegistry
 
 channel = ChannelRegistry.create("slack", webhook_url="https://hooks.slack.com/...")
 channel.send(response)

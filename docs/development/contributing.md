@@ -170,10 +170,10 @@ docstrings with the NumPy docstring style.
 
 ## Project Structure
 
-The source code is organized under `src/ultron/`:
+The source code is organized under `src/moxa_persona/`:
 
 ```
-src/ultron/
+src/moxa_persona/
     __init__.py                 # Package root, __version__
     sdk.py                      # Ultron class — high-level Python SDK
 
@@ -288,7 +288,7 @@ implementations are added by decorating a class -- no factory modifications
 needed:
 
 ```python
-from ultron.core.registry import EngineRegistry
+from moxa_persona.core.registry import EngineRegistry
 
 @EngineRegistry.register("my_engine")
 class MyEngine(InferenceEngine):
@@ -315,7 +315,7 @@ pattern to fail gracefully when deps are not installed:
 ```python
 # In __init__.py — import to trigger registration
 try:
-    import ultron.memory.faiss_backend  # noqa: F401
+    import moxa_persona.memory.faiss_backend  # noqa: F401
 except ImportError:
     pass
 ```
@@ -359,7 +359,7 @@ class BenchmarkResult:
 
 ### Import Style
 
-- Absolute imports only (`from ultron.core.registry import ...`)
+- Absolute imports only (`from moxa_persona.core.registry import ...`)
 - Sort imports with `ruff` (isort rules enabled)
 - Place `from __future__ import annotations` as the first import
 

@@ -8,13 +8,13 @@ from __future__ import annotations
 
 from unittest.mock import MagicMock, patch
 
-from ultron.agents.digest_store import DigestStore
-from ultron.core.types import ToolResult
+from moxa_persona.agents.digest_store import DigestStore
+from moxa_persona.core.types import ToolResult
 
 
 def test_full_digest_pipeline(tmp_path):
     """Verify collect -> synthesize -> TTS -> store -> retrieve."""
-    from ultron.agents.morning_digest import MorningDigestAgent
+    from moxa_persona.agents.morning_digest import MorningDigestAgent
 
     # Mock engine returns a narrative
     mock_engine = MagicMock()

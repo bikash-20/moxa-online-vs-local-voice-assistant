@@ -6,10 +6,10 @@ from unittest.mock import MagicMock
 
 import pytest
 
-from ultron.agents._stubs import AgentContext, AgentResult
-from ultron.core.events import EventBus, EventType
-from ultron.core.registry import AgentRegistry, ToolRegistry
-from ultron.core.types import (
+from moxa_persona.agents._stubs import AgentContext, AgentResult
+from moxa_persona.core.events import EventBus, EventType
+from moxa_persona.core.registry import AgentRegistry, ToolRegistry
+from moxa_persona.core.types import (
     Conversation,
     Message,
     Role,
@@ -22,10 +22,10 @@ from ultron.core.types import (
 
 def _register_all():
     """Ensure agents and tools are registered."""
-    from ultron.agents.native_openhands import NativeOpenHandsAgent
-    from ultron.agents.native_react import NativeReActAgent
-    from ultron.tools.calculator import CalculatorTool
-    from ultron.tools.think import ThinkTool
+    from moxa_persona.agents.native_openhands import NativeOpenHandsAgent
+    from moxa_persona.agents.native_react import NativeReActAgent
+    from moxa_persona.tools.calculator import CalculatorTool
+    from moxa_persona.tools.think import ThinkTool
 
     for key, cls in [
         ("native_react", NativeReActAgent),
@@ -78,8 +78,8 @@ class TestReActPipeline:
 
     def test_react_with_calculator_e2e(self):
         _register_all()
-        from ultron.agents.native_react import NativeReActAgent
-        from ultron.tools.calculator import CalculatorTool
+        from moxa_persona.agents.native_react import NativeReActAgent
+        from moxa_persona.tools.calculator import CalculatorTool
 
         responses = [
             _simple_response(
@@ -107,8 +107,8 @@ class TestReActPipeline:
 
     def test_react_with_think_tool(self):
         _register_all()
-        from ultron.agents.native_react import NativeReActAgent
-        from ultron.tools.think import ThinkTool
+        from moxa_persona.agents.native_react import NativeReActAgent
+        from moxa_persona.tools.think import ThinkTool
 
         responses = [
             _simple_response(
@@ -133,7 +133,7 @@ class TestReActPipeline:
     def test_react_direct_answer(self):
         """ReAct returns immediately when no tool use is needed."""
         _register_all()
-        from ultron.agents.native_react import NativeReActAgent
+        from moxa_persona.agents.native_react import NativeReActAgent
 
         engine = _make_engine(
             _simple_response("Thought: This is simple.\nFinal Answer: Hello!")
@@ -150,7 +150,7 @@ class TestReActPipeline:
         not by agents directly.
         """
         _register_all()
-        from ultron.agents.native_react import NativeReActAgent
+        from moxa_persona.agents.native_react import NativeReActAgent
 
         engine = _make_engine(_simple_response("Thought: done.\nFinal Answer: ok"))
         bus = EventBus(record_history=True)
@@ -176,8 +176,8 @@ class TestOpenHandsPipeline:
 
     def test_openhands_code_execution_e2e(self):
         _register_all()
-        from ultron.agents.native_openhands import NativeOpenHandsAgent
-        from ultron.tools.code_interpreter import (
+        from moxa_persona.agents.native_openhands import NativeOpenHandsAgent
+        from moxa_persona.tools.code_interpreter import (
             CodeInterpreterTool,
         )
 
@@ -208,7 +208,7 @@ class TestOpenHandsPipeline:
     def test_openhands_direct_answer(self):
         """OpenHands returns directly when no code is needed."""
         _register_all()
-        from ultron.agents.native_openhands import NativeOpenHandsAgent
+        from moxa_persona.agents.native_openhands import NativeOpenHandsAgent
 
         engine = _make_engine(_simple_response("Hello! How can I help?"))
         agent = NativeOpenHandsAgent(engine, "test-model")
@@ -219,7 +219,7 @@ class TestOpenHandsPipeline:
     def test_openhands_event_chain(self):
         """Verify event chain through OpenHands run."""
         _register_all()
-        from ultron.agents.native_openhands import NativeOpenHandsAgent
+        from moxa_persona.agents.native_openhands import NativeOpenHandsAgent
 
         engine = _make_engine(_simple_response("Direct answer."))
         bus = EventBus(record_history=True)
@@ -244,11 +244,11 @@ class TestMCPIntegration:
     """MCP server + client with real tools."""
 
     def test_mcp_server_with_all_tools(self):
-        from ultron.mcp.client import MCPClient
-        from ultron.mcp.server import MCPServer
-        from ultron.mcp.transport import InProcessTransport
-        from ultron.tools.calculator import CalculatorTool
-        from ultron.tools.think import ThinkTool
+        from moxa_persona.mcp.client import MCPClient
+        from moxa_persona.mcp.server import MCPServer
+        from moxa_persona.mcp.transport import InProcessTransport
+        from moxa_persona.tools.calculator import CalculatorTool
+        from moxa_persona.tools.think import ThinkTool
 
         tools = [CalculatorTool(), ThinkTool()]
         server = MCPServer(tools)
@@ -283,11 +283,11 @@ class TestMCPIntegration:
         client.close()
 
     def test_mcp_unknown_tool_error(self):
-        from ultron.mcp.client import MCPClient
-        from ultron.mcp.protocol import MCPError
-        from ultron.mcp.server import MCPServer
-        from ultron.mcp.transport import InProcessTransport
-        from ultron.tools.calculator import CalculatorTool
+        from moxa_persona.mcp.client import MCPClient
+        from moxa_persona.mcp.protocol import MCPError
+        from moxa_persona.mcp.server import MCPServer
+        from moxa_persona.mcp.transport import InProcessTransport
+        from moxa_persona.tools.calculator import CalculatorTool
 
         server = MCPServer([CalculatorTool()])
         client = MCPClient(InProcessTransport(server))
@@ -300,10 +300,10 @@ class TestMCPIntegration:
 
     def test_mcp_roundtrip_lifecycle(self):
         """Full lifecycle: init -> list -> call -> result."""
-        from ultron.mcp.client import MCPClient
-        from ultron.mcp.server import MCPServer
-        from ultron.mcp.transport import InProcessTransport
-        from ultron.tools.calculator import CalculatorTool
+        from moxa_persona.mcp.client import MCPClient
+        from moxa_persona.mcp.server import MCPServer
+        from moxa_persona.mcp.transport import InProcessTransport
+        from moxa_persona.tools.calculator import CalculatorTool
 
         server = MCPServer([CalculatorTool()])
         client = MCPClient(InProcessTransport(server))
@@ -339,7 +339,7 @@ class TestCrossEngineConsistency:
     def test_same_query_same_format(self):
         """All engines return the same result dict shape."""
         _register_all()
-        from ultron.agents.native_react import NativeReActAgent
+        from moxa_persona.agents.native_react import NativeReActAgent
 
         for engine_name in ["vllm", "ollama", "mock"]:
             engine = _make_engine(
@@ -357,8 +357,8 @@ class TestCrossEngineConsistency:
     def test_tool_calls_across_engines(self):
         """Tool calling works regardless of engine mock."""
         _register_all()
-        from ultron.agents.native_react import NativeReActAgent
-        from ultron.tools.calculator import CalculatorTool
+        from moxa_persona.agents.native_react import NativeReActAgent
+        from moxa_persona.tools.calculator import CalculatorTool
 
         for engine_name in ["vllm", "ollama"]:
             responses = [
@@ -392,7 +392,7 @@ class TestMemoryPipeline:
     """Index and retrieve across available backends."""
 
     def test_sqlite_index_and_retrieve(self, tmp_path):
-        from ultron.tools.storage.sqlite import SQLiteMemory
+        from moxa_persona.tools.storage.sqlite import SQLiteMemory
 
         backend = SQLiteMemory(db_path=str(tmp_path / "mem.db"))
         backend.store(
@@ -409,7 +409,7 @@ class TestMemoryPipeline:
 
     def test_bm25_index_and_retrieve(self, tmp_path):
         try:
-            from ultron.tools.storage.bm25 import BM25Memory
+            from moxa_persona.tools.storage.bm25 import BM25Memory
         except ImportError:
             pytest.skip("rank_bm25 not installed")
 
@@ -430,7 +430,7 @@ class TestModelCatalogIntegration:
 
     def test_all_models_routable(self):
         """Every model in catalog has required fields."""
-        from ultron.intelligence.model_catalog import (
+        from moxa_persona.intelligence.model_catalog import (
             BUILTIN_MODELS,
         )
 
@@ -442,7 +442,7 @@ class TestModelCatalogIntegration:
 
     def test_local_models_have_engine_compat(self):
         """Every local model has at least one engine."""
-        from ultron.intelligence.model_catalog import (
+        from moxa_persona.intelligence.model_catalog import (
             BUILTIN_MODELS,
         )
 
@@ -452,7 +452,7 @@ class TestModelCatalogIntegration:
 
     def test_cloud_models_require_api_key(self):
         """All cloud models require an API key."""
-        from ultron.intelligence.model_catalog import (
+        from moxa_persona.intelligence.model_catalog import (
             BUILTIN_MODELS,
         )
 
@@ -528,7 +528,7 @@ class TestAgentRoutingMatrix:
     def test_context_passing(self):
         """Agents accept and use AgentContext."""
         _register_all()
-        from ultron.agents.native_react import NativeReActAgent
+        from moxa_persona.agents.native_react import NativeReActAgent
 
         engine = _make_engine(
             _simple_response(

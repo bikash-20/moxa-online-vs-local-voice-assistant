@@ -8,9 +8,9 @@ colbert = pytest.importorskip("colbert")
 
 import torch  # noqa: E402
 
-from ultron.core.events import EventBus, EventType  # noqa: E402
-from ultron.core.registry import MemoryRegistry  # noqa: E402
-from ultron.tools.storage.colbert_backend import ColBERTMemory  # noqa: E402
+from moxa_persona.core.events import EventBus, EventType  # noqa: E402
+from moxa_persona.core.registry import MemoryRegistry  # noqa: E402
+from moxa_persona.tools.storage.colbert_backend import ColBERTMemory  # noqa: E402
 
 
 def _make_backend() -> ColBERTMemory:
@@ -132,7 +132,7 @@ def test_clear():
 def test_event_bus_store():
     bus = EventBus(record_history=True)
     backend = _make_backend()
-    import ultron.tools.storage.colbert_backend as mod
+    import moxa_persona.tools.storage.colbert_backend as mod
 
     original = mod.get_event_bus
     mod.get_event_bus = lambda: bus
@@ -150,7 +150,7 @@ def test_event_bus_retrieve():
     bus = EventBus(record_history=True)
     backend = _make_backend()
     backend.store("searchable content for events")
-    import ultron.tools.storage.colbert_backend as mod
+    import moxa_persona.tools.storage.colbert_backend as mod
 
     original = mod.get_event_bus
     mod.get_event_bus = lambda: bus

@@ -6,13 +6,13 @@ import json
 
 import pytest
 
-from ultron.tools.approval_store import (
+from moxa_persona.tools.approval_store import (
     STATUS_APPROVED,
     STATUS_EXECUTED,
     TIER_LOW,
     ApprovalStore,
 )
-from ultron.tools.proactive_tools import ExecutePendingActionsTool, QueueActionTool
+from moxa_persona.tools.proactive_tools import ExecutePendingActionsTool, QueueActionTool
 
 
 def _approved_sms_draft(store: ApprovalStore, payload: dict[str, str]):

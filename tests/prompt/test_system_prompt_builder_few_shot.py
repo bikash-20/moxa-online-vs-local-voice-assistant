@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from ultron.prompt.builder import SystemPromptBuilder
+from moxa_persona.prompt.builder import SystemPromptBuilder
 
 
 class TestSystemPromptBuilderFewShot:

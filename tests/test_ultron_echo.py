@@ -1,4 +1,4 @@
-from ultron.ultron_desktop import is_echo
+from moxa_persona.ultron_desktop import is_echo
 
 SAID = [
     "I am Ultron, an Artificial Intelligence created by your creator.",

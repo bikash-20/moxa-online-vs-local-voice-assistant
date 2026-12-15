@@ -8,9 +8,9 @@ from pathlib import Path
 
 import pytest
 
-from ultron.connectors.store import KnowledgeStore
-from ultron.core.registry import ToolRegistry
-from ultron.tools.knowledge_search import KnowledgeSearchTool
+from moxa_persona.connectors.store import KnowledgeStore
+from moxa_persona.core.registry import ToolRegistry
+from moxa_persona.tools.knowledge_search import KnowledgeSearchTool
 
 # ---------------------------------------------------------------------------
 # Fixture
@@ -115,7 +115,7 @@ class TestKnowledgeSearchTool:
         default ``KnowledgeStore()``. The tool used to answer "No knowledge
         store configured." although the documents were there.
         """
-        monkeypatch.setattr("ultron.core.config.DEFAULT_CONFIG_DIR", tmp_path)
+        monkeypatch.setattr("moxa_persona.core.config.DEFAULT_CONFIG_DIR", tmp_path)
         with KnowledgeStore() as default:
             default.store(
                 "Quarterly budget review for the Phoenix project.",
@@ -135,7 +135,7 @@ class TestKnowledgeSearchTool:
         def boom(*args, **kwargs):
             raise OSError("disk full")
 
-        monkeypatch.setattr("ultron.tools.knowledge_search.KnowledgeStore", boom)
+        monkeypatch.setattr("moxa_persona.tools.knowledge_search.KnowledgeStore", boom)
         tool = KnowledgeSearchTool()
         result = tool.execute(query="kubernetes")
         assert result.success is False
@@ -217,7 +217,7 @@ class TestKnowledgeSearchTool:
         plain import won't re-execute the ``@ToolRegistry.register`` decorator,
         so we explicitly reload the module.
         """
-        mod_name = "ultron.tools.knowledge_search"
+        mod_name = "moxa_persona.tools.knowledge_search"
         if mod_name in sys.modules:
             importlib.reload(sys.modules[mod_name])
         else:
@@ -228,7 +228,7 @@ class TestKnowledgeSearchTool:
 
 def test_tool_uses_two_stage_retriever(tmp_path: Path) -> None:
     """KnowledgeSearchTool delegates to TwoStageRetriever when supplied."""
-    from ultron.connectors.retriever import TwoStageRetriever
+    from moxa_persona.connectors.retriever import TwoStageRetriever
 
     store = KnowledgeStore(db_path=str(tmp_path / "ts_test.db"))
     store.store(

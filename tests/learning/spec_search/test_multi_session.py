@@ -7,14 +7,14 @@ from unittest.mock import MagicMock
 
 import pytest
 
-from ultron.learning.spec_search.models import (
+from moxa_persona.learning.spec_search.models import (
     AutonomyMode,
     BenchmarkSnapshot,
     LearningSession,
     SessionStatus,
     TriggerKind,
 )
-from ultron.learning.spec_search.multi_session import (
+from moxa_persona.learning.spec_search.multi_session import (
     SpecSearchLoop,
 )
 

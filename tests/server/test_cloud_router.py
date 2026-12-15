@@ -9,8 +9,8 @@ from unittest.mock import AsyncMock, MagicMock
 
 import pytest
 
-from ultron.core.types import Message
-from ultron.server import cloud_router
+from moxa_persona.core.types import Message
+from moxa_persona.server import cloud_router
 
 
 @pytest.mark.parametrize(
@@ -162,12 +162,12 @@ async def test_cloud_key_file_is_utf8_with_windows_default_encoding(
         monkeypatch.setattr(cloud_router, "_CLOUD_ENV_FILE", env_file)
         keys = cloud_router._load_keys()
     else:
-        from ultron.server import routes
+        from moxa_persona.server import routes
 
         monkeypatch.setattr(routes, "get_config_dir", lambda: tmp_path)
         cloud = MagicMock()
         cloud.health.return_value = False
-        monkeypatch.setattr("ultron.engine.cloud.CloudEngine", lambda: cloud)
+        monkeypatch.setattr("moxa_persona.engine.cloud.CloudEngine", lambda: cloud)
         request = SimpleNamespace(json=AsyncMock(return_value={}))
         result = await routes.reload_cloud_engine(request)
         assert result["status"] == "no_cloud"

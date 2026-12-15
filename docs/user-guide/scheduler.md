@@ -115,14 +115,14 @@ Run 2: started=2026-02-24T08:00:00Z finished=2026-02-24T08:00:05Z success=True
 ## Python API
 
 ```python title="scheduler_example.py"
-from ultron.scheduler.store import SchedulerStore
-from ultron.scheduler.scheduler import TaskScheduler
+from moxa_persona.scheduler.store import SchedulerStore
+from moxa_persona.scheduler.scheduler import TaskScheduler
 
 # Set up storage
 store = SchedulerStore(db_path="~/.openjarvis/scheduler.db")  # (1)!
 
 # Wire in a UltronSystem for task execution
-from ultron import Ultron
+from moxa_persona import Ultron
 ultron = Ultron()
 
 scheduler = TaskScheduler(
@@ -197,7 +197,7 @@ ultron ask --agent orchestrator \
 ```
 
 ```python
-from ultron import Ultron
+from moxa_persona import Ultron
 
 j = Ultron()
 response = j.ask(

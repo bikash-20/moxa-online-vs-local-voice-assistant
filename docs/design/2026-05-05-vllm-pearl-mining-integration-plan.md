@@ -2,7 +2,7 @@
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use `superpowers:subagent-driven-development` (recommended) or `superpowers:executing-plans` to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
-**Goal:** Implement Spec A — the v1 vLLM-Pearl mining integration — as a new `ultron.mining` subsystem that lets H100/H200 owners running vLLM solo-mine the Pearl PoUW chain with their normal LLM inference.
+**Goal:** Implement Spec A — the v1 vLLM-Pearl mining integration — as a new `moxa_persona.mining` subsystem that lets H100/H200 owners running vLLM solo-mine the Pearl PoUW chain with their normal LLM inference.
 
 **Architecture:** New top-level subsystem `mining/` mirrors OJ's existing primitive pattern (peer to `engine/`, `agents/`). A `MiningProvider` ABC + `MinerRegistry` enables future hardware/engine paths (Apple Silicon, AMD, Ollama) without rewrite. The v1 `vllm-pearl` provider orchestrates Pearl's published Docker container; a runtime sidecar at `~/.openjarvis/runtime/mining.json` decouples mining lifecycle from the existing vLLM engine class. Three deliberate seams (`submit_target` tagged-union, zero-valued `fee_bps`/`fees_owed`, reserved `mining/pools/`) leave room for v2 pool support without retrofit pain.
 
@@ -14,7 +14,7 @@
 
 - All new modules begin with `from __future__ import annotations`.
 - All dataclasses use `@dataclass(slots=True)`.
-- Absolute imports only (`from ultron.core.registry import ...`).
+- Absolute imports only (`from moxa_persona.core.registry import ...`).
 - Optional dependencies live behind `try / except ImportError` in the parent `__init__.py`.
 - Tests in `tests/conftest.py` autouse-clear all registries — the `ensure_registered()` pattern (idempotent registration guarded by `XRegistry.contains(...)`) is required for components that need to survive the autouse clear.
 - File-naming: `_stubs.py` (ABC + dataclasses), `_discovery.py` (auto-detection), `*_cmd.py` (CLI commands).
@@ -29,15 +29,15 @@
 
 | Path | Responsibility |
 |---|---|
-| `src/ultron/mining/__init__.py` | Package init; soft-imports providers via `try/except ImportError` |
-| `src/ultron/mining/_stubs.py` | `MiningProvider` ABC, `MiningCapabilities`, `MiningConfig`, `MiningStats`, `SoloTarget`/`PoolTarget` tagged union, `Sidecar` dataclass + read/write helpers |
-| `src/ultron/mining/_discovery.py` | `detect_providers()`, hardware/Docker/disk/pearld checks, wallet-format check |
-| `src/ultron/mining/_constants.py` | `PEARL_REPO`, `PEARL_PINNED_REF`, `PEARL_IMAGE_TAG`, default ports, default model, sidecar path constants |
-| `src/ultron/mining/_docker.py` | `PearlDockerLauncher` — `ensure_image()`, `start()`, `stop()`, `is_running()`, `get_logs()` |
-| `src/ultron/mining/_collector.py` | `MiningTelemetryCollector` — full impl, shipped unwired in v1; v1.x lights it up in the gateway daemon |
-| `src/ultron/mining/vllm_pearl.py` | `VllmPearlProvider` (`MiningProvider` impl); `_parse_gateway_metrics()`; `ensure_registered()` |
-| `src/ultron/mining/pools/__init__.py` | Reserved location for v2 `PoolClient` work — empty except for a docstring saying so |
-| `src/ultron/cli/mine_cmd.py` | `ultron mine` Click group: `init`, `start`, `stop`, `status`, `doctor`, `attach`, `logs` |
+| `src/moxa_persona/mining/__init__.py` | Package init; soft-imports providers via `try/except ImportError` |
+| `src/moxa_persona/mining/_stubs.py` | `MiningProvider` ABC, `MiningCapabilities`, `MiningConfig`, `MiningStats`, `SoloTarget`/`PoolTarget` tagged union, `Sidecar` dataclass + read/write helpers |
+| `src/moxa_persona/mining/_discovery.py` | `detect_providers()`, hardware/Docker/disk/pearld checks, wallet-format check |
+| `src/moxa_persona/mining/_constants.py` | `PEARL_REPO`, `PEARL_PINNED_REF`, `PEARL_IMAGE_TAG`, default ports, default model, sidecar path constants |
+| `src/moxa_persona/mining/_docker.py` | `PearlDockerLauncher` — `ensure_image()`, `start()`, `stop()`, `is_running()`, `get_logs()` |
+| `src/moxa_persona/mining/_collector.py` | `MiningTelemetryCollector` — full impl, shipped unwired in v1; v1.x lights it up in the gateway daemon |
+| `src/moxa_persona/mining/vllm_pearl.py` | `VllmPearlProvider` (`MiningProvider` impl); `_parse_gateway_metrics()`; `ensure_registered()` |
+| `src/moxa_persona/mining/pools/__init__.py` | Reserved location for v2 `PoolClient` work — empty except for a docstring saying so |
+| `src/moxa_persona/cli/mine_cmd.py` | `ultron mine` Click group: `init`, `start`, `stop`, `status`, `doctor`, `attach`, `logs` |
 | `tests/mining/__init__.py` | Empty test package init |
 | `tests/mining/conftest.py` | Mining-specific fixtures: synthetic `HardwareInfo`, mock Docker client factory, sample sidecar tmp_path |
 | `tests/mining/fixtures/gateway_metrics_sample.txt` | Real Prometheus output captured from a Pearl gateway run (one snapshot, committed) |
@@ -56,12 +56,12 @@
 
 | Path | Change |
 |---|---|
-| `src/ultron/core/registry.py` | Add `MinerRegistry` class + entry in `__all__` |
-| `src/ultron/core/config.py` | Add `MiningConfig` field to `UltronConfig`; add TOML parser for `[mining]` with `submit_target` tagged-union resolution |
-| `src/ultron/engine/_discovery.py` | Add sidecar-aware engine resolution: when `~/.openjarvis/runtime/mining.json` exists, register a derived `vllm` engine pointing at `vllm_endpoint` |
-| `src/ultron/telemetry/store.py` | Add nullable `mining_session_id` column to inference rows; bump `PRAGMA user_version`; helper to tag rows when sidecar is present |
-| `src/ultron/cli/__init__.py` | Register the `mine` Click group |
-| `src/ultron/cli/hints.py` | Add hint: "mining configured but not running — start it with `ultron mine start`" |
+| `src/moxa_persona/core/registry.py` | Add `MinerRegistry` class + entry in `__all__` |
+| `src/moxa_persona/core/config.py` | Add `MiningConfig` field to `UltronConfig`; add TOML parser for `[mining]` with `submit_target` tagged-union resolution |
+| `src/moxa_persona/engine/_discovery.py` | Add sidecar-aware engine resolution: when `~/.openjarvis/runtime/mining.json` exists, register a derived `vllm` engine pointing at `vllm_endpoint` |
+| `src/moxa_persona/telemetry/store.py` | Add nullable `mining_session_id` column to inference rows; bump `PRAGMA user_version`; helper to tag rows when sidecar is present |
+| `src/moxa_persona/cli/__init__.py` | Register the `mine` Click group |
+| `src/moxa_persona/cli/hints.py` | Add hint: "mining configured but not running — start it with `ultron mine start`" |
 | `tests/conftest.py` | Add `MinerRegistry.clear()` to autouse `_clean_registries` fixture |
 | `pyproject.toml` | Add `mining-pearl` extra; add `docker` pytest marker |
 | `CLAUDE.md` | Add paragraph under Architecture pointing future-Claude at `mining/` as a sibling subsystem |
@@ -72,7 +72,7 @@
 ## Task 1 — Add `MinerRegistry`
 
 **Files:**
-- Modify: `src/ultron/core/registry.py`
+- Modify: `src/moxa_persona/core/registry.py`
 - Modify: `tests/conftest.py`
 - Test: `tests/core/test_registry.py` (existing file — add a new test)
 
@@ -82,7 +82,7 @@ Add to `tests/core/test_registry.py`:
 
 ```python
 def test_miner_registry_register_and_get():
-    from ultron.core.registry import MinerRegistry
+    from moxa_persona.core.registry import MinerRegistry
 
     class _Stub:
         provider_id = "stub-pearl"
@@ -108,7 +108,7 @@ class MinerRegistry(RegistryBase[Any]):
     """Registry for Pearl mining provider implementations.
 
     Each provider implements the ``MiningProvider`` ABC defined in
-    ``ultron.mining._stubs``. Registry keys are short lowercase strings
+    ``moxa_persona.mining._stubs``. Registry keys are short lowercase strings
     such as ``"vllm-pearl"`` (CUDA + Hopper) and (future) ``"mlx-pearl"``,
     ``"llamacpp-pearl-metal"``, ``"ollama-pearl"``.
     """
@@ -133,7 +133,7 @@ Add a second test below the registration test:
 
 ```python
 def test_miner_registry_cleared_between_tests():
-    from ultron.core.registry import MinerRegistry
+    from moxa_persona.core.registry import MinerRegistry
     # If autouse clear works, no entry from prior tests remains
     assert MinerRegistry.contains("stub-pearl") is False
 ```
@@ -146,7 +146,7 @@ Expected: both PASS.
 - [ ] **Step 7: Commit**
 
 ```bash
-git add src/ultron/core/registry.py tests/conftest.py tests/core/test_registry.py
+git add src/moxa_persona/core/registry.py tests/conftest.py tests/core/test_registry.py
 git commit -m "feat(mining): add MinerRegistry for mining providers"
 ```
 
@@ -155,10 +155,10 @@ git commit -m "feat(mining): add MinerRegistry for mining providers"
 ## Task 2 — Mining package skeleton: constants, ABC, dataclasses, sidecar IO
 
 **Files:**
-- Create: `src/ultron/mining/__init__.py`
-- Create: `src/ultron/mining/_constants.py`
-- Create: `src/ultron/mining/_stubs.py`
-- Create: `src/ultron/mining/pools/__init__.py`
+- Create: `src/moxa_persona/mining/__init__.py`
+- Create: `src/moxa_persona/mining/_constants.py`
+- Create: `src/moxa_persona/mining/_stubs.py`
+- Create: `src/moxa_persona/mining/pools/__init__.py`
 - Create: `tests/mining/__init__.py`
 - Create: `tests/mining/conftest.py`
 - Create: `tests/mining/test_stubs.py`
@@ -181,7 +181,7 @@ from unittest.mock import MagicMock
 
 import pytest
 
-from ultron.core.config import GpuInfo, HardwareInfo
+from moxa_persona.core.config import GpuInfo, HardwareInfo
 
 
 @pytest.fixture
@@ -288,7 +288,7 @@ import pytest
 
 
 def test_mining_capabilities_default_unsupported():
-    from ultron.mining._stubs import MiningCapabilities
+    from moxa_persona.mining._stubs import MiningCapabilities
     cap = MiningCapabilities(supported=False, reason="needs sm90")
     assert cap.supported is False
     assert cap.reason == "needs sm90"
@@ -296,20 +296,20 @@ def test_mining_capabilities_default_unsupported():
 
 
 def test_solo_target_dataclass():
-    from ultron.mining._stubs import SoloTarget
+    from moxa_persona.mining._stubs import SoloTarget
     t = SoloTarget(pearld_rpc_url="http://localhost:44107")
     assert t.pearld_rpc_url == "http://localhost:44107"
 
 
 def test_pool_target_dataclass():
-    from ultron.mining._stubs import PoolTarget
+    from moxa_persona.mining._stubs import PoolTarget
     t = PoolTarget(url="https://pool.example/submit", worker_id="rig01")
     assert t.url == "https://pool.example/submit"
     assert t.worker_id == "rig01"
 
 
 def test_mining_config_v1_defaults():
-    from ultron.mining._stubs import MiningConfig, SoloTarget
+    from moxa_persona.mining._stubs import MiningConfig, SoloTarget
     cfg = MiningConfig(
         provider="vllm-pearl",
         wallet_address="prl1qexample",
@@ -321,7 +321,7 @@ def test_mining_config_v1_defaults():
 
 
 def test_mining_stats_v1_defaults():
-    from ultron.mining._stubs import MiningStats
+    from moxa_persona.mining._stubs import MiningStats
     s = MiningStats(provider_id="vllm-pearl")
     assert s.shares_submitted == 0
     assert s.shares_accepted == 0
@@ -330,25 +330,25 @@ def test_mining_stats_v1_defaults():
 
 
 def test_mining_provider_is_abstract():
-    from ultron.mining._stubs import MiningProvider
+    from moxa_persona.mining._stubs import MiningProvider
     with pytest.raises(TypeError):
         MiningProvider()  # cannot instantiate ABC
 
 
 def test_sidecar_write_then_read_roundtrip(sidecar_path: Path, sample_sidecar_payload: dict):
-    from ultron.mining._stubs import Sidecar
+    from moxa_persona.mining._stubs import Sidecar
     Sidecar.write(sidecar_path, sample_sidecar_payload)
     payload = Sidecar.read(sidecar_path)
     assert payload == sample_sidecar_payload
 
 
 def test_sidecar_read_missing_returns_none(sidecar_path: Path):
-    from ultron.mining._stubs import Sidecar
+    from moxa_persona.mining._stubs import Sidecar
     assert Sidecar.read(sidecar_path) is None
 
 
 def test_sidecar_remove_is_idempotent(sidecar_path: Path):
-    from ultron.mining._stubs import Sidecar
+    from moxa_persona.mining._stubs import Sidecar
     Sidecar.remove(sidecar_path)  # missing file — should not raise
     sidecar_path.write_text(json.dumps({"x": 1}))
     Sidecar.remove(sidecar_path)
@@ -360,12 +360,12 @@ def test_sidecar_remove_is_idempotent(sidecar_path: Path):
 ```bash
 uv run pytest tests/mining/test_stubs.py -v
 ```
-Expected: ALL fail with `ImportError` on `ultron.mining._stubs`.
+Expected: ALL fail with `ImportError` on `moxa_persona.mining._stubs`.
 
 - [ ] **Step 5: Create `_constants.py`**
 
 ```python
-# src/ultron/mining/_constants.py
+# src/moxa_persona/mining/_constants.py
 """Constants for the Pearl mining subsystem.
 
 Pinned Pearl ref OJ has tested against. Bumped per OJ release after
@@ -410,7 +410,7 @@ PEARL_CACHE_DIR = Path.home() / ".openjarvis" / "cache" / "pearl"
 - [ ] **Step 6: Create `_stubs.py`**
 
 ```python
-# src/ultron/mining/_stubs.py
+# src/moxa_persona/mining/_stubs.py
 """ABCs and dataclasses for the mining subsystem.
 
 See spec ``docs/design/2026-05-05-vllm-pearl-mining-integration-design.md``
@@ -427,7 +427,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Optional, Union
 
-from ultron.core.config import HardwareInfo
+from moxa_persona.core.config import HardwareInfo
 
 
 # ---------------------------------------------------------------------------
@@ -592,7 +592,7 @@ class Sidecar:
 - [ ] **Step 7: Create `mining/__init__.py`**
 
 ```python
-# src/ultron/mining/__init__.py
+# src/moxa_persona/mining/__init__.py
 """Pearl mining subsystem.
 
 See spec ``docs/design/2026-05-05-vllm-pearl-mining-integration-design.md``.
@@ -604,7 +604,7 @@ Provider modules are soft-imported below — each one fails gracefully if the
 from __future__ import annotations
 
 # Re-export the public ABCs and dataclasses for ergonomic imports.
-from ultron.mining._stubs import (
+from moxa_persona.mining._stubs import (
     MiningCapabilities,
     MiningConfig,
     MiningProvider,
@@ -619,7 +619,7 @@ from ultron.mining._stubs import (
 # defines an idempotent ``ensure_registered()`` so it survives the autouse
 # registry clear in ``tests/conftest.py``.
 try:
-    from ultron.mining import vllm_pearl  # noqa: F401
+    from moxa_persona.mining import vllm_pearl  # noqa: F401
 
     vllm_pearl.ensure_registered()
 except ImportError:
@@ -640,7 +640,7 @@ __all__ = [
 - [ ] **Step 8: Create `mining/pools/__init__.py`** (reserved for v2)
 
 ```python
-# src/ultron/mining/pools/__init__.py
+# src/moxa_persona/mining/pools/__init__.py
 """RESERVED for v2 pool support.
 
 Do not add code here in v1. The v2 spec will define a ``PoolClient`` ABC and
@@ -661,7 +661,7 @@ Expected: 9 PASS.
 - [ ] **Step 10: Commit**
 
 ```bash
-git add src/ultron/mining/ tests/mining/__init__.py tests/mining/conftest.py tests/mining/test_stubs.py
+git add src/moxa_persona/mining/ tests/mining/__init__.py tests/mining/conftest.py tests/mining/test_stubs.py
 git commit -m "feat(mining): add ABC, dataclasses, constants, sidecar IO"
 ```
 
@@ -670,7 +670,7 @@ git commit -m "feat(mining): add ABC, dataclasses, constants, sidecar IO"
 ## Task 3 — `MiningConfig` integration in `UltronConfig` + TOML parsing
 
 **Files:**
-- Modify: `src/ultron/core/config.py`
+- Modify: `src/moxa_persona/core/config.py`
 - Test: `tests/core/test_config.py` (existing — add new tests)
 - Test: `tests/mining/fixtures/config_minimal.toml`
 - Test: `tests/mining/fixtures/config_pool_v2.toml`
@@ -715,7 +715,7 @@ Add to `tests/core/test_config.py`:
 
 ```python
 def test_mining_config_absent_means_none(tmp_path):
-    from ultron.core.config import load_config
+    from moxa_persona.core.config import load_config
     cfg_path = tmp_path / "config.toml"
     cfg_path.write_text("")  # empty config
     cfg = load_config(cfg_path)
@@ -724,8 +724,8 @@ def test_mining_config_absent_means_none(tmp_path):
 
 def test_mining_config_solo_parsed(tmp_path):
     from pathlib import Path
-    from ultron.core.config import load_config
-    from ultron.mining._stubs import SoloTarget
+    from moxa_persona.core.config import load_config
+    from moxa_persona.mining._stubs import SoloTarget
     src = Path(__file__).parent.parent / "mining" / "fixtures" / "config_minimal.toml"
     target = tmp_path / "config.toml"
     target.write_text(src.read_text())
@@ -741,8 +741,8 @@ def test_mining_config_solo_parsed(tmp_path):
 
 def test_mining_config_pool_parsed_as_pool_target(tmp_path):
     from pathlib import Path
-    from ultron.core.config import load_config
-    from ultron.mining._stubs import PoolTarget
+    from moxa_persona.core.config import load_config
+    from moxa_persona.mining._stubs import PoolTarget
     src = Path(__file__).parent.parent / "mining" / "fixtures" / "config_pool_v2.toml"
     target = tmp_path / "config.toml"
     target.write_text(src.read_text())
@@ -760,13 +760,13 @@ Expected: 3 FAIL on `cfg.mining` attribute missing.
 
 - [ ] **Step 4: Add `mining` field to `UltronConfig`**
 
-In `src/ultron/core/config.py`, add an import near the top:
+In `src/moxa_persona/core/config.py`, add an import near the top:
 
 ```python
 from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
-    from ultron.mining._stubs import MiningConfig
+    from moxa_persona.mining._stubs import MiningConfig
 ```
 
 Add the field to `UltronConfig` (insert in alphabetical order — after `memory_files`, before `operators`):
@@ -777,7 +777,7 @@ Add the field to `UltronConfig` (insert in alphabetical order — after `memory_
 
 - [ ] **Step 5: Implement TOML parsing for `[mining]` section**
 
-In `src/ultron/core/config.py`, locate the existing `load_config()` function (around line 1541). Find the section that processes the loaded TOML data into the `UltronConfig` (look for where it iterates the `data` dict and assigns to dataclass fields). Add a dedicated handler for `mining` because of the tagged-union parsing — it can't go through the generic walker.
+In `src/moxa_persona/core/config.py`, locate the existing `load_config()` function (around line 1541). Find the section that processes the loaded TOML data into the `UltronConfig` (look for where it iterates the `data` dict and assigns to dataclass fields). Add a dedicated handler for `mining` because of the tagged-union parsing — it can't go through the generic walker.
 
 Add this helper near the other `_parse_*` helpers in `core/config.py`:
 
@@ -793,7 +793,7 @@ def _parse_mining_section(data: dict) -> Optional["MiningConfig"]:
 
     # Lazy import to avoid circular: mining/__init__.py imports core/config
     # transitively via _stubs, but only at runtime.
-    from ultron.mining._stubs import MiningConfig, PoolTarget, SoloTarget
+    from moxa_persona.mining._stubs import MiningConfig, PoolTarget, SoloTarget
 
     section = data["mining"]
     extra = section.get("extra", {}) or {}
@@ -837,7 +837,7 @@ Expected: 3 PASS.
 - [ ] **Step 7: Commit**
 
 ```bash
-git add src/ultron/core/config.py tests/core/test_config.py tests/mining/fixtures/
+git add src/moxa_persona/core/config.py tests/core/test_config.py tests/mining/fixtures/
 git commit -m "feat(mining): integrate MiningConfig into UltronConfig with TOML parsing"
 ```
 
@@ -846,7 +846,7 @@ git commit -m "feat(mining): integrate MiningConfig into UltronConfig with TOML 
 ## Task 4 — Capability discovery (`mining/_discovery.py`)
 
 **Files:**
-- Create: `src/ultron/mining/_discovery.py`
+- Create: `src/moxa_persona/mining/_discovery.py`
 - Test: `tests/mining/test_discovery.py`
 
 - [ ] **Step 1: Write the failing tests**
@@ -862,7 +862,7 @@ from unittest.mock import MagicMock, patch
 
 
 def test_detect_supported_on_h100(hopper_hw):
-    from ultron.mining._discovery import detect_for_engine_model
+    from moxa_persona.mining._discovery import detect_for_engine_model
     cap = detect_for_engine_model(
         hw=hopper_hw,
         engine_id="vllm",
@@ -874,7 +874,7 @@ def test_detect_supported_on_h100(hopper_hw):
 
 
 def test_detect_unsupported_on_ada_4090(ada_hw):
-    from ultron.mining._discovery import detect_for_engine_model
+    from moxa_persona.mining._discovery import detect_for_engine_model
     cap = detect_for_engine_model(
         hw=ada_hw,
         engine_id="vllm",
@@ -886,7 +886,7 @@ def test_detect_unsupported_on_ada_4090(ada_hw):
 
 
 def test_detect_unsupported_on_apple(apple_hw):
-    from ultron.mining._discovery import detect_for_engine_model
+    from moxa_persona.mining._discovery import detect_for_engine_model
     cap = detect_for_engine_model(
         hw=apple_hw,
         engine_id="mlx",
@@ -898,7 +898,7 @@ def test_detect_unsupported_on_apple(apple_hw):
 
 
 def test_detect_unsupported_for_non_vllm_engine(hopper_hw):
-    from ultron.mining._discovery import detect_for_engine_model
+    from moxa_persona.mining._discovery import detect_for_engine_model
     cap = detect_for_engine_model(
         hw=hopper_hw,
         engine_id="ollama",
@@ -910,7 +910,7 @@ def test_detect_unsupported_for_non_vllm_engine(hopper_hw):
 
 
 def test_detect_unsupported_for_non_pearl_model(hopper_hw):
-    from ultron.mining._discovery import detect_for_engine_model
+    from moxa_persona.mining._discovery import detect_for_engine_model
     cap = detect_for_engine_model(
         hw=hopper_hw,
         engine_id="vllm",
@@ -922,8 +922,8 @@ def test_detect_unsupported_for_non_pearl_model(hopper_hw):
 
 
 def test_detect_unsupported_for_low_vram():
-    from ultron.mining._discovery import detect_for_engine_model
-    from ultron.core.config import GpuInfo, HardwareInfo
+    from moxa_persona.mining._discovery import detect_for_engine_model
+    from moxa_persona.core.config import GpuInfo, HardwareInfo
     hw = HardwareInfo(
         platform="linux",
         gpu=GpuInfo(
@@ -943,8 +943,8 @@ def test_detect_unsupported_for_low_vram():
 
 
 def test_check_docker_available_true():
-    from ultron.mining._discovery import check_docker_available
-    with patch("ultron.mining._discovery._docker_client") as fake:
+    from moxa_persona.mining._discovery import check_docker_available
+    with patch("moxa_persona.mining._discovery._docker_client") as fake:
         fake.return_value.ping.return_value = True
         fake.return_value.version.return_value = {"Version": "24.0.7"}
         ok, info = check_docker_available()
@@ -953,8 +953,8 @@ def test_check_docker_available_true():
 
 
 def test_check_docker_available_false_when_daemon_down():
-    from ultron.mining._discovery import check_docker_available
-    with patch("ultron.mining._discovery._docker_client") as fake:
+    from moxa_persona.mining._discovery import check_docker_available
+    with patch("moxa_persona.mining._discovery._docker_client") as fake:
         fake.side_effect = Exception("Cannot connect to the Docker daemon")
         ok, info = check_docker_available()
         assert ok is False
@@ -962,8 +962,8 @@ def test_check_docker_available_false_when_daemon_down():
 
 
 def test_check_disk_free_passes(tmp_path):
-    from ultron.mining._discovery import check_disk_free
-    with patch("ultron.mining._discovery.shutil.disk_usage") as du:
+    from moxa_persona.mining._discovery import check_disk_free
+    with patch("moxa_persona.mining._discovery.shutil.disk_usage") as du:
         # 500 GB free
         du.return_value = MagicMock(total=1_000_000_000_000, used=500_000_000_000, free=500_000_000_000)
         ok, info = check_disk_free(tmp_path)
@@ -971,16 +971,16 @@ def test_check_disk_free_passes(tmp_path):
 
 
 def test_check_disk_free_fails_below_threshold(tmp_path):
-    from ultron.mining._discovery import check_disk_free
-    with patch("ultron.mining._discovery.shutil.disk_usage") as du:
+    from moxa_persona.mining._discovery import check_disk_free
+    with patch("moxa_persona.mining._discovery.shutil.disk_usage") as du:
         du.return_value = MagicMock(total=1_000_000_000_000, used=950_000_000_000, free=50_000_000_000)
         ok, info = check_disk_free(tmp_path)
         assert ok is False
 
 
 def test_check_pearld_reachable_true():
-    from ultron.mining._discovery import check_pearld_reachable
-    with patch("ultron.mining._discovery.httpx.post") as post:
+    from moxa_persona.mining._discovery import check_pearld_reachable
+    with patch("moxa_persona.mining._discovery.httpx.post") as post:
         post.return_value.status_code = 200
         post.return_value.json.return_value = {"result": {"blocks": 442107, "headers": 442107}}
         ok, info = check_pearld_reachable("http://localhost:44107", "user", "pass")
@@ -989,22 +989,22 @@ def test_check_pearld_reachable_true():
 
 
 def test_check_pearld_reachable_false_on_connection_error():
-    from ultron.mining._discovery import check_pearld_reachable
+    from moxa_persona.mining._discovery import check_pearld_reachable
     import httpx
-    with patch("ultron.mining._discovery.httpx.post") as post:
+    with patch("moxa_persona.mining._discovery.httpx.post") as post:
         post.side_effect = httpx.ConnectError("connection refused")
         ok, info = check_pearld_reachable("http://localhost:44107", "user", "pass")
         assert ok is False
 
 
 def test_check_wallet_address_format_valid():
-    from ultron.mining._discovery import check_wallet_address_format
+    from moxa_persona.mining._discovery import check_wallet_address_format
     ok, info = check_wallet_address_format("prl1qexampleaddress0123456789")
     assert ok is True
 
 
 def test_check_wallet_address_format_invalid():
-    from ultron.mining._discovery import check_wallet_address_format
+    from moxa_persona.mining._discovery import check_wallet_address_format
     ok, info = check_wallet_address_format("not-a-pearl-address")
     assert ok is False
 ```
@@ -1019,7 +1019,7 @@ Expected: ALL fail with `ImportError`.
 - [ ] **Step 3: Create `_discovery.py`**
 
 ```python
-# src/ultron/mining/_discovery.py
+# src/moxa_persona/mining/_discovery.py
 """Capability detection for mining providers.
 
 Each function answers a single yes/no question and returns ``(ok: bool,
@@ -1035,8 +1035,8 @@ from typing import Optional, Tuple
 
 import httpx
 
-from ultron.core.config import HardwareInfo
-from ultron.mining._stubs import MiningCapabilities
+from moxa_persona.core.config import HardwareInfo
+from moxa_persona.mining._stubs import MiningCapabilities
 
 # ---------------------------------------------------------------------------
 # Constants for the v1 vllm-pearl provider
@@ -1126,7 +1126,7 @@ def check_docker_available() -> Tuple[bool, str]:
 
 
 def check_disk_free(path: Path) -> Tuple[bool, str]:
-    from ultron.mining._constants import MIN_FREE_DISK_GB
+    from moxa_persona.mining._constants import MIN_FREE_DISK_GB
 
     usage = shutil.disk_usage(path)
     free_gb = usage.free / (1024**3)
@@ -1186,7 +1186,7 @@ Expected: 13 PASS.
 - [ ] **Step 5: Commit**
 
 ```bash
-git add src/ultron/mining/_discovery.py tests/mining/test_discovery.py
+git add src/moxa_persona/mining/_discovery.py tests/mining/test_discovery.py
 git commit -m "feat(mining): capability detection + doctor checks"
 ```
 
@@ -1195,7 +1195,7 @@ git commit -m "feat(mining): capability detection + doctor checks"
 ## Task 5 — `PearlDockerLauncher` image acquisition
 
 **Files:**
-- Create: `src/ultron/mining/_docker.py`
+- Create: `src/moxa_persona/mining/_docker.py`
 - Test: `tests/mining/test_docker.py`
 
 - [ ] **Step 1: Write the failing tests for `ensure_image()`**
@@ -1211,7 +1211,7 @@ from unittest.mock import MagicMock, patch
 
 
 def test_ensure_image_already_local():
-    from ultron.mining._docker import PearlDockerLauncher
+    from moxa_persona.mining._docker import PearlDockerLauncher
     fake = MagicMock()
     fake.images.get.return_value = MagicMock(id="sha256:abc", tags=["openjarvis/pearl-miner:main"])
     launcher = PearlDockerLauncher(client=fake)
@@ -1222,7 +1222,7 @@ def test_ensure_image_already_local():
 
 
 def test_ensure_image_pulls_if_published():
-    from ultron.mining._docker import PearlDockerLauncher
+    from moxa_persona.mining._docker import PearlDockerLauncher
     import docker.errors as derr
     fake = MagicMock()
     fake.images.get.side_effect = derr.ImageNotFound("nope")
@@ -1234,8 +1234,8 @@ def test_ensure_image_pulls_if_published():
 
 
 def test_ensure_image_falls_back_to_build_for_default_tag():
-    from ultron.mining._docker import PearlDockerLauncher
-    from ultron.mining._constants import PEARL_IMAGE_TAG
+    from moxa_persona.mining._docker import PearlDockerLauncher
+    from moxa_persona.mining._constants import PEARL_IMAGE_TAG
     import docker.errors as derr
     fake = MagicMock()
     fake.images.get.side_effect = derr.ImageNotFound("nope")
@@ -1253,7 +1253,7 @@ def test_ensure_image_falls_back_to_build_for_default_tag():
 
 
 def test_ensure_image_errors_when_non_default_tag_missing():
-    from ultron.mining._docker import PearlDockerLauncher, ImageAcquisitionError
+    from moxa_persona.mining._docker import PearlDockerLauncher, ImageAcquisitionError
     import docker.errors as derr
     import pytest
     fake = MagicMock()
@@ -1274,10 +1274,10 @@ Expected: FAIL with `ImportError`.
 
 - [ ] **Step 3: Implement the launcher's image-acquisition path**
 
-Create `src/ultron/mining/_docker.py`:
+Create `src/moxa_persona/mining/_docker.py`:
 
 ```python
-# src/ultron/mining/_docker.py
+# src/moxa_persona/mining/_docker.py
 """Pearl Docker container orchestration.
 
 See spec ``docs/design/2026-05-05-vllm-pearl-mining-integration-design.md``
@@ -1291,7 +1291,7 @@ import subprocess
 from pathlib import Path
 from typing import Any, Optional
 
-from ultron.mining._constants import (
+from moxa_persona.mining._constants import (
     PEARL_CACHE_DIR,
     PEARL_IMAGE_TAG,
     PEARL_PINNED_REF,
@@ -1400,7 +1400,7 @@ Expected: 4 PASS.
 - [ ] **Step 5: Commit**
 
 ```bash
-git add src/ultron/mining/_docker.py tests/mining/test_docker.py
+git add src/moxa_persona/mining/_docker.py tests/mining/test_docker.py
 git commit -m "feat(mining): PearlDockerLauncher image acquisition (pull-or-build)"
 ```
 
@@ -1409,7 +1409,7 @@ git commit -m "feat(mining): PearlDockerLauncher image acquisition (pull-or-buil
 ## Task 6 — `PearlDockerLauncher` container lifecycle
 
 **Files:**
-- Modify: `src/ultron/mining/_docker.py`
+- Modify: `src/moxa_persona/mining/_docker.py`
 - Modify: `tests/mining/test_docker.py`
 
 - [ ] **Step 1: Write failing tests for `start()` / `stop()` / `is_running()` / `get_logs()`**
@@ -1427,8 +1427,8 @@ def _env_password(monkeypatch):
 
 
 def test_launcher_start_calls_run_with_expected_kwargs(_env_password):
-    from ultron.mining._docker import PearlDockerLauncher
-    from ultron.mining._stubs import MiningConfig, SoloTarget
+    from moxa_persona.mining._docker import PearlDockerLauncher
+    from moxa_persona.mining._stubs import MiningConfig, SoloTarget
     fake = MagicMock()
     fake.containers.run.return_value = MagicMock(id="cid-1", status="running")
     launcher = PearlDockerLauncher(client=fake)
@@ -1470,7 +1470,7 @@ def test_launcher_start_calls_run_with_expected_kwargs(_env_password):
 
 
 def test_launcher_stop_calls_container_stop_and_remove():
-    from ultron.mining._docker import PearlDockerLauncher
+    from moxa_persona.mining._docker import PearlDockerLauncher
     fake_client = MagicMock()
     fake_container = MagicMock()
     launcher = PearlDockerLauncher(client=fake_client)
@@ -1480,7 +1480,7 @@ def test_launcher_stop_calls_container_stop_and_remove():
 
 
 def test_launcher_is_running_when_container_running():
-    from ultron.mining._docker import PearlDockerLauncher
+    from moxa_persona.mining._docker import PearlDockerLauncher
     fake_client = MagicMock()
     fake_container = MagicMock(status="running")
     fake_container.reload.return_value = None
@@ -1490,7 +1490,7 @@ def test_launcher_is_running_when_container_running():
 
 
 def test_launcher_is_running_false_when_container_exited():
-    from ultron.mining._docker import PearlDockerLauncher
+    from moxa_persona.mining._docker import PearlDockerLauncher
     fake_client = MagicMock()
     fake_container = MagicMock()
     fake_container.reload.return_value = None
@@ -1501,7 +1501,7 @@ def test_launcher_is_running_false_when_container_exited():
 
 
 def test_launcher_get_logs_returns_decoded_string():
-    from ultron.mining._docker import PearlDockerLauncher
+    from moxa_persona.mining._docker import PearlDockerLauncher
     fake_client = MagicMock()
     fake_container = MagicMock()
     fake_container.logs.return_value = b"hello\nworld\n"
@@ -1511,8 +1511,8 @@ def test_launcher_get_logs_returns_decoded_string():
 
 
 def test_launcher_start_errors_when_password_env_missing():
-    from ultron.mining._docker import PearlDockerLauncher, ConfigurationError
-    from ultron.mining._stubs import MiningConfig, SoloTarget
+    from moxa_persona.mining._docker import PearlDockerLauncher, ConfigurationError
+    from moxa_persona.mining._stubs import MiningConfig, SoloTarget
     fake = MagicMock()
     launcher = PearlDockerLauncher(client=fake)
     cfg = MiningConfig(
@@ -1543,7 +1543,7 @@ Expected: 6 new FAIL.
 
 - [ ] **Step 3: Implement `start()`, `stop()`, `is_running()`, `get_logs()`**
 
-Append to `src/ultron/mining/_docker.py`:
+Append to `src/moxa_persona/mining/_docker.py`:
 
 ```python
 class ConfigurationError(RuntimeError):
@@ -1558,7 +1558,7 @@ class ConfigurationError(RuntimeError):
         ``image`` must already be resolved by ``ensure_image()``.
         Returns the docker.models.containers.Container object.
         """
-        from ultron.mining._stubs import MiningConfig  # noqa: F401  (typing only)
+        from moxa_persona.mining._stubs import MiningConfig  # noqa: F401  (typing only)
 
         extra = config.extra
         # Resolve secret env vars (we hold the *name*, not the value).
@@ -1660,7 +1660,7 @@ Expected: 10 PASS.
 - [ ] **Step 5: Commit**
 
 ```bash
-git add src/ultron/mining/_docker.py tests/mining/test_docker.py
+git add src/moxa_persona/mining/_docker.py tests/mining/test_docker.py
 git commit -m "feat(mining): PearlDockerLauncher container lifecycle (start/stop/is_running/logs)"
 ```
 
@@ -1669,8 +1669,8 @@ git commit -m "feat(mining): PearlDockerLauncher container lifecycle (start/stop
 ## Task 7 — Gateway metrics adapter
 
 **Files:**
-- Modify: `src/ultron/mining/vllm_pearl.py` (creating in next task — for now create the parser as a helper)
-- Create: `src/ultron/mining/_metrics.py`
+- Modify: `src/moxa_persona/mining/vllm_pearl.py` (creating in next task — for now create the parser as a helper)
+- Create: `src/moxa_persona/mining/_metrics.py`
 - Create: `tests/mining/fixtures/gateway_metrics_sample.txt`
 - Create: `tests/mining/test_metrics.py`
 
@@ -1736,7 +1736,7 @@ FIXTURE = Path(__file__).parent / "fixtures" / "gateway_metrics_sample.txt"
 
 
 def test_parse_gateway_metrics_full():
-    from ultron.mining._metrics import parse_gateway_metrics
+    from moxa_persona.mining._metrics import parse_gateway_metrics
     text = FIXTURE.read_text()
     stats = parse_gateway_metrics(text, provider_id="vllm-pearl")
     assert stats.provider_id == "vllm-pearl"
@@ -1749,7 +1749,7 @@ def test_parse_gateway_metrics_full():
 
 
 def test_parse_gateway_metrics_missing_metrics_zero_fills():
-    from ultron.mining._metrics import parse_gateway_metrics
+    from moxa_persona.mining._metrics import parse_gateway_metrics
     stats = parse_gateway_metrics("# empty exposition\n", provider_id="vllm-pearl")
     assert stats.shares_submitted == 0
     assert stats.shares_accepted == 0
@@ -1758,7 +1758,7 @@ def test_parse_gateway_metrics_missing_metrics_zero_fills():
 
 
 def test_parse_gateway_metrics_ignores_comment_lines():
-    from ultron.mining._metrics import parse_gateway_metrics
+    from moxa_persona.mining._metrics import parse_gateway_metrics
     stats = parse_gateway_metrics(
         "# HELP something\n# TYPE something counter\nsomething 99\n",
         provider_id="vllm-pearl",
@@ -1775,10 +1775,10 @@ Expected: 3 FAIL.
 
 - [ ] **Step 4: Implement the adapter**
 
-Create `src/ultron/mining/_metrics.py`:
+Create `src/moxa_persona/mining/_metrics.py`:
 
 ```python
-# src/ultron/mining/_metrics.py
+# src/moxa_persona/mining/_metrics.py
 """Pearl gateway Prometheus → MiningStats adapter.
 
 The gateway exposes ``:8339/metrics`` in plain Prometheus exposition format.
@@ -1795,7 +1795,7 @@ import logging
 import time
 from typing import Optional
 
-from ultron.mining._stubs import MiningStats
+from moxa_persona.mining._stubs import MiningStats
 
 log = logging.getLogger(__name__)
 
@@ -1871,7 +1871,7 @@ Expected: 3 PASS.
 - [ ] **Step 6: Commit**
 
 ```bash
-git add src/ultron/mining/_metrics.py tests/mining/test_metrics.py tests/mining/fixtures/
+git add src/moxa_persona/mining/_metrics.py tests/mining/test_metrics.py tests/mining/fixtures/
 git commit -m "feat(mining): Prometheus gateway metrics adapter"
 ```
 
@@ -1880,7 +1880,7 @@ git commit -m "feat(mining): Prometheus gateway metrics adapter"
 ## Task 8 — `VllmPearlProvider` (the only v1 provider)
 
 **Files:**
-- Create: `src/ultron/mining/vllm_pearl.py`
+- Create: `src/moxa_persona/mining/vllm_pearl.py`
 - Create: `tests/mining/test_vllm_pearl.py`
 
 - [ ] **Step 1: Write the failing tests**
@@ -1899,7 +1899,7 @@ import pytest
 
 
 def test_vllm_pearl_detect_supported_on_h100(hopper_hw):
-    from ultron.mining.vllm_pearl import VllmPearlProvider
+    from moxa_persona.mining.vllm_pearl import VllmPearlProvider
     cap = VllmPearlProvider.detect(
         hopper_hw, engine_id="vllm",
         model="pearl-ai/Llama-3.3-70B-Instruct-pearl",
@@ -1908,7 +1908,7 @@ def test_vllm_pearl_detect_supported_on_h100(hopper_hw):
 
 
 def test_vllm_pearl_detect_unsupported_on_apple(apple_hw):
-    from ultron.mining.vllm_pearl import VllmPearlProvider
+    from moxa_persona.mining.vllm_pearl import VllmPearlProvider
     cap = VllmPearlProvider.detect(
         apple_hw, engine_id="mlx",
         model="pearl-ai/Llama-3.3-70B-Instruct-pearl",
@@ -1918,12 +1918,12 @@ def test_vllm_pearl_detect_unsupported_on_apple(apple_hw):
 
 @pytest.mark.asyncio
 async def test_vllm_pearl_start_writes_sidecar(tmp_path, monkeypatch):
-    from ultron.mining.vllm_pearl import VllmPearlProvider
-    from ultron.mining._stubs import MiningConfig, SoloTarget, Sidecar
+    from moxa_persona.mining.vllm_pearl import VllmPearlProvider
+    from moxa_persona.mining._stubs import MiningConfig, SoloTarget, Sidecar
 
     sidecar_path = tmp_path / "mining.json"
     monkeypatch.setattr(
-        "ultron.mining.vllm_pearl.SIDECAR_PATH", sidecar_path
+        "moxa_persona.mining.vllm_pearl.SIDECAR_PATH", sidecar_path
     )
     monkeypatch.setenv("PEARLD_RPC_PASSWORD", "x")
 
@@ -1970,12 +1970,12 @@ async def test_vllm_pearl_start_writes_sidecar(tmp_path, monkeypatch):
 
 @pytest.mark.asyncio
 async def test_vllm_pearl_start_pool_target_raises_not_implemented(monkeypatch, tmp_path):
-    from ultron.mining.vllm_pearl import VllmPearlProvider
-    from ultron.mining._stubs import MiningConfig, PoolTarget
+    from moxa_persona.mining.vllm_pearl import VllmPearlProvider
+    from moxa_persona.mining._stubs import MiningConfig, PoolTarget
 
     sidecar_path = tmp_path / "mining.json"
     monkeypatch.setattr(
-        "ultron.mining.vllm_pearl.SIDECAR_PATH", sidecar_path
+        "moxa_persona.mining.vllm_pearl.SIDECAR_PATH", sidecar_path
     )
 
     cfg = MiningConfig(
@@ -1992,9 +1992,9 @@ async def test_vllm_pearl_start_pool_target_raises_not_implemented(monkeypatch, 
 
 @pytest.mark.asyncio
 async def test_vllm_pearl_stop_removes_sidecar(tmp_path, monkeypatch, written_sidecar):
-    from ultron.mining.vllm_pearl import VllmPearlProvider
+    from moxa_persona.mining.vllm_pearl import VllmPearlProvider
     monkeypatch.setattr(
-        "ultron.mining.vllm_pearl.SIDECAR_PATH", written_sidecar
+        "moxa_persona.mining.vllm_pearl.SIDECAR_PATH", written_sidecar
     )
     fake_client = MagicMock()
     provider = VllmPearlProvider(docker_client=fake_client)
@@ -2004,16 +2004,16 @@ async def test_vllm_pearl_stop_removes_sidecar(tmp_path, monkeypatch, written_si
 
 
 def test_vllm_pearl_stats_reads_gateway(monkeypatch, written_sidecar):
-    from ultron.mining.vllm_pearl import VllmPearlProvider
+    from moxa_persona.mining.vllm_pearl import VllmPearlProvider
     monkeypatch.setattr(
-        "ultron.mining.vllm_pearl.SIDECAR_PATH", written_sidecar
+        "moxa_persona.mining.vllm_pearl.SIDECAR_PATH", written_sidecar
     )
     sample = (
         "pearl_gateway_shares_submitted_total 100\n"
         "pearl_gateway_shares_accepted_total 99\n"
         "pearl_gateway_blocks_found_total 1\n"
     )
-    with patch("ultron.mining.vllm_pearl.httpx.get") as get:
+    with patch("moxa_persona.mining.vllm_pearl.httpx.get") as get:
         get.return_value.status_code = 200
         get.return_value.text = sample
         provider = VllmPearlProvider(docker_client=MagicMock())
@@ -2024,8 +2024,8 @@ def test_vllm_pearl_stats_reads_gateway(monkeypatch, written_sidecar):
 
 
 def test_ensure_registered_is_idempotent():
-    from ultron.core.registry import MinerRegistry
-    from ultron.mining.vllm_pearl import (
+    from moxa_persona.core.registry import MinerRegistry
+    from moxa_persona.mining.vllm_pearl import (
         VllmPearlProvider,
         ensure_registered,
     )
@@ -2046,10 +2046,10 @@ Expected: 7 FAIL.
 
 - [ ] **Step 3: Implement `VllmPearlProvider`**
 
-Create `src/ultron/mining/vllm_pearl.py`:
+Create `src/moxa_persona/mining/vllm_pearl.py`:
 
 ```python
-# src/ultron/mining/vllm_pearl.py
+# src/moxa_persona/mining/vllm_pearl.py
 """The v1 vllm-pearl mining provider.
 
 See spec ``docs/design/2026-05-05-vllm-pearl-mining-integration-design.md``.
@@ -2063,9 +2063,9 @@ from typing import Any, Optional
 
 import httpx
 
-from ultron.core.config import HardwareInfo
-from ultron.core.registry import MinerRegistry
-from ultron.mining._constants import (
+from moxa_persona.core.config import HardwareInfo
+from moxa_persona.core.registry import MinerRegistry
+from moxa_persona.mining._constants import (
     DEFAULT_GATEWAY_METRICS_PORT,
     DEFAULT_GATEWAY_RPC_PORT,
     DEFAULT_PEARL_MODEL,
@@ -2073,10 +2073,10 @@ from ultron.mining._constants import (
     PEARL_IMAGE_TAG,
     SIDECAR_PATH,
 )
-from ultron.mining._discovery import detect_for_engine_model
-from ultron.mining._docker import PearlDockerLauncher
-from ultron.mining._metrics import parse_gateway_metrics
-from ultron.mining._stubs import (
+from moxa_persona.mining._discovery import detect_for_engine_model
+from moxa_persona.mining._docker import PearlDockerLauncher
+from moxa_persona.mining._metrics import parse_gateway_metrics
+from moxa_persona.mining._stubs import (
     MiningCapabilities,
     MiningConfig,
     MiningProvider,
@@ -2190,7 +2190,7 @@ Expected: ALL PASS.
 - [ ] **Step 6: Commit**
 
 ```bash
-git add src/ultron/mining/vllm_pearl.py tests/mining/test_vllm_pearl.py
+git add src/moxa_persona/mining/vllm_pearl.py tests/mining/test_vllm_pearl.py
 git commit -m "feat(mining): VllmPearlProvider — the v1 vllm-pearl provider"
 ```
 
@@ -2199,14 +2199,14 @@ git commit -m "feat(mining): VllmPearlProvider — the v1 vllm-pearl provider"
 ## Task 9 — Engine sidecar handoff
 
 **Files:**
-- Modify: `src/ultron/engine/_discovery.py`
+- Modify: `src/moxa_persona/engine/_discovery.py`
 - Test: `tests/engine/test_discovery.py` (existing — add new tests)
 
 - [ ] **Step 1: Read existing `engine/_discovery.py`**
 
 Run:
 ```bash
-sed -n '1,80p' src/ultron/engine/_discovery.py
+sed -n '1,80p' src/moxa_persona/engine/_discovery.py
 ```
 
 Identify the function that resolves engines (likely `discover_engines()` or `get_engine()`).
@@ -2220,8 +2220,8 @@ def test_engine_discovery_picks_up_mining_sidecar(tmp_path, monkeypatch, written
     """When a mining sidecar exists, engine resolution should expose a
     'vllm-pearl-mining' engine pointing at the sidecar's vllm_endpoint.
     """
-    from ultron.engine._discovery import discover_engines
-    from ultron.mining import _constants as mining_const
+    from moxa_persona.engine._discovery import discover_engines
+    from moxa_persona.mining import _constants as mining_const
 
     monkeypatch.setattr(mining_const, "SIDECAR_PATH", written_sidecar)
 
@@ -2231,8 +2231,8 @@ def test_engine_discovery_picks_up_mining_sidecar(tmp_path, monkeypatch, written
 
 
 def test_engine_discovery_no_mining_engine_when_sidecar_absent(tmp_path, monkeypatch):
-    from ultron.engine._discovery import discover_engines
-    from ultron.mining import _constants as mining_const
+    from moxa_persona.engine._discovery import discover_engines
+    from moxa_persona.mining import _constants as mining_const
 
     missing = tmp_path / "no-such-mining.json"
     monkeypatch.setattr(mining_const, "SIDECAR_PATH", missing)
@@ -2267,8 +2267,8 @@ def _maybe_register_mining_sidecar_engine() -> None:
     See Spec A §5.4. Idempotent — safe to call from any discovery path.
     """
     try:
-        from ultron.mining import Sidecar
-        from ultron.mining._constants import SIDECAR_PATH
+        from moxa_persona.mining import Sidecar
+        from moxa_persona.mining._constants import SIDECAR_PATH
     except ImportError:
         return
     payload = Sidecar.read(SIDECAR_PATH)
@@ -2279,8 +2279,8 @@ def _maybe_register_mining_sidecar_engine() -> None:
     if not endpoint or not model:
         return
 
-    from ultron.core.registry import EngineRegistry
-    from ultron.engine.openai_compat_engines import OpenAICompatEngine  # adjust to actual class name
+    from moxa_persona.core.registry import EngineRegistry
+    from moxa_persona.engine.openai_compat_engines import OpenAICompatEngine  # adjust to actual class name
 
     if EngineRegistry.contains("vllm-pearl-mining"):
         return
@@ -2308,7 +2308,7 @@ Expected: 2 PASS.
 - [ ] **Step 7: Commit**
 
 ```bash
-git add src/ultron/engine/_discovery.py tests/conftest.py tests/mining/conftest.py tests/engine/test_discovery.py
+git add src/moxa_persona/engine/_discovery.py tests/conftest.py tests/mining/conftest.py tests/engine/test_discovery.py
 git commit -m "feat(mining): engine discovery picks up runtime sidecar"
 ```
 
@@ -2317,7 +2317,7 @@ git commit -m "feat(mining): engine discovery picks up runtime sidecar"
 ## Task 10 — `MiningTelemetryCollector` (shipped unwired)
 
 **Files:**
-- Create: `src/ultron/mining/_collector.py`
+- Create: `src/moxa_persona/mining/_collector.py`
 - Create: `tests/mining/test_collector.py`
 
 - [ ] **Step 1: Write the failing tests**
@@ -2337,13 +2337,13 @@ import pytest
 
 @pytest.mark.asyncio
 async def test_collector_collect_once_returns_stats(written_sidecar):
-    from ultron.mining._collector import MiningTelemetryCollector
+    from moxa_persona.mining._collector import MiningTelemetryCollector
 
     sample = (
         "pearl_gateway_shares_submitted_total 50\n"
         "pearl_gateway_shares_accepted_total 49\n"
     )
-    with patch("ultron.mining._collector.httpx.get") as get:
+    with patch("moxa_persona.mining._collector.httpx.get") as get:
         get.return_value.status_code = 200
         get.return_value.text = sample
         store = MagicMock()
@@ -2357,10 +2357,10 @@ async def test_collector_collect_once_returns_stats(written_sidecar):
 
 @pytest.mark.asyncio
 async def test_collector_run_loop_writes_to_store_then_stops(written_sidecar):
-    from ultron.mining._collector import MiningTelemetryCollector
+    from moxa_persona.mining._collector import MiningTelemetryCollector
 
     sample = "pearl_gateway_shares_submitted_total 1\n"
-    with patch("ultron.mining._collector.httpx.get") as get:
+    with patch("moxa_persona.mining._collector.httpx.get") as get:
         get.return_value.status_code = 200
         get.return_value.text = sample
         store = MagicMock()
@@ -2377,9 +2377,9 @@ async def test_collector_run_loop_writes_to_store_then_stops(written_sidecar):
 
 @pytest.mark.asyncio
 async def test_collector_handles_gateway_errors_gracefully(written_sidecar):
-    from ultron.mining._collector import MiningTelemetryCollector
+    from moxa_persona.mining._collector import MiningTelemetryCollector
 
-    with patch("ultron.mining._collector.httpx.get") as get:
+    with patch("moxa_persona.mining._collector.httpx.get") as get:
         get.side_effect = ConnectionError("nope")
         store = MagicMock()
         c = MiningTelemetryCollector(
@@ -2398,14 +2398,14 @@ Expected: 3 FAIL.
 
 - [ ] **Step 3: Implement the collector**
 
-Create `src/ultron/mining/_collector.py`:
+Create `src/moxa_persona/mining/_collector.py`:
 
 ```python
-# src/ultron/mining/_collector.py
+# src/moxa_persona/mining/_collector.py
 """Background poller for mining telemetry.
 
 Shipped in v1 but **not wired into the gateway daemon**. v1.x will register
-this as a periodic asyncio task in ``ultron.daemon.gateway``. v1's
+this as a periodic asyncio task in ``moxa_persona.daemon.gateway``. v1's
 status command reads on-demand instead — see ``vllm_pearl.VllmPearlProvider.stats``.
 
 Why ship now? Lighting up the collector in v1.x is a one-line change in the
@@ -2422,8 +2422,8 @@ from typing import Any
 
 import httpx
 
-from ultron.mining._metrics import parse_gateway_metrics
-from ultron.mining._stubs import MiningStats, Sidecar
+from moxa_persona.mining._metrics import parse_gateway_metrics
+from moxa_persona.mining._stubs import MiningStats, Sidecar
 
 log = logging.getLogger(__name__)
 
@@ -2492,7 +2492,7 @@ Expected: 3 PASS.
 - [ ] **Step 5: Commit**
 
 ```bash
-git add src/ultron/mining/_collector.py tests/mining/test_collector.py
+git add src/moxa_persona/mining/_collector.py tests/mining/test_collector.py
 git commit -m "feat(mining): MiningTelemetryCollector — shipped unwired for v1.x"
 ```
 
@@ -2501,14 +2501,14 @@ git commit -m "feat(mining): MiningTelemetryCollector — shipped unwired for v1
 ## Task 11 — Telemetry schema migration (`mining_session_id`)
 
 **Files:**
-- Modify: `src/ultron/telemetry/store.py`
+- Modify: `src/moxa_persona/telemetry/store.py`
 - Test: `tests/telemetry/test_store.py` (existing — add new tests)
 
 - [ ] **Step 1: Inspect existing `telemetry/store.py` migration approach**
 
 Run:
 ```bash
-grep -n "PRAGMA user_version\|CREATE TABLE\|ALTER TABLE\|migrate" src/ultron/telemetry/store.py | head -20
+grep -n "PRAGMA user_version\|CREATE TABLE\|ALTER TABLE\|migrate" src/moxa_persona/telemetry/store.py | head -20
 ```
 
 If `PRAGMA user_version` is already used, follow that convention. If migrations are inline `CREATE TABLE IF NOT EXISTS` only, switch to a versioned approach for this change. Document the chosen pattern in the commit message.
@@ -2519,7 +2519,7 @@ Add to `tests/telemetry/test_store.py`:
 
 ```python
 def test_inference_row_has_mining_session_id_column(tmp_path):
-    from ultron.telemetry.store import TelemetryStore
+    from moxa_persona.telemetry.store import TelemetryStore
     db = tmp_path / "tel.db"
     store = TelemetryStore(db_path=db)
     store.record_inference(
@@ -2536,7 +2536,7 @@ def test_inference_row_has_mining_session_id_column(tmp_path):
 
 
 def test_inference_row_can_be_tagged_with_mining_session_id(tmp_path):
-    from ultron.telemetry.store import TelemetryStore
+    from moxa_persona.telemetry.store import TelemetryStore
     db = tmp_path / "tel.db"
     store = TelemetryStore(db_path=db)
     store.record_inference(
@@ -2552,8 +2552,8 @@ def test_inference_row_can_be_tagged_with_mining_session_id(tmp_path):
 
 
 def test_record_mining_stats_persists(tmp_path):
-    from ultron.telemetry.store import TelemetryStore
-    from ultron.mining._stubs import MiningStats
+    from moxa_persona.telemetry.store import TelemetryStore
+    from moxa_persona.mining._stubs import MiningStats
     db = tmp_path / "tel.db"
     store = TelemetryStore(db_path=db)
     store.record_mining_stats(
@@ -2572,7 +2572,7 @@ Expected: FAIL.
 
 - [ ] **Step 4: Implement the migration**
 
-In `src/ultron/telemetry/store.py`:
+In `src/moxa_persona/telemetry/store.py`:
 
 1. Bump the schema version constant by 1 (or introduce one if absent).
 2. Add a migration step: `ALTER TABLE inference ADD COLUMN mining_session_id TEXT NULL;` guarded by the version bump.
@@ -2614,7 +2614,7 @@ Expected: ALL PASS (existing tests + 3 new).
 - [ ] **Step 6: Commit**
 
 ```bash
-git add src/ultron/telemetry/store.py tests/telemetry/test_store.py
+git add src/moxa_persona/telemetry/store.py tests/telemetry/test_store.py
 git commit -m "feat(telemetry): add mining_session_id + mining_stats table"
 ```
 
@@ -2623,7 +2623,7 @@ git commit -m "feat(telemetry): add mining_session_id + mining_stats table"
 ## Task 12 — `ultron mine doctor` (highest user-facing value, build first)
 
 **Files:**
-- Create: `src/ultron/cli/mine_cmd.py`
+- Create: `src/moxa_persona/cli/mine_cmd.py`
 - Create: `tests/mining/test_cli.py`
 
 - [ ] **Step 1: Write the failing test**
@@ -2641,11 +2641,11 @@ from click.testing import CliRunner
 
 
 def test_mine_doctor_prints_capability_matrix(monkeypatch):
-    from ultron.cli.mine_cmd import mine
+    from moxa_persona.cli.mine_cmd import mine
     runner = CliRunner()
 
     # Force the H100 hardware fixture so detect() returns supported.
-    from ultron.core.config import GpuInfo, HardwareInfo
+    from moxa_persona.core.config import GpuInfo, HardwareInfo
     fake_hw = HardwareInfo(
         platform="linux",
         gpu=GpuInfo(
@@ -2653,10 +2653,10 @@ def test_mine_doctor_prints_capability_matrix(monkeypatch):
             compute_capability="9.0", count=1,
         ),
     )
-    with patch("ultron.cli.mine_cmd._detect_hardware", return_value=fake_hw), \
-         patch("ultron.cli.mine_cmd.check_docker_available", return_value=(True, "running 24.0.7")), \
-         patch("ultron.cli.mine_cmd.check_disk_free", return_value=(True, "300 GB free")), \
-         patch("ultron.cli.mine_cmd.check_pearld_reachable", return_value=(True, "block height 442107 (synced)")):
+    with patch("moxa_persona.cli.mine_cmd._detect_hardware", return_value=fake_hw), \
+         patch("moxa_persona.cli.mine_cmd.check_docker_available", return_value=(True, "running 24.0.7")), \
+         patch("moxa_persona.cli.mine_cmd.check_disk_free", return_value=(True, "300 GB free")), \
+         patch("moxa_persona.cli.mine_cmd.check_pearld_reachable", return_value=(True, "block height 442107 (synced)")):
         result = runner.invoke(mine, ["doctor"])
     assert result.exit_code == 0, result.output
     out = result.output.lower()
@@ -2667,10 +2667,10 @@ def test_mine_doctor_prints_capability_matrix(monkeypatch):
 
 
 def test_mine_doctor_flags_unsupported_hardware():
-    from ultron.cli.mine_cmd import mine
+    from moxa_persona.cli.mine_cmd import mine
     runner = CliRunner()
 
-    from ultron.core.config import GpuInfo, HardwareInfo
+    from moxa_persona.core.config import GpuInfo, HardwareInfo
     fake_hw = HardwareInfo(
         platform="linux",
         gpu=GpuInfo(
@@ -2678,10 +2678,10 @@ def test_mine_doctor_flags_unsupported_hardware():
             compute_capability="8.9", count=1,
         ),
     )
-    with patch("ultron.cli.mine_cmd._detect_hardware", return_value=fake_hw), \
-         patch("ultron.cli.mine_cmd.check_docker_available", return_value=(True, "ok")), \
-         patch("ultron.cli.mine_cmd.check_disk_free", return_value=(True, "300 GB free")), \
-         patch("ultron.cli.mine_cmd.check_pearld_reachable", return_value=(False, "connection refused")):
+    with patch("moxa_persona.cli.mine_cmd._detect_hardware", return_value=fake_hw), \
+         patch("moxa_persona.cli.mine_cmd.check_docker_available", return_value=(True, "ok")), \
+         patch("moxa_persona.cli.mine_cmd.check_disk_free", return_value=(True, "300 GB free")), \
+         patch("moxa_persona.cli.mine_cmd.check_pearld_reachable", return_value=(False, "connection refused")):
         result = runner.invoke(mine, ["doctor"])
     assert result.exit_code == 0
     assert "✗" in result.output or "FAIL" in result.output.upper()
@@ -2697,7 +2697,7 @@ Expected: FAIL.
 - [ ] **Step 3: Implement `mine_cmd.py` with the `doctor` subcommand**
 
 ```python
-# src/ultron/cli/mine_cmd.py
+# src/moxa_persona/cli/mine_cmd.py
 """``ultron mine`` command group.
 
 See spec ``docs/design/2026-05-05-vllm-pearl-mining-integration-design.md``
@@ -2714,21 +2714,21 @@ from typing import Optional
 
 import click
 
-from ultron.core.config import HardwareInfo, load_config
-from ultron.mining._constants import (
+from moxa_persona.core.config import HardwareInfo, load_config
+from moxa_persona.mining._constants import (
     DEFAULT_PEARL_MODEL,
     DEFAULT_PEARLD_RPC_URL,
     PEARL_IMAGE_TAG,
     SIDECAR_PATH,
 )
-from ultron.mining._discovery import (
+from moxa_persona.mining._discovery import (
     check_disk_free,
     check_docker_available,
     check_pearld_reachable,
     check_wallet_address_format,
     detect_for_engine_model,
 )
-from ultron.mining._stubs import Sidecar
+from moxa_persona.mining._stubs import Sidecar
 
 
 def _detect_hardware() -> HardwareInfo:
@@ -2820,7 +2820,7 @@ Expected: 2 PASS.
 - [ ] **Step 5: Commit**
 
 ```bash
-git add src/ultron/cli/mine_cmd.py tests/mining/test_cli.py
+git add src/moxa_persona/cli/mine_cmd.py tests/mining/test_cli.py
 git commit -m "feat(mining-cli): ultron mine doctor"
 ```
 
@@ -2829,7 +2829,7 @@ git commit -m "feat(mining-cli): ultron mine doctor"
 ## Task 13 — `ultron mine init / start / stop`
 
 **Files:**
-- Modify: `src/ultron/cli/mine_cmd.py`
+- Modify: `src/moxa_persona/cli/mine_cmd.py`
 - Modify: `tests/mining/test_cli.py`
 
 - [ ] **Step 1: Write failing tests**
@@ -2838,14 +2838,14 @@ Append to `tests/mining/test_cli.py`:
 
 ```python
 def test_mine_start_runs_provider_start(monkeypatch):
-    from ultron.cli.mine_cmd import mine
+    from moxa_persona.cli.mine_cmd import mine
     runner = CliRunner()
     fake_provider_class = MagicMock()
     fake_provider_class.return_value.start = MagicMock(return_value=None)
-    with patch("ultron.cli.mine_cmd.MinerRegistry") as reg, \
-         patch("ultron.cli.mine_cmd.load_config") as load, \
-         patch("ultron.cli.mine_cmd.asyncio.run") as arun:
-        from ultron.mining._stubs import MiningConfig, SoloTarget
+    with patch("moxa_persona.cli.mine_cmd.MinerRegistry") as reg, \
+         patch("moxa_persona.cli.mine_cmd.load_config") as load, \
+         patch("moxa_persona.cli.mine_cmd.asyncio.run") as arun:
+        from moxa_persona.mining._stubs import MiningConfig, SoloTarget
         load.return_value = MagicMock(mining=MiningConfig(
             provider="vllm-pearl",
             wallet_address="prl1qaaa",
@@ -2858,13 +2858,13 @@ def test_mine_start_runs_provider_start(monkeypatch):
 
 
 def test_mine_stop_calls_provider_stop():
-    from ultron.cli.mine_cmd import mine
+    from moxa_persona.cli.mine_cmd import mine
     runner = CliRunner()
     fake_provider_class = MagicMock()
-    with patch("ultron.cli.mine_cmd.MinerRegistry") as reg, \
-         patch("ultron.cli.mine_cmd.load_config") as load, \
-         patch("ultron.cli.mine_cmd.asyncio.run") as arun:
-        from ultron.mining._stubs import MiningConfig, SoloTarget
+    with patch("moxa_persona.cli.mine_cmd.MinerRegistry") as reg, \
+         patch("moxa_persona.cli.mine_cmd.load_config") as load, \
+         patch("moxa_persona.cli.mine_cmd.asyncio.run") as arun:
+        from moxa_persona.mining._stubs import MiningConfig, SoloTarget
         load.return_value = MagicMock(mining=MiningConfig(
             provider="vllm-pearl",
             wallet_address="prl1qaaa",
@@ -2876,9 +2876,9 @@ def test_mine_stop_calls_provider_stop():
 
 
 def test_mine_start_errors_when_no_mining_config():
-    from ultron.cli.mine_cmd import mine
+    from moxa_persona.cli.mine_cmd import mine
     runner = CliRunner()
-    with patch("ultron.cli.mine_cmd.load_config") as load:
+    with patch("moxa_persona.cli.mine_cmd.load_config") as load:
         load.return_value = MagicMock(mining=None)
         result = runner.invoke(mine, ["start"])
     assert result.exit_code != 0
@@ -2898,7 +2898,7 @@ Append to `mine_cmd.py`:
 
 ```python
 import asyncio
-from ultron.core.registry import MinerRegistry
+from moxa_persona.core.registry import MinerRegistry
 
 
 @mine.command()
@@ -2985,7 +2985,7 @@ hf_token_env             = "HF_TOKEN"
     # Pull/build image
     click.echo(f"Resolving image {image}... (build may take 30-60 min on first run)")
     import docker
-    from ultron.mining._docker import PearlDockerLauncher
+    from moxa_persona.mining._docker import PearlDockerLauncher
     launcher = PearlDockerLauncher(client=docker.from_env())
     launcher.ensure_image(image)
     click.echo(f"Done. Run `ultron mine start` to begin mining.")
@@ -3032,7 +3032,7 @@ Expected: 5 PASS.
 - [ ] **Step 5: Commit**
 
 ```bash
-git add src/ultron/cli/mine_cmd.py tests/mining/test_cli.py
+git add src/moxa_persona/cli/mine_cmd.py tests/mining/test_cli.py
 git commit -m "feat(mining-cli): ultron mine init/start/stop"
 ```
 
@@ -3041,7 +3041,7 @@ git commit -m "feat(mining-cli): ultron mine init/start/stop"
 ## Task 14 — `ultron mine status / attach / logs`
 
 **Files:**
-- Modify: `src/ultron/cli/mine_cmd.py`
+- Modify: `src/moxa_persona/cli/mine_cmd.py`
 - Modify: `tests/mining/test_cli.py`
 
 - [ ] **Step 1: Write failing tests**
@@ -3050,19 +3050,19 @@ Append to `tests/mining/test_cli.py`:
 
 ```python
 def test_mine_status_renders_stats(written_sidecar, monkeypatch):
-    from ultron.cli.mine_cmd import mine
+    from moxa_persona.cli.mine_cmd import mine
     runner = CliRunner()
-    monkeypatch.setattr("ultron.cli.mine_cmd.SIDECAR_PATH", written_sidecar)
+    monkeypatch.setattr("moxa_persona.cli.mine_cmd.SIDECAR_PATH", written_sidecar)
     sample = (
         "pearl_gateway_shares_submitted_total 100\n"
         "pearl_gateway_shares_accepted_total 99\n"
         "pearl_gateway_blocks_found_total 2\n"
     )
-    with patch("ultron.mining.vllm_pearl.httpx.get") as get, \
-         patch("ultron.cli.mine_cmd.MinerRegistry") as reg:
+    with patch("moxa_persona.mining.vllm_pearl.httpx.get") as get, \
+         patch("moxa_persona.cli.mine_cmd.MinerRegistry") as reg:
         get.return_value.status_code = 200
         get.return_value.text = sample
-        from ultron.mining.vllm_pearl import VllmPearlProvider
+        from moxa_persona.mining.vllm_pearl import VllmPearlProvider
         reg.get.return_value = lambda: VllmPearlProvider(docker_client=MagicMock())
         result = runner.invoke(mine, ["status"])
     assert result.exit_code == 0
@@ -3070,10 +3070,10 @@ def test_mine_status_renders_stats(written_sidecar, monkeypatch):
 
 
 def test_mine_attach_writes_sidecar(tmp_path, monkeypatch):
-    from ultron.cli.mine_cmd import mine
+    from moxa_persona.cli.mine_cmd import mine
     runner = CliRunner()
     sidecar = tmp_path / "mining.json"
-    monkeypatch.setattr("ultron.cli.mine_cmd.SIDECAR_PATH", sidecar)
+    monkeypatch.setattr("moxa_persona.cli.mine_cmd.SIDECAR_PATH", sidecar)
     result = runner.invoke(mine, [
         "attach",
         "--vllm-endpoint", "http://127.0.0.1:8000/v1",
@@ -3086,11 +3086,11 @@ def test_mine_attach_writes_sidecar(tmp_path, monkeypatch):
 
 
 def test_mine_logs_streams_container_output(monkeypatch):
-    from ultron.cli.mine_cmd import mine
+    from moxa_persona.cli.mine_cmd import mine
     runner = CliRunner()
     fake_launcher = MagicMock()
     fake_launcher.get_logs.return_value = "log line 1\nlog line 2\n"
-    with patch("ultron.cli.mine_cmd.PearlDockerLauncher",
+    with patch("moxa_persona.cli.mine_cmd.PearlDockerLauncher",
                return_value=fake_launcher):
         result = runner.invoke(mine, ["logs", "--tail", "100"])
     assert result.exit_code == 0
@@ -3110,7 +3110,7 @@ Append to `mine_cmd.py`:
 
 ```python
 import time
-from ultron.mining._docker import PearlDockerLauncher
+from moxa_persona.mining._docker import PearlDockerLauncher
 
 
 @mine.command()
@@ -3192,7 +3192,7 @@ Expected: 8 PASS (cumulative).
 - [ ] **Step 5: Commit**
 
 ```bash
-git add src/ultron/cli/mine_cmd.py tests/mining/test_cli.py
+git add src/moxa_persona/cli/mine_cmd.py tests/mining/test_cli.py
 git commit -m "feat(mining-cli): ultron mine status/attach/logs"
 ```
 
@@ -3201,16 +3201,16 @@ git commit -m "feat(mining-cli): ultron mine status/attach/logs"
 ## Task 15 — Register `mine` group; add hint
 
 **Files:**
-- Modify: `src/ultron/cli/__init__.py`
-- Modify: `src/ultron/cli/hints.py`
+- Modify: `src/moxa_persona/cli/__init__.py`
+- Modify: `src/moxa_persona/cli/hints.py`
 - Test: `tests/cli/test_main.py` (or wherever CLI registration is tested)
 - Test: `tests/cli/test_hints.py` (existing)
 
 - [ ] **Step 1: Inspect current `cli/__init__.py`**
 
 ```bash
-sed -n '1,50p' src/ultron/cli/__init__.py
-grep -n "add_command\|@main.command\|main.add_command" src/ultron/cli/__init__.py | head -20
+sed -n '1,50p' src/moxa_persona/cli/__init__.py
+grep -n "add_command\|@main.command\|main.add_command" src/moxa_persona/cli/__init__.py | head -20
 ```
 
 Identify how other commands are registered.
@@ -3222,7 +3222,7 @@ Add to `tests/cli/test_main.py` (create if absent):
 ```python
 def test_mine_subcommand_registered():
     from click.testing import CliRunner
-    from ultron.cli import main
+    from moxa_persona.cli import main
     runner = CliRunner()
     result = runner.invoke(main, ["mine", "--help"])
     assert result.exit_code == 0
@@ -3242,7 +3242,7 @@ uv run pytest tests/cli/test_main.py::test_mine_subcommand_registered -v
 Add to `cli/__init__.py` near other `add_command` calls:
 
 ```python
-from ultron.cli.mine_cmd import mine
+from moxa_persona.cli.mine_cmd import mine
 main.add_command(mine)
 ```
 
@@ -3265,7 +3265,7 @@ Add to `tests/cli/test_hints.py`:
 
 ```python
 def test_mining_not_running_hint_when_configured_no_sidecar():
-    from ultron.cli.hints import mining_not_running_hint
+    from moxa_persona.cli.hints import mining_not_running_hint
     cfg = object()  # any truthy stand-in for MiningConfig
     msg = mining_not_running_hint(cfg, sidecar_present=False)
     assert msg is not None
@@ -3273,13 +3273,13 @@ def test_mining_not_running_hint_when_configured_no_sidecar():
 
 
 def test_mining_not_running_hint_silent_when_running():
-    from ultron.cli.hints import mining_not_running_hint
+    from moxa_persona.cli.hints import mining_not_running_hint
     msg = mining_not_running_hint(object(), sidecar_present=True)
     assert msg is None
 
 
 def test_mining_not_running_hint_silent_when_unconfigured():
-    from ultron.cli.hints import mining_not_running_hint
+    from moxa_persona.cli.hints import mining_not_running_hint
     msg = mining_not_running_hint(None, sidecar_present=False)
     assert msg is None
 ```
@@ -3293,7 +3293,7 @@ uv run pytest tests/cli/test_main.py tests/cli/test_hints.py -v
 - [ ] **Step 8: Commit**
 
 ```bash
-git add src/ultron/cli/__init__.py src/ultron/cli/hints.py tests/cli/test_main.py tests/cli/test_hints.py
+git add src/moxa_persona/cli/__init__.py src/moxa_persona/cli/hints.py tests/cli/test_main.py tests/cli/test_hints.py
 git commit -m "feat(mining-cli): register `mine` group + add not-running hint"
 ```
 
@@ -3409,22 +3409,22 @@ Read top-down — fix what's failing before retrying `mine start`.
 ```markdown
 # Adding a new mining provider
 
-The `ultron.mining` subsystem uses a registry pattern identical to
+The `moxa_persona.mining` subsystem uses a registry pattern identical to
 `engine/`, `agents/`, etc. To add a new provider (e.g., for Apple Silicon,
 AMD, or a future engine), implement the `MiningProvider` ABC and register
 via `@MinerRegistry.register("<key>")`.
 
 ## Steps
 
-1. Create `src/ultron/mining/<provider>.py`.
-2. Subclass `ultron.mining.MiningProvider`.
+1. Create `src/moxa_persona/mining/<provider>.py`.
+2. Subclass `moxa_persona.mining.MiningProvider`.
 3. Implement `detect()`, `start()`, `stop()`, `is_running()`, `stats()`.
 4. Define an idempotent `ensure_registered()` (required for test isolation —
    see `tests/conftest.py` autouse clear).
 5. Add a soft-import in `mining/__init__.py`:
    ```python
    try:
-       from ultron.mining import <provider>  # noqa: F401
+       from moxa_persona.mining import <provider>  # noqa: F401
        <provider>.ensure_registered()
    except ImportError:
        pass
@@ -3455,7 +3455,7 @@ If your local `CLAUDE.md` exists and is intended for editing, add this paragraph
 In `REVIEW.md` under "Registry pattern compliance" (or the closest equivalent bullet about new components needing registry registration), add:
 
 ```markdown
-- New mining providers must register via `MinerRegistry` in `src/ultron/core/registry.py` and expose an idempotent `ensure_registered()` per the autouse-clear test convention.
+- New mining providers must register via `MinerRegistry` in `src/moxa_persona/core/registry.py` and expose an idempotent `ensure_registered()` per the autouse-clear test convention.
 ```
 
 - [ ] **Step 5: Run mkdocs locally to verify rendering**
@@ -3498,7 +3498,7 @@ Expected: clean.
 - [ ] **Step 3: Coverage**
 
 ```bash
-uv run pytest tests/mining/ --cov=ultron.mining --cov-report=term-missing
+uv run pytest tests/mining/ --cov=moxa_persona.mining --cov-report=term-missing
 ```
 Expected: ≥ 80% coverage on the new `mining/` package.
 
@@ -3516,7 +3516,7 @@ gh pr create --title "feat(mining): vllm-pearl integration (v1, Spec A)" --body 
 Implements [Spec A](docs/design/2026-05-05-vllm-pearl-mining-integration-design.md). Solo mining only, no pool, no fee. v2 seams in place per spec §8.5.
 
 ## Summary
-- New `ultron.mining` subsystem with `MiningProvider` ABC + `MinerRegistry`
+- New `moxa_persona.mining` subsystem with `MiningProvider` ABC + `MinerRegistry`
 - `vllm-pearl` provider wrapping Pearl's Docker container
 - Runtime sidecar (`~/.openjarvis/runtime/mining.json`) for engine ↔ mining handoff
 - Telemetry: on-demand reads in v1; `MiningTelemetryCollector` shipped unwired for v1.x

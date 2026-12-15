@@ -6,7 +6,7 @@ import platform
 
 import pytest
 
-from ultron.tools.code_interpreter import _validate_ast
+from moxa_persona.tools.code_interpreter import _validate_ast
 
 
 class TestCodeInterpreterValidation:
@@ -54,7 +54,7 @@ class TestCodeInterpreterValidation:
         from types import SimpleNamespace
         from unittest.mock import MagicMock
 
-        from ultron.tools.code_interpreter import _child_limits
+        from moxa_persona.tools.code_interpreter import _child_limits
 
         fake_resource = SimpleNamespace(RLIMIT_CPU=1, RLIMIT_AS=2, RLIMIT_FSIZE=3)
         fake_resource.setrlimit = MagicMock(
@@ -62,7 +62,7 @@ class TestCodeInterpreterValidation:
         )
         monkeypatch.setitem(sys.modules, "resource", fake_resource)
         setsid = MagicMock()
-        monkeypatch.setattr("ultron.tools.code_interpreter.os.setsid", setsid)
+        monkeypatch.setattr("moxa_persona.tools.code_interpreter.os.setsid", setsid)
 
         _child_limits()
 

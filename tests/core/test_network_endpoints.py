@@ -4,7 +4,7 @@ import socket
 
 import pytest
 
-from ultron.core._network import endpoint_is_local_network, endpoint_is_loopback
+from moxa_persona.core._network import endpoint_is_local_network, endpoint_is_loopback
 
 
 @pytest.mark.parametrize(

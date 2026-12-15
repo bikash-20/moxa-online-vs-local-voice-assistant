@@ -1,4 +1,4 @@
-"""Tests for ultron.learning.spec_search.external_adapter."""
+"""Tests for moxa_persona.learning.spec_search.external_adapter."""
 
 from __future__ import annotations
 
@@ -6,11 +6,11 @@ from pathlib import Path
 
 import pytest
 
-from ultron.evals.core.types import EvalRecord
-from ultron.learning.spec_search.external_adapter import (
+from moxa_persona.evals.core.types import EvalRecord
+from moxa_persona.learning.spec_search.external_adapter import (
     write_external_records_as_traces,
 )
-from ultron.traces.store import TraceStore
+from moxa_persona.traces.store import TraceStore
 
 
 def _fake_records(n: int) -> list[EvalRecord]:

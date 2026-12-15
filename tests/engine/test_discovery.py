@@ -4,16 +4,16 @@ from __future__ import annotations
 
 from unittest import mock
 
-from ultron.core.config import UltronConfig
-from ultron.core.registry import EngineRegistry
-from ultron.engine._base import InferenceEngine
-from ultron.engine._discovery import (
+from moxa_persona.core.config import UltronConfig
+from moxa_persona.core.registry import EngineRegistry
+from moxa_persona.engine._base import InferenceEngine
+from moxa_persona.engine._discovery import (
     _make_engine,
     discover_engines,
     discover_models,
     get_engine,
 )
-from ultron.engine.litellm import LiteLLMEngine
+from moxa_persona.engine.litellm import LiteLLMEngine
 
 
 class _FakeEngine(InferenceEngine):
@@ -55,7 +55,7 @@ class TestDiscoverEngines:
 
         cfg = UltronConfig()
         with mock.patch(
-            "ultron.engine._discovery._make_engine",
+            "moxa_persona.engine._discovery._make_engine",
             side_effect=lambda k, c: _FakeEngine(healthy=(k == "healthy")),
         ):
             result = discover_engines(cfg)
@@ -69,7 +69,7 @@ class TestDiscoverEngines:
         cfg = UltronConfig()
         cfg.engine.default = "b"
         with mock.patch(
-            "ultron.engine._discovery._make_engine",
+            "moxa_persona.engine._discovery._make_engine",
             side_effect=lambda k, c: _FakeEngine(healthy=True),
         ):
             result = discover_engines(cfg)
@@ -110,7 +110,7 @@ class TestDiscoverEngines:
 
         cfg = UltronConfig()
         with mock.patch(
-            "ultron.engine._discovery._make_engine",
+            "moxa_persona.engine._discovery._make_engine",
             side_effect=lambda k, c: _SlowEngine(healthy=True),
         ):
             start = time.monotonic()
@@ -163,7 +163,7 @@ class TestGetEngine:
             return _FakeEngine(healthy=(k == "good"))
 
         with mock.patch(
-            "ultron.engine._discovery._make_engine",
+            "moxa_persona.engine._discovery._make_engine",
             side_effect=_make,
         ):
             result = get_engine(cfg)
@@ -181,7 +181,7 @@ class TestGetEngine:
             return _FakeEngine(healthy=(k == "running"))
 
         with mock.patch(
-            "ultron.engine._discovery._make_engine",
+            "moxa_persona.engine._discovery._make_engine",
             side_effect=_make,
         ):
             result = get_engine(cfg, engine_key="requested")
@@ -216,7 +216,7 @@ class TestGetEngine:
             return _FakeEngine(healthy=(k == "z-local"))
 
         with mock.patch(
-            "ultron.engine._discovery._make_engine",
+            "moxa_persona.engine._discovery._make_engine",
             side_effect=_make,
         ):
             result = get_engine(cfg)
@@ -240,7 +240,7 @@ class TestGetEngine:
             return _Cloud(healthy=(k == "cloud-only"))
 
         with mock.patch(
-            "ultron.engine._discovery._make_engine",
+            "moxa_persona.engine._discovery._make_engine",
             side_effect=_make,
         ):
             result = get_engine(cfg)
@@ -271,7 +271,7 @@ class TestGetEngine:
             return _FakeEngine(healthy=(k == "local"))
 
         with mock.patch(
-            "ultron.engine._discovery._make_engine",
+            "moxa_persona.engine._discovery._make_engine",
             side_effect=_make,
         ):
             # "picky" is healthy but cannot serve "other" -> fall back to "local"
@@ -293,7 +293,7 @@ class TestGetEngine:
         local engine down) returns None — surfacing a "start your local engine"
         failure instead.
         """
-        from ultron.engine.cloud import CloudEngine
+        from moxa_persona.engine.cloud import CloudEngine
 
         _reg("ollama", "ollama")
         EngineRegistry.register_value("cloud", CloudEngine)
@@ -320,7 +320,7 @@ class TestGetEngine:
             return eng
 
         with mock.patch(
-            "ultron.engine._discovery._make_engine",
+            "moxa_persona.engine._discovery._make_engine",
             side_effect=_make,
         ):
             result = get_engine(cfg, model="qwen3.5:0.8b")
@@ -335,7 +335,7 @@ class TestGetEngine:
         cfg.engine.default = "primary"
 
         with mock.patch(
-            "ultron.engine._discovery._make_engine",
+            "moxa_persona.engine._discovery._make_engine",
             side_effect=lambda k, c: _FakeEngine(healthy=True),  # noqa: ANN001
         ):
             result = get_engine(cfg, model=None)
@@ -352,13 +352,13 @@ class TestMiningSidecarEngineHandoff:
         """When a mining sidecar exists with vllm_endpoint, discovery
         registers a ``vllm-pearl-mining`` engine in the EngineRegistry.
         """
-        from ultron.mining import _constants as mining_const
+        from moxa_persona.mining import _constants as mining_const
 
         monkeypatch.setattr(mining_const, "SIDECAR_PATH", written_sidecar)
 
         cfg = UltronConfig()
         with mock.patch(
-            "ultron.engine._discovery._make_engine",
+            "moxa_persona.engine._discovery._make_engine",
             side_effect=lambda k, c: _FakeEngine(healthy=True),
         ):
             discover_engines(cfg)
@@ -369,14 +369,14 @@ class TestMiningSidecarEngineHandoff:
         self, tmp_path, monkeypatch
     ) -> None:
         """No mining sidecar → no ``vllm-pearl-mining`` engine registered."""
-        from ultron.mining import _constants as mining_const
+        from moxa_persona.mining import _constants as mining_const
 
         missing = tmp_path / "no-such-mining.json"
         monkeypatch.setattr(mining_const, "SIDECAR_PATH", missing)
 
         cfg = UltronConfig()
         with mock.patch(
-            "ultron.engine._discovery._make_engine",
+            "moxa_persona.engine._discovery._make_engine",
             side_effect=lambda k, c: _FakeEngine(healthy=True),
         ):
             discover_engines(cfg)
@@ -404,13 +404,13 @@ class TestMiningSidecarEngineHandoff:
                 }
             )
         )
-        from ultron.mining import _constants as mining_const
+        from moxa_persona.mining import _constants as mining_const
 
         monkeypatch.setattr(mining_const, "SIDECAR_PATH", sidecar)
 
         cfg = UltronConfig()
         with mock.patch(
-            "ultron.engine._discovery._make_engine",
+            "moxa_persona.engine._discovery._make_engine",
             side_effect=lambda k, c: _FakeEngine(healthy=True),
         ):
             discover_engines(cfg)
@@ -419,7 +419,7 @@ class TestMiningSidecarEngineHandoff:
 
 
 def test_local_fallback_prefers_ollama_over_hosted_nim(monkeypatch):
-    from ultron.engine.nim import NIMEngine
+    from moxa_persona.engine.nim import NIMEngine
 
     monkeypatch.delenv("NIM_HOST", raising=False)
     _reg("broken", "broken")
@@ -430,11 +430,11 @@ def test_local_fallback_prefers_ollama_over_hosted_nim(monkeypatch):
     try:
         with (
             mock.patch(
-                "ultron.engine._discovery._make_engine",
+                "moxa_persona.engine._discovery._make_engine",
                 return_value=_FakeEngine(healthy=False),
             ),
             mock.patch(
-                "ultron.engine._discovery.discover_engines",
+                "moxa_persona.engine._discovery.discover_engines",
                 return_value=[("nim", nim), ("ollama", local)],
             ),
         ):

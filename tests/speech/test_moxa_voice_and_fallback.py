@@ -1,4 +1,4 @@
-"""Tests for Moxa's dual online/offline voice assistant and male-only voice policy."""
+"""Tests for Moxa's online/offline voice engine, brain routing, and male-only policy."""
 
 from __future__ import annotations
 
@@ -10,12 +10,12 @@ import numpy as np
 import pytest
 import soundfile as sf
 
-from ultron import ultron_voice
-from ultron.cli._voice_chat import VoiceSession, handle_voice_command
-from ultron.core import paths
-from ultron.speech._text_normalize import normalize_for_speech
-from ultron.speech.kokoro_tts import KokoroTTSBackend
-from ultron.speech.mlx_tts import MLXTTSBackend, _resolve_male_speaker
+from moxa_persona import ultron_voice
+from moxa_persona.cli._voice_chat import VoiceSession, handle_voice_command
+from moxa_persona.core import paths
+from moxa_persona.speech._text_normalize import normalize_for_speech
+from moxa_persona.speech.kokoro_tts import KokoroTTSBackend
+from moxa_persona.speech.mlx_tts import MLXTTSBackend, _resolve_male_speaker
 
 
 def _fake_wav(sr: int = 24000, dur_s: float = 0.1) -> bytes:
@@ -42,14 +42,29 @@ class TestStrictMaleVoicePolicy:
         assert "am_michael" in males
         assert all(v[1] == "m" for v in males)
 
-    def test_ultron_voice_enforces_male_online_and_local(self) -> None:
+    def test_ultron_voice_enforces_male_online_elevenlabs_and_local(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        monkeypatch.delenv("MOXA_FX", raising=False)
+        monkeypatch.delenv("ULTRON_FX", raising=False)
+        assert ultron_voice._default_fx_amount() == 0.0
+
+        # Default online male voice is clean zero-FX Brian Multilingual
+        assert (
+            ultron_voice.resolve_male_online_voice(None)
+            == "en-US-BrianMultilingualNeural"
+        )
         assert (
             ultron_voice.resolve_male_online_voice("en-US-JennyNeural")
-            == "en-US-ChristopherNeural"
+            == "en-US-BrianMultilingualNeural"
         )
         assert (
             ultron_voice.resolve_male_online_voice("en-GB-SoniaNeural")
-            == "en-US-ChristopherNeural"
+            == "en-US-BrianMultilingualNeural"
+        )
+        assert (
+            ultron_voice.resolve_male_online_voice("en-US-AndrewMultilingualNeural")
+            == "en-US-AndrewMultilingualNeural"
         )
         assert (
             ultron_voice.resolve_male_online_voice("en-GB-RyanNeural")
@@ -59,10 +74,36 @@ class TestStrictMaleVoicePolicy:
             ultron_voice.resolve_male_online_voice(None, "नमस्ते मोक्सा")
             == "hi-IN-MadhurNeural"
         )
+
+        # ElevenLabs strictly male resolution
+        assert ultron_voice.resolve_male_elevenlabs_voice("Brian") == (
+            "Brian",
+            ultron_voice.MALE_ELEVENLABS_VOICES["Brian"],
+        )
+        assert ultron_voice.resolve_male_elevenlabs_voice("Rachel") == (
+            "George",
+            ultron_voice.MALE_ELEVENLABS_VOICES["George"],
+        )
+        assert ultron_voice.is_elevenlabs_voice("George") is True
+        assert (
+            ultron_voice.is_elevenlabs_voice("en-US-BrianMultilingualNeural") is False
+        )
+
+        # Local MLX & Kokoro strictly male resolution
         assert ultron_voice.resolve_male_mlx_voice("Vivian") == "Ryan"
         assert ultron_voice.resolve_male_mlx_voice("Aiden") == "Aiden"
         assert ultron_voice.resolve_male_kokoro_voice("af_heart") == "bm_daniel"
         assert ultron_voice.resolve_male_kokoro_voice("am_michael") == "am_michael"
+
+    def test_zero_fx_default_returns_clean_unmodified_audio(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        monkeypatch.delenv("MOXA_FX", raising=False)
+        monkeypatch.delenv("ULTRON_FX", raising=False)
+        t = np.linspace(0, 0.25, 6000, dtype=np.float32)
+        sine = (0.3 * np.sin(2 * np.pi * 220 * t)).astype(np.float32)
+        out = ultron_voice.fx(sine, 24000)
+        assert np.allclose(out, sine)
 
     def test_voice_session_rejects_female_voices(self) -> None:
         @dataclass
@@ -115,14 +156,62 @@ class TestStrictMaleVoicePolicy:
 
 
 class TestOnlineToOfflineFallback:
+    def test_elevenlabs_priority_and_fallback_to_edge(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        monkeypatch.delenv("MOXA_VOICE_MODE", raising=False)
+        monkeypatch.setenv("ELEVENLABS_API_KEY", "sk_test_fake_key")
+
+        # 1) When ElevenLabs succeeds, auto mode uses it first
+        monkeypatch.setattr(
+            ultron_voice,
+            "_synth_elevenlabs",
+            lambda text, voice=None, speed=1.0: (
+                np.ones(2400, dtype=np.float32) * 0.2,
+                24000,
+                "elevenlabs",
+                "George",
+            ),
+        )
+        audio, sr, backend_id, voice_id = ultron_voice.synth_with_meta("Hello Moxa")
+        assert backend_id == "elevenlabs"
+        assert voice_id == "George"
+        assert sr == 24000 and len(audio) == 2400
+
+        # 2) When ElevenLabs fails, it cleanly falls back to Edge Brian Multilingual
+        monkeypatch.setattr(
+            ultron_voice,
+            "_synth_elevenlabs",
+            lambda text, voice=None, speed=1.0: (_ for _ in ()).throw(
+                RuntimeError("quota")
+            ),
+        )
+        monkeypatch.setattr(
+            ultron_voice,
+            "_synth_online",
+            lambda text, voice=None, speed=1.0: (
+                np.ones(1800, dtype=np.float32) * 0.15,
+                24000,
+                "edge_tts",
+                "en-US-BrianMultilingualNeural",
+            ),
+        )
+        audio2, sr2, backend2, voice2 = ultron_voice.synth_with_meta("Hello Moxa")
+        assert backend2 == "edge_tts"
+        assert voice2 == "en-US-BrianMultilingualNeural"
+        assert sr2 == 24000 and len(audio2) == 1800
+
     def test_online_failure_falls_back_to_local_male_voice(
         self, monkeypatch: pytest.MonkeyPatch
     ) -> None:
         monkeypatch.delenv("MOXA_VOICE_MODE", raising=False)
+        monkeypatch.delenv("ELEVENLABS_API_KEY", raising=False)
         monkeypatch.setattr(
             ultron_voice,
             "_synth_online",
-            lambda text, voice=None: (_ for _ in ()).throw(RuntimeError("offline")),
+            lambda text, voice=None, speed=1.0: (_ for _ in ()).throw(
+                RuntimeError("offline")
+            ),
         )
         monkeypatch.setattr(
             ultron_voice,
@@ -144,10 +233,11 @@ class TestOnlineToOfflineFallback:
         self, monkeypatch: pytest.MonkeyPatch
     ) -> None:
         online_called = []
+        monkeypatch.delenv("ELEVENLABS_API_KEY", raising=False)
         monkeypatch.setattr(
             ultron_voice,
             "_synth_online",
-            lambda text, voice=None: online_called.append(text),
+            lambda text, voice=None, speed=1.0: online_called.append(text),
         )
         monkeypatch.setattr(
             ultron_voice,
@@ -190,8 +280,78 @@ class TestMoxaConfigBrainAndPlatform:
         assert "Moxa" in cleaned
         assert "docs" in cleaned
 
+    def test_local_prompt_merge_and_text_sanitizer(self) -> None:
+        from moxa_persona.server import ultron_brain
+
+        convo = [
+            {
+                "role": "system",
+                "content": (
+                    "You are Moxa. You have tools for live data "
+                    "(web_search, get_weather)."
+                ),
+            },
+            {"role": "system", "content": "Be concise."},
+            {"role": "user", "content": "What's the news?"},
+        ]
+        local_msgs = ultron_brain._merge_system_messages(convo, local_only=True)
+        sys_msgs = [m for m in local_msgs if m["role"] == "system"]
+        assert len(sys_msgs) == 1
+        assert "You have tools for live data (" not in sys_msgs[0]["content"]
+        assert "Be concise." in sys_msgs[0]["content"]
+
+        cleaned = ultron_brain._clean_local_text(
+            "assistant Let me check... (websearch) Today's headline is ready."
+        )
+        assert not cleaned.lower().startswith("assistant")
+        assert "(websearch)" not in cleaned
+        assert "Today's headline is ready." in cleaned
+
+    def test_openrouter_routing_when_omniroute_unreachable(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        from moxa_persona.server import ultron_brain
+
+        monkeypatch.setenv("OPENROUTER_API_KEY", "sk-or-test-key")
+        monkeypatch.delenv("MOXA_BRAIN_MODE", raising=False)
+        monkeypatch.setattr(
+            ultron_brain.httpx,
+            "post",
+            lambda *a, **k: (_ for _ in ()).throw(RuntimeError("omniroute down")),
+        )
+        monkeypatch.setattr(
+            ultron_brain,
+            "_openrouter_chat",
+            lambda msgs, tools=False: {
+                "role": "assistant",
+                "content": "Direct OpenRouter reply.",
+            },
+        )
+        msg = ultron_brain._chat(
+            [{"role": "user", "content": "Hello"}], tools=False, offline=False
+        )
+        assert msg["content"] == "Direct OpenRouter reply."
+
+    def test_weather_prefetch_uses_home_city_fallback(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        from moxa_persona.server import ultron_brain
+
+        monkeypatch.setenv("MOXA_HOME_CITY", "Dhaka")
+        captured: list[tuple[str, dict]] = []
+        monkeypatch.setattr(
+            ultron_brain,
+            "_run_tool",
+            lambda conv, name, args, said="": (
+                captured.append((name, args)) or "sunny 30C"
+            ),
+        )
+        res = ultron_brain._prefetch("c1", "So what's the today's weather")
+        assert res == "sunny 30C"
+        assert captured == [("get_weather", {"location": "Dhaka"})]
+
     def test_moxa_brain_wake_and_instant_commands(self) -> None:
-        from ultron.server import ultron_brain
+        from moxa_persona.server import ultron_brain
 
         t_reply = ultron_brain._instant("t", "Hey Moxa, what's the time?")
         d_reply = ultron_brain._instant("t", "Moxa, what day is today?")
@@ -201,7 +361,7 @@ class TestMoxaConfigBrainAndPlatform:
         assert ultron_brain.LOCAL_MODEL
 
     def test_moxa_desktop_wake_and_mac_mic_helpers(self) -> None:
-        from ultron import ultron_desktop
+        from moxa_persona import ultron_desktop
 
         assert (
             ultron_desktop._WAKE_PREFIX.sub("", "Hey Moxa, what's the weather?").strip()
@@ -219,8 +379,10 @@ class TestMoxaConfigBrainAndPlatform:
         from fastapi import FastAPI
         from fastapi.testclient import TestClient
 
-        from ultron.server.ultron_brain import ultron_router
+        from moxa_persona.server.ultron_brain import ultron_router
 
+        monkeypatch.delenv("ELEVENLABS_API_KEY", raising=False)
+        monkeypatch.delenv("OPENROUTER_API_KEY", raising=False)
         monkeypatch.setattr(
             ultron_voice,
             "synth_with_meta",
@@ -250,4 +412,6 @@ class TestMoxaConfigBrainAndPlatform:
         body = s.json()
         assert body["name"] == "Moxa"
         assert body["offline"]["default_local_voice"] == "Ryan"
-        assert body["online"]["edge_voice"] == "en-US-ChristopherNeural"
+        assert body["online"]["edge_voice"] == "en-US-BrianMultilingualNeural"
+        assert body["online"]["openrouter_ready"] is False
+        assert body["online"]["elevenlabs_ready"] is False

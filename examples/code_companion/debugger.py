@@ -56,7 +56,7 @@ def main(
     reasons about root causes, and suggests a concrete fix.
     """
     try:
-        from ultron import Ultron
+        from moxa_persona import Ultron
     except ImportError:
         click.echo(
             "Error: openjarvis is not installed. "

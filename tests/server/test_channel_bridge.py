@@ -11,14 +11,14 @@ import pytest
 
 pytest.importorskip("fastapi", reason="openjarvis[server] not installed")
 
-from ultron.channels._stubs import (
+from moxa_persona.channels._stubs import (
     BaseChannel,
     ChannelHandler,
     ChannelStatus,
 )
-from ultron.core.events import EventBus
-from ultron.server.channel_bridge import ChannelBridge
-from ultron.server.session_store import SessionStore
+from moxa_persona.core.events import EventBus
+from moxa_persona.server.channel_bridge import ChannelBridge
+from moxa_persona.server.session_store import SessionStore
 
 
 class FakeChannel(BaseChannel):

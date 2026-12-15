@@ -10,7 +10,7 @@ import pytest
 
 pytest.importorskip("fastapi", reason="openjarvis[server] not installed")
 
-from ultron.agents.digest_store import DigestArtifact, DigestStore
+from moxa_persona.agents.digest_store import DigestArtifact, DigestStore
 
 
 @pytest.fixture()
@@ -40,8 +40,8 @@ def _make_app(db_path: str):
 
     from fastapi import FastAPI
 
-    from ultron.agents.digest_store import DigestStore
-    from ultron.server.digest_routes import create_digest_router
+    from moxa_persona.agents.digest_store import DigestStore
+    from moxa_persona.server.digest_routes import create_digest_router
 
     # Patch get_today to fall back to get_latest — avoids timezone issues in CI
     original_get_today = DigestStore.get_today
@@ -84,7 +84,7 @@ def test_get_digest_404(tmp_path):
     from fastapi import FastAPI
     from fastapi.testclient import TestClient
 
-    from ultron.server.digest_routes import create_digest_router
+    from moxa_persona.server.digest_routes import create_digest_router
 
     app = FastAPI()
     app.include_router(create_digest_router(db_path=str(tmp_path / "empty.db")))
@@ -108,7 +108,7 @@ def test_get_history(store, tmp_path):
 
 def test_generate_runs_entire_ultron_lifecycle_on_one_worker(tmp_path, monkeypatch):
     """Construction, ask, and cleanup all stay off the event-loop thread."""
-    from ultron.server import digest_routes
+    from moxa_persona.server import digest_routes
 
     calls: list[tuple[str, int]] = []
 
@@ -129,7 +129,7 @@ def test_generate_runs_entire_ultron_lifecycle_on_one_worker(tmp_path, monkeypat
         def __exit__(self, exc_type, exc, tb):
             calls.append(("exit", threading.get_ident()))
 
-    monkeypatch.setattr("ultron.sdk.Ultron", FakeUltron)
+    monkeypatch.setattr("moxa_persona.sdk.Ultron", FakeUltron)
     router = digest_routes.create_digest_router(db_path=str(tmp_path / "digest.db"))
     endpoint = next(
         route.endpoint for route in router.routes if route.path.endswith("/generate")

@@ -4,9 +4,9 @@ from unittest.mock import MagicMock, patch
 
 import pytest
 
-from ultron.core.registry import SpeechRegistry
-from ultron.speech._stubs import TranscriptionResult
-from ultron.speech.deepgram import DeepgramSpeechBackend
+from moxa_persona.core.registry import SpeechRegistry
+from moxa_persona.speech._stubs import TranscriptionResult
+from moxa_persona.speech.deepgram import DeepgramSpeechBackend
 
 
 @pytest.fixture(autouse=True)
@@ -33,8 +33,8 @@ def test_deepgram_transcribe():
     mock_result.metadata.duration = 1.8
     mock_client.listen.rest.v.return_value.transcribe_file.return_value = mock_result
 
-    with patch("ultron.speech.deepgram.DeepgramClient", return_value=mock_client):
-        from ultron.speech.deepgram import DeepgramSpeechBackend
+    with patch("moxa_persona.speech.deepgram.DeepgramClient", return_value=mock_client):
+        from moxa_persona.speech.deepgram import DeepgramSpeechBackend
 
         backend = DeepgramSpeechBackend(api_key="test-key")
         result = backend.transcribe(b"fake audio", format="wav")
@@ -44,16 +44,16 @@ def test_deepgram_transcribe():
 
 
 def test_deepgram_health():
-    with patch("ultron.speech.deepgram.DeepgramClient"):
-        from ultron.speech.deepgram import DeepgramSpeechBackend
+    with patch("moxa_persona.speech.deepgram.DeepgramClient"):
+        from moxa_persona.speech.deepgram import DeepgramSpeechBackend
 
         backend = DeepgramSpeechBackend(api_key="test-key")
         assert backend.health() is True
 
 
 def test_deepgram_health_no_key():
-    with patch("ultron.speech.deepgram.DeepgramClient"):
-        from ultron.speech.deepgram import DeepgramSpeechBackend
+    with patch("moxa_persona.speech.deepgram.DeepgramClient"):
+        from moxa_persona.speech.deepgram import DeepgramSpeechBackend
 
         backend = DeepgramSpeechBackend.__new__(DeepgramSpeechBackend)
         backend._client = None

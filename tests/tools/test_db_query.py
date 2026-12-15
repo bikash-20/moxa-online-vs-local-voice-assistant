@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import sqlite3
 
-from ultron.tools.db_query import DatabaseQueryTool
+from moxa_persona.tools.db_query import DatabaseQueryTool
 
 
 class TestDatabaseQueryTool:

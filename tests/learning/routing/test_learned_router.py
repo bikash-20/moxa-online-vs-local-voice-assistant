@@ -5,11 +5,11 @@ from __future__ import annotations
 import time
 from pathlib import Path
 
-from ultron.core.types import StepType, Trace, TraceStep
-from ultron.learning._stubs import RoutingContext
-from ultron.learning.routing.learned_router import LearnedRouterPolicy
-from ultron.traces.analyzer import TraceAnalyzer
-from ultron.traces.store import TraceStore
+from moxa_persona.core.types import StepType, Trace, TraceStep
+from moxa_persona.learning._stubs import RoutingContext
+from moxa_persona.learning.routing.learned_router import LearnedRouterPolicy
+from moxa_persona.traces.analyzer import TraceAnalyzer
+from moxa_persona.traces.store import TraceStore
 
 
 def _make_trace(
@@ -44,8 +44,8 @@ def _make_trace(
 
 class TestLearnedRouterPolicy:
     def test_registered_as_learned(self) -> None:
-        from ultron.core.registry import RouterPolicyRegistry
-        from ultron.learning.routing.learned_router import ensure_registered
+        from moxa_persona.core.registry import RouterPolicyRegistry
+        from moxa_persona.learning.routing.learned_router import ensure_registered
 
         ensure_registered()
         assert RouterPolicyRegistry.contains("learned")

@@ -5,8 +5,8 @@ from __future__ import annotations
 import threading
 import time
 
-from ultron.core.registry import ToolRegistry
-from ultron.tools.repl import ReplTool
+from moxa_persona.core.registry import ToolRegistry
+from moxa_persona.tools.repl import ReplTool
 
 
 class TestReplSpec:

@@ -9,8 +9,8 @@ are local fakes, so you can ``python examples/ultron/spec_search_quickstart.py``
 with no API keys and no Ollama / vLLM running. Every "swap this for production"
 hookpoint is called out inline.
 
-Configuration is read from ``configs/ultron/examples/spec-search-quickstart.toml``
-via the regular ``ultron.core.config.load_config`` machinery — you can copy
+Configuration is read from ``configs/moxa_persona/examples/spec-search-quickstart.toml``
+via the regular ``moxa_persona.core.config.load_config`` machinery — you can copy
 that TOML to ``~/.openjarvis/config.toml`` and tune the gate / stagnation /
 reward knobs without editing this file.
 
@@ -30,19 +30,19 @@ from pathlib import Path
 from typing import Any
 from unittest.mock import MagicMock
 
-from ultron.core.config import SpecSearchLearningConfig
-from ultron.learning.spec_search.composite_reward import (
+from moxa_persona.core.config import SpecSearchLearningConfig
+from moxa_persona.learning.spec_search.composite_reward import (
     RewardWeights,
     TrainingSample,
     score_batch,
 )
-from ultron.learning.spec_search.models import (
+from moxa_persona.learning.spec_search.models import (
     BenchmarkSnapshot,
     FailureCluster,
 )
-from ultron.learning.spec_search.multi_session import SpecSearchLoop
-from ultron.learning.spec_search.orchestrator import SpecSearchOrchestrator
-from ultron.learning.spec_search.triggers import OnDemandTrigger
+from moxa_persona.learning.spec_search.multi_session import SpecSearchLoop
+from moxa_persona.learning.spec_search.orchestrator import SpecSearchOrchestrator
+from moxa_persona.learning.spec_search.triggers import OnDemandTrigger
 
 # ---------------------------------------------------------------------------
 # Fakes — replace these with real production components.
@@ -55,7 +55,7 @@ class FakeTeacherEngine:
 
     For production, use the registry::
 
-        from ultron.core.registry import EngineRegistry
+        from moxa_persona.core.registry import EngineRegistry
         engine_cls = EngineRegistry.get(cfg.teacher_engine)  # "cloud"
         engine = engine_cls(model=cfg.teacher_model)         # set ANTHROPIC_API_KEY
 
@@ -102,7 +102,7 @@ class FakeTeacherEngine:
 
 def _fake_diagnosis() -> Any:
     """A canned DiagnosisResult so the demo doesn't need a real teacher loop."""
-    from ultron.learning.spec_search.diagnose.runner import DiagnosisResult
+    from moxa_persona.learning.spec_search.diagnose.runner import DiagnosisResult
 
     return DiagnosisResult(
         diagnosis_md=(
@@ -176,7 +176,7 @@ def build_orchestrator(
         benchmark_samples=[],
         # StudentRunner: production = VLLMStudentRunner(host=..., model=...)
         student_runner=MagicMock(),
-        # Judge: production = ultron.evals.core.scorer.LLMJudgeScorer(...)
+        # Judge: production = moxa_persona.evals.core.scorer.LLMJudgeScorer(...)
         judge=MagicMock(),
         # SessionStore + CheckpointStore: production = real on-disk stores
         session_store=MagicMock(),
@@ -222,10 +222,10 @@ def main() -> None:
     # For a self-contained demo we synthesize the spec-search config inline so the
     # script is runnable without copying any files. To use the prebuilt TOML:
     #
-    #     from ultron.core.config import load_config
+    #     from moxa_persona.core.config import load_config
     #     cfg = load_config().learning.spec_search
     #
-    # (after copying ``configs/ultron/examples/spec-search-quickstart.toml``
+    # (after copying ``configs/moxa_persona/examples/spec-search-quickstart.toml``
     # to ``~/.openjarvis/config.toml``)
 
     cfg = SpecSearchLearningConfig(
@@ -260,7 +260,7 @@ def main() -> None:
 
     print("\n=== Single session (one diagnose / plan / execute / record) ===")
     with patch(
-        "ultron.learning.spec_search.orchestrator.DiagnosisRunner"
+        "moxa_persona.learning.spec_search.orchestrator.DiagnosisRunner"
     ) as MockDiag:
         MockDiag.return_value.run.return_value = _fake_diagnosis()
         session = orch.run(OnDemandTrigger())
@@ -289,7 +289,7 @@ def main() -> None:
         f"{cfg.stagnation_k}, max_total_cost = ${cfg.max_total_cost_usd}) ==="
     )
     with patch(
-        "ultron.learning.spec_search.orchestrator.DiagnosisRunner"
+        "moxa_persona.learning.spec_search.orchestrator.DiagnosisRunner"
     ) as MockDiag:
         MockDiag.return_value.run.return_value = _fake_diagnosis()
         result = loop.run()

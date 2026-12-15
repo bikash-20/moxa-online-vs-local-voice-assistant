@@ -6,7 +6,7 @@ import builtins
 import sys
 from unittest.mock import MagicMock
 
-from ultron.tools.audio_tool import AudioTranscribeTool
+from moxa_persona.tools.audio_tool import AudioTranscribeTool
 
 
 class TestAudioTranscribeTool:

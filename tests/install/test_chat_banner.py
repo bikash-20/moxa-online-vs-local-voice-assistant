@@ -4,8 +4,8 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from ultron.cli import _bg_state
-from ultron.cli._chat_banner import render_startup_banner
+from moxa_persona.cli import _bg_state
+from moxa_persona.cli._chat_banner import render_startup_banner
 
 
 def test_banner_empty_when_all_ready(

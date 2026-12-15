@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import time
 
-from ultron.core.types import StepType, Trace, TraceStep
+from moxa_persona.core.types import StepType, Trace, TraceStep
 
 
 class TestTraceStep:

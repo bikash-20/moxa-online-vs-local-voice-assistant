@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from typing import Any, Dict, List
 
-from ultron.agents._stubs import AgentResult, BaseAgent
+from moxa_persona.agents._stubs import AgentResult, BaseAgent
 
 
 class MockEngine:

@@ -5,7 +5,7 @@ from unittest.mock import patch
 import httpx
 import pytest
 
-from ultron.connectors import gmail
+from moxa_persona.connectors import gmail
 
 
 def _response(status, reason=None):

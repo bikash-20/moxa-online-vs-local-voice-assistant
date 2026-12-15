@@ -12,8 +12,8 @@ from unittest.mock import patch
 
 import pytest
 
-from ultron.connectors._stubs import Document
-from ultron.core.registry import ConnectorRegistry
+from moxa_persona.connectors._stubs import Document
+from moxa_persona.core.registry import ConnectorRegistry
 
 # ---------------------------------------------------------------------------
 # Helpers — fake API payloads
@@ -52,12 +52,12 @@ _EXPORT_RESPONSE = "# Q3 Roadmap\n\nThis is the roadmap content."
 @pytest.fixture()
 def connector(tmp_path: Path):
     """GDriveConnector pointing at a tmp credentials path (no file yet)."""
-    from ultron.connectors.gdrive import GDriveConnector  # noqa: PLC0415
+    from moxa_persona.connectors.gdrive import GDriveConnector  # noqa: PLC0415
 
     creds_path = str(tmp_path / "gdrive.json")
     # Prevent fallback to shared google.json on machines with real credentials
     with patch(
-        "ultron.connectors.oauth._SHARED_GOOGLE_CREDENTIALS_PATH",
+        "moxa_persona.connectors.oauth._SHARED_GOOGLE_CREDENTIALS_PATH",
         str(tmp_path / "google_shared.json"),
     ):
         yield GDriveConnector(credentials_path=creds_path)
@@ -91,8 +91,8 @@ def test_auth_url(connector) -> None:
 # ---------------------------------------------------------------------------
 
 
-@patch("ultron.connectors.gdrive._gdrive_api_list_files")
-@patch("ultron.connectors.gdrive._gdrive_api_export")
+@patch("moxa_persona.connectors.gdrive._gdrive_api_list_files")
+@patch("moxa_persona.connectors.gdrive._gdrive_api_export")
 def test_sync_yields_documents(
     mock_export,
     mock_list,
@@ -172,7 +172,7 @@ def test_mcp_tools(connector) -> None:
 
 def test_registry() -> None:
     """GDriveConnector can be registered and retrieved via ConnectorRegistry."""
-    from ultron.connectors.gdrive import GDriveConnector  # noqa: PLC0415
+    from moxa_persona.connectors.gdrive import GDriveConnector  # noqa: PLC0415
 
     # The registry is cleared before each test by the autouse conftest fixture,
     # so we imperatively re-register here (same pattern as test_gmail.py).

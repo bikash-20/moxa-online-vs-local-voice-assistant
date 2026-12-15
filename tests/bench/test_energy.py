@@ -7,15 +7,15 @@ from unittest.mock import MagicMock
 
 import pytest
 
-from ultron.bench.energy import EnergyBenchmark
-from ultron.core.registry import BenchmarkRegistry
-from ultron.telemetry.energy_monitor import EnergySample
+from moxa_persona.bench.energy import EnergyBenchmark
+from moxa_persona.core.registry import BenchmarkRegistry
+from moxa_persona.telemetry.energy_monitor import EnergySample
 
 
 @pytest.fixture(autouse=True)
 def _register_energy():
     """Re-register energy benchmark after registry clear."""
-    from ultron.bench.energy import ensure_registered
+    from moxa_persona.bench.energy import ensure_registered
 
     ensure_registered()
 
@@ -114,7 +114,7 @@ class TestEnergyBenchmark:
         assert result.metrics.get("total_energy_joules", 0.0) == 0.0
 
     def test_ensure_registered(self):
-        from ultron.bench.energy import ensure_registered
+        from moxa_persona.bench.energy import ensure_registered
 
         ensure_registered()  # should not raise
         assert BenchmarkRegistry.contains("energy")

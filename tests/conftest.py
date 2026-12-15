@@ -11,10 +11,10 @@ from unittest.mock import MagicMock
 
 import pytest
 
-# Set BEFORE importing ultron.core.config: DEFAULT_CONFIG_DIR /
+# Set BEFORE importing moxa_persona.core.config: DEFAULT_CONFIG_DIR /
 # DEFAULT_CONFIG_PATH are resolved once at import time (the install-script
 # model, where OPENJARVIS_HOME is set before the process starts). Without
-# this, the very first import of ultron.core.config in the session --
+# this, the very first import of moxa_persona.core.config in the session --
 # this file imports it below, and it's transitively imported by nearly
 # everything -- permanently binds those constants (and the ~45 modules that
 # reference them) to the developer's real ~/.openjarvis for the rest of the
@@ -31,9 +31,9 @@ os.environ["OPENJARVIS_HOME"] = str(_TEST_HOME)
 # it before config.py and its import-time constants are initialized.
 os.environ.pop("OPENJARVIS_CONFIG", None)
 
-from ultron.core.config import GpuInfo, HardwareInfo, load_config  # noqa: E402
-from ultron.core.events import EventBus, reset_event_bus  # noqa: E402
-from ultron.core.registry import (  # noqa: E402
+from moxa_persona.core.config import GpuInfo, HardwareInfo, load_config  # noqa: E402
+from moxa_persona.core.events import EventBus, reset_event_bus  # noqa: E402
+from moxa_persona.core.registry import (  # noqa: E402
     AgentRegistry,
     BenchmarkRegistry,
     ChannelRegistry,

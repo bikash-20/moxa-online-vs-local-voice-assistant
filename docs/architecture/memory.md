@@ -116,9 +116,9 @@ $$\text{RRF}(d) = \sum_{i} \frac{w_i}{k + \text{rank}_i(d)}$$
 - **Configurable:** RRF constant `k` (default 60) and per-backend weights
 
 ```python
-from ultron.tools.storage.sqlite import SQLiteMemory
-from ultron.tools.storage.faiss_backend import FAISSMemory
-from ultron.tools.storage.hybrid import HybridMemory
+from moxa_persona.tools.storage.sqlite import SQLiteMemory
+from moxa_persona.tools.storage.faiss_backend import FAISSMemory
+from moxa_persona.tools.storage.hybrid import HybridMemory
 
 hybrid = HybridMemory(
     sparse=SQLiteMemory(db_path="memory.db"),
@@ -129,7 +129,7 @@ hybrid = HybridMemory(
 ```
 
 !!! note "Backward compatibility"
-    The old imports (e.g., `from ultron.memory.sqlite import SQLiteMemory`) still work via backward-compatibility shims in the `memory/` package, but the canonical location is now `ultron.tools.storage.*`.
+    The old imports (e.g., `from moxa_persona.memory.sqlite import SQLiteMemory`) still work via backward-compatibility shims in the `memory/` package, but the canonical location is now `moxa_persona.tools.storage.*`.
 
 ---
 
@@ -170,7 +170,7 @@ The `chunk_text()` function splits text using paragraph boundaries:
 5. Discard chunks smaller than `min_chunk_size`
 
 ```python
-from ultron.tools.storage.chunking import chunk_text, ChunkConfig
+from moxa_persona.tools.storage.chunking import chunk_text, ChunkConfig
 
 config = ChunkConfig(chunk_size=256, chunk_overlap=32)
 chunks = chunk_text(document_text, source="docs/guide.md", config=config)
@@ -204,7 +204,7 @@ Ingests a file or directory into chunks:
 
 ```python
 from pathlib import Path
-from ultron.tools.storage.ingest import ingest_path
+from moxa_persona.tools.storage.ingest import ingest_path
 
 # Ingest a single file
 chunks = ingest_path(Path("docs/guide.md"))
@@ -248,7 +248,7 @@ The default embedder wraps the `sentence-transformers` library:
 - **Output:** NumPy arrays of shape `(n, dim)`
 
 ```python
-from ultron.tools.storage.embeddings import SentenceTransformerEmbedder
+from moxa_persona.tools.storage.embeddings import SentenceTransformerEmbedder
 
 embedder = SentenceTransformerEmbedder(model_name="all-MiniLM-L6-v2")
 vectors = embedder.embed(["Hello world", "How are you?"])
@@ -296,7 +296,7 @@ How it works:
 6. Returns a **new** message list with the context message prepended
 
 ```python
-from ultron.tools.storage.context import inject_context, ContextConfig
+from moxa_persona.tools.storage.context import inject_context, ContextConfig
 
 config = ContextConfig(top_k=3, min_score=0.2)
 messages = inject_context("What is the API?", messages, backend, config=config)
@@ -322,8 +322,8 @@ inform your response, citing sources where applicable:
 Memory backends are registered via the `@MemoryRegistry.register("name")` decorator:
 
 ```python
-from ultron.core.registry import MemoryRegistry
-from ultron.tools.storage._stubs import MemoryBackend
+from moxa_persona.core.registry import MemoryRegistry
+from moxa_persona.tools.storage._stubs import MemoryBackend
 
 @MemoryRegistry.register("my-backend")
 class MyMemoryBackend(MemoryBackend):

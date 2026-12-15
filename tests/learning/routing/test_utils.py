@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from ultron.learning.routing._utils import classify_query
+from moxa_persona.learning.routing._utils import classify_query
 
 
 class TestClassifyQuery:

@@ -6,7 +6,7 @@ from pathlib import Path
 
 import pytest
 
-from ultron.core.config import (
+from moxa_persona.core.config import (
     DeepResearchConfig,
     HardwareInfo,
     UltronConfig,

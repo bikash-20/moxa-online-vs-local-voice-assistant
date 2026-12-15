@@ -68,7 +68,7 @@ def main(
     )
 
     try:
-        from ultron import Ultron
+        from moxa_persona import Ultron
 
         kwargs: dict[str, str | None] = {}
         if model:
@@ -109,8 +109,8 @@ def main(
 def _register_task(gym: str) -> None:
     """Register this script as a recurring scheduled task."""
     try:
-        from ultron.scheduler import TaskScheduler
-        from ultron.scheduler.store import SchedulerStore
+        from moxa_persona.scheduler import TaskScheduler
+        from moxa_persona.scheduler.store import SchedulerStore
 
         store = SchedulerStore()
         scheduler = TaskScheduler(store)

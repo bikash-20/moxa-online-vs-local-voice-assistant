@@ -10,14 +10,14 @@
 
 ## 1. Summary
 
-Add a new sibling subsystem `ultron.mining` that lets users run [Pearl](https://github.com/pearl-research-labs/pearl) Proof-of-Useful-Work mining as a property of their local LLM inference. v1 ships solo mining for users who already have an H100/H200 and run vLLM — the only configuration Pearl's reference miner currently supports. The architecture leaves three deliberate seams for v2 (pool support + a 20% OJ fee) and is engine-agnostic by construction so Apple Silicon, AMD, Ollama, llama.cpp, and MLX paths plug in via the registry without a rewrite when Pearl ships the matching plugins.
+Add a new sibling subsystem `moxa_persona.mining` that lets users run [Pearl](https://github.com/pearl-research-labs/pearl) Proof-of-Useful-Work mining as a property of their local LLM inference. v1 ships solo mining for users who already have an H100/H200 and run vLLM — the only configuration Pearl's reference miner currently supports. The architecture leaves three deliberate seams for v2 (pool support + a 20% OJ fee) and is engine-agnostic by construction so Apple Silicon, AMD, Ollama, llama.cpp, and MLX paths plug in via the registry without a rewrite when Pearl ships the matching plugins.
 
 The narrative thesis: Pearl's `vllm-miner` is a vLLM plugin that swaps quantized linear ops with `NoisyGEMM`, a CUDA kernel that produces both the correct matmul output *and* a PoW commitment. Mining IS inference. For an OJ user already serving prompts on a powerful local GPU, this is a way to capture economic value from compute they were going to do anyway — directly aligned with OJ's Intelligence-Per-Watt thesis rather than against it.
 
 ## 2. Scope
 
 ### In scope (v1)
-- New `ultron.mining` subsystem with `MiningProvider` ABC, `MinerRegistry`, `MiningCapabilities` / `MiningConfig` / `MiningStats` dataclasses
+- New `moxa_persona.mining` subsystem with `MiningProvider` ABC, `MinerRegistry`, `MiningCapabilities` / `MiningConfig` / `MiningStats` dataclasses
 - `vllm-pearl` provider implementation: orchestrate Pearl's published `vllm-miner` Docker container
 - `[mining]` TOML section in OJ config; `MiningConfig` field in `UltronConfig`
 - New CLI namespace: `ultron mine init|start|stop|status|doctor|attach|logs`
@@ -63,7 +63,7 @@ These were the forks where the design could have gone several ways. Recorded so 
 ### 4.1 New module tree
 
 ```
-src/ultron/mining/
+src/moxa_persona/mining/
     __init__.py          # soft-imports providers (try/except ImportError)
     _stubs.py            # MiningProvider ABC + dataclasses (MiningCapabilities, MiningConfig, MiningStats, SoloTarget, PoolTarget)
     _discovery.py        # detect_providers(hardware, engine, model) -> list[MiningCapabilities]
@@ -73,7 +73,7 @@ src/ultron/mining/
     vllm_pearl.py        # @MinerRegistry.register("vllm-pearl") — only impl in v1
     pools/               # RESERVED for v2. Empty in v1 except for an __init__.py with a docstring saying so.
 
-src/ultron/cli/
+src/moxa_persona/cli/
     mine_cmd.py          # ultron mine init|start|stop|status|doctor|attach|logs
 
 tests/mining/
@@ -92,7 +92,7 @@ tests/mining/
 
 ### 4.2 Registry additions
 
-`MinerRegistry` added to `src/ultron/core/registry.py` as a peer to `EngineRegistry`, `AgentRegistry`, etc. `tests/conftest.py`'s autouse `_clean_registries` fixture is updated to include `MinerRegistry.clear()`.
+`MinerRegistry` added to `src/moxa_persona/core/registry.py` as a peer to `EngineRegistry`, `AgentRegistry`, etc. `tests/conftest.py`'s autouse `_clean_registries` fixture is updated to include `MinerRegistry.clear()`.
 
 `mining/vllm_pearl.py` exposes idempotent `ensure_registered()`:
 
@@ -115,10 +115,10 @@ mining-pearl       = ["docker>=7.0"]   # v1 requires only the Docker SDK
 ### 4.4 The central ABC
 
 ```python
-# src/ultron/mining/_stubs.py
+# src/moxa_persona/mining/_stubs.py
 from abc import ABC, abstractmethod
 from dataclasses import dataclass, field
-from ultron.core.config import HardwareInfo
+from moxa_persona.core.config import HardwareInfo
 
 @dataclass(slots=True)
 class MiningCapabilities:

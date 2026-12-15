@@ -81,7 +81,7 @@ Ultron is that stack. It is a framework for local-first personal AI, built aroun
 === "Python SDK"
 
     ```python
-    from ultron import Ultron
+    from moxa_persona import Ultron
 
     j = Ultron()                              # auto-detect engine
     response = j.ask("Explain quicksort.")

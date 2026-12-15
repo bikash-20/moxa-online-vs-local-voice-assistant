@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from unittest.mock import MagicMock
 
-from ultron.tools.llm_tool import LLMTool
+from moxa_persona.tools.llm_tool import LLMTool
 
 
 def _make_mock_engine(content: str = "response") -> MagicMock:

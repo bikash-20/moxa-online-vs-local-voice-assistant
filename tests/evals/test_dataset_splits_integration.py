@@ -18,13 +18,13 @@ import pytest
 pytestmark = pytest.mark.hub
 
 PROVIDERS = [
-    ("ultron.evals.datasets.pinchbench", "PinchBenchDataset"),
-    ("ultron.evals.datasets.liveresearch", "LiveResearchBenchDataset"),
-    ("ultron.evals.datasets.gaia", "GAIADataset"),
-    ("ultron.evals.datasets.liveresearchbench", "LiveResearchBenchDataset"),
-    ("ultron.evals.datasets.taubench", "TauBenchDataset"),
-    ("ultron.evals.datasets.toolcall15", "ToolCall15Dataset"),
-    ("ultron.evals.datasets.livecodebench", "LiveCodeBenchDataset"),
+    ("moxa_persona.evals.datasets.pinchbench", "PinchBenchDataset"),
+    ("moxa_persona.evals.datasets.liveresearch", "LiveResearchBenchDataset"),
+    ("moxa_persona.evals.datasets.gaia", "GAIADataset"),
+    ("moxa_persona.evals.datasets.liveresearchbench", "LiveResearchBenchDataset"),
+    ("moxa_persona.evals.datasets.taubench", "TauBenchDataset"),
+    ("moxa_persona.evals.datasets.toolcall15", "ToolCall15Dataset"),
+    ("moxa_persona.evals.datasets.livecodebench", "LiveCodeBenchDataset"),
 ]
 
 
@@ -80,7 +80,7 @@ def test_train_and_test_are_disjoint_per_provider(mod_name, cls_name):
 @pytest.mark.slow
 def test_toolcall15_split_is_nonempty():
     """Regression: toolcall15 must not silently return 0 records for split=train."""
-    from ultron.evals.datasets.toolcall15 import ToolCall15Dataset
+    from moxa_persona.evals.datasets.toolcall15 import ToolCall15Dataset
 
     ds = ToolCall15Dataset()
     ds.load(split="train", seed=42)

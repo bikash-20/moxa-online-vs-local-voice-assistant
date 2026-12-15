@@ -6,7 +6,7 @@ import json
 
 import pytest
 
-from ultron.sandbox.mount_security import (
+from moxa_persona.sandbox.mount_security import (
     DEFAULT_BLOCKED_PATTERNS,
     AllowedRoot,
     MountAllowlist,

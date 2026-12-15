@@ -6,10 +6,10 @@ import httpx
 import pytest
 import respx
 
-from ultron.core.registry import EngineRegistry
-from ultron.core.types import Message, Role
-from ultron.engine._base import EngineConnectionError
-from ultron.engine.openai_compat_engines import MLXEngine
+from moxa_persona.core.registry import EngineRegistry
+from moxa_persona.core.types import Message, Role
+from moxa_persona.engine._base import EngineConnectionError
+from moxa_persona.engine.openai_compat_engines import MLXEngine
 
 
 @pytest.fixture()

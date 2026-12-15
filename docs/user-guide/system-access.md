@@ -42,12 +42,12 @@ enabled = ["shell_exec", "file_read", "file_write", "think"]
 ```
 
 There's a fuller version at
-`configs/ultron/examples/full-system-access.toml`.
+`configs/moxa_persona/examples/full-system-access.toml`.
 
 Then confirm the list actually resolved:
 
 ```bash
-python -c "from ultron.core.config import load_config; print(load_config().tools.enabled)"
+python -c "from moxa_persona.core.config import load_config; print(load_config().tools.enabled)"
 ```
 
 ---

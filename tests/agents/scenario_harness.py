@@ -6,10 +6,10 @@ from dataclasses import dataclass, field
 from typing import Any
 
 from tests.agents.fake_engine import FakeEngine
-from ultron.agents.executor import AgentExecutor
-from ultron.agents.manager import AgentManager
-from ultron.agents.scheduler import AgentScheduler
-from ultron.core.events import EventBus
+from moxa_persona.agents.executor import AgentExecutor
+from moxa_persona.agents.manager import AgentManager
+from moxa_persona.agents.scheduler import AgentScheduler
+from moxa_persona.core.events import EventBus
 
 
 @dataclass(slots=True)

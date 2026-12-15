@@ -4,13 +4,13 @@ from __future__ import annotations
 
 import pytest
 
-from ultron.learning.intelligence.orchestrator.reward import (
+from moxa_persona.learning.intelligence.orchestrator.reward import (
     AdaptiveRewardWeights,
     MultiObjectiveReward,
     Normalizers,
     RewardWeights,
 )
-from ultron.learning.intelligence.orchestrator.types import (
+from moxa_persona.learning.intelligence.orchestrator.types import (
     Episode,
 )
 

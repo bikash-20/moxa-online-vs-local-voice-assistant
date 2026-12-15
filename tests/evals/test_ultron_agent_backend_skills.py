@@ -7,7 +7,7 @@ from pathlib import Path
 
 class TestUltronAgentBackendSkillsKwargs:
     def test_default_skills_enabled_true(self):
-        from ultron.evals.backends.ultron_agent import UltronAgentBackend
+        from moxa_persona.evals.backends.ultron_agent import UltronAgentBackend
 
         # Construction should not raise even if no model/engine is reachable
         # because we don't call generate(). The kwargs themselves should be
@@ -27,7 +27,7 @@ class TestUltronAgentBackendSkillsKwargs:
         assert backend._system.config.skills.enabled is True
 
     def test_skills_enabled_false_disables_skills(self):
-        from ultron.evals.backends.ultron_agent import UltronAgentBackend
+        from moxa_persona.evals.backends.ultron_agent import UltronAgentBackend
 
         try:
             backend = UltronAgentBackend(
@@ -42,7 +42,7 @@ class TestUltronAgentBackendSkillsKwargs:
         assert backend._system.skill_manager is None
 
     def test_overlay_dir_kwarg_applied_to_config(self, tmp_path: Path):
-        from ultron.evals.backends.ultron_agent import UltronAgentBackend
+        from moxa_persona.evals.backends.ultron_agent import UltronAgentBackend
 
         custom = tmp_path / "custom-overlays"
         try:
@@ -63,7 +63,7 @@ class TestUltronAgentBackendSkillsKwargs:
         the new kwargs without raising TypeError."""
         import inspect
 
-        from ultron.evals.backends.ultron_agent import UltronAgentBackend
+        from moxa_persona.evals.backends.ultron_agent import UltronAgentBackend
 
         sig = inspect.signature(UltronAgentBackend.__init__)
         assert "skills_enabled" in sig.parameters

@@ -6,8 +6,8 @@ from typing import List
 
 import pytest
 
-from ultron.channels._stubs import BaseChannel, ChannelHandler, ChannelStatus
-from ultron.core.registry import ChannelRegistry
+from moxa_persona.channels._stubs import BaseChannel, ChannelHandler, ChannelStatus
+from moxa_persona.core.registry import ChannelRegistry
 
 
 class TestChannelRegistry:

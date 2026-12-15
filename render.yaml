@@ -1,5 +1,5 @@
 # Render Blueprint for the Ultron FastAPI server.
-# Deploys src/ultron/server/app.py via deploy/docker/Dockerfile.
+# Deploys src/moxa_persona/server/app.py via deploy/docker/Dockerfile.
 # Apply at: https://dashboard.render.com/blueprint/new?repo=https://github.com/codeWithNitish01/OpenUltron
 services:
   - type: web

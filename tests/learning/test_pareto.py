@@ -4,9 +4,9 @@ from __future__ import annotations
 
 from typing import Any, Dict
 
-from ultron.evals.core.types import MetricStats, RunSummary
-from ultron.learning.optimize.optimizer import compute_pareto_frontier
-from ultron.learning.optimize.types import (
+from moxa_persona.evals.core.types import MetricStats, RunSummary
+from moxa_persona.learning.optimize.optimizer import compute_pareto_frontier
+from moxa_persona.learning.optimize.types import (
     ObjectiveSpec,
     TrialConfig,
     TrialResult,

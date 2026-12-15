@@ -22,14 +22,14 @@ from unittest.mock import MagicMock, patch
 import pytest
 from click.testing import CliRunner
 
-from ultron.cli import cli
+from moxa_persona.cli import cli
 
 pytest.importorskip("fastapi")
 pytest.importorskip("uvicorn")
 
-# ``ultron.cli.serve`` as an attribute resolves to the click *command*
+# ``moxa_persona.cli.serve`` as an attribute resolves to the click *command*
 # (re-exported on the package); grab the real module to monkeypatch its globals.
-serve_mod = importlib.import_module("ultron.cli.serve")
+serve_mod = importlib.import_module("moxa_persona.cli.serve")
 
 
 def _fake_engine() -> MagicMock:
@@ -52,10 +52,10 @@ def _repopulate_registries() -> None:
     import importlib
     import sys
 
-    import ultron.agents  # noqa: F401
-    import ultron.tools  # noqa: F401
-    import ultron.tools.storage  # noqa: F401
-    from ultron.core.registry import (
+    import moxa_persona.agents  # noqa: F401
+    import moxa_persona.tools  # noqa: F401
+    import moxa_persona.tools.storage  # noqa: F401
+    from moxa_persona.core.registry import (
         AgentRegistry,
         MemoryRegistry,
         ToolRegistry,
@@ -63,7 +63,7 @@ def _repopulate_registries() -> None:
 
     if not AgentRegistry.keys():
         for mod_name in list(sys.modules):
-            if mod_name.startswith("ultron.agents.") and not mod_name.endswith(
+            if mod_name.startswith("moxa_persona.agents.") and not mod_name.endswith(
                 "_stubs"
             ):
                 try:
@@ -74,7 +74,7 @@ def _repopulate_registries() -> None:
     if not ToolRegistry.keys():
         for mod_name in list(sys.modules):
             if (
-                mod_name.startswith("ultron.tools.")
+                mod_name.startswith("moxa_persona.tools.")
                 and not mod_name.endswith("_stubs")
                 and not mod_name.endswith("agent_tools")
             ):
@@ -85,7 +85,7 @@ def _repopulate_registries() -> None:
 
     if not MemoryRegistry.keys():
         for mod_name in list(sys.modules):
-            if mod_name.startswith("ultron.tools.storage.") and not mod_name.endswith(
+            if mod_name.startswith("moxa_persona.tools.storage.") and not mod_name.endswith(
                 "_stubs"
             ):
                 try:
@@ -108,8 +108,8 @@ def _run_serve(
     Returns the CliRunner result. The server is never actually started
     (``run_server`` is a no-op) and no real engine is contacted.
     """
-    from ultron.core.config import UltronConfig
-    from ultron.core.registry import MemoryRegistry
+    from moxa_persona.core.config import UltronConfig
+    from moxa_persona.core.registry import MemoryRegistry
 
     _repopulate_registries()
 
@@ -153,7 +153,7 @@ def _run_serve(
     monkeypatch.setattr(serve_mod, "discover_models", lambda *a, **k: {})
     if channel_backend is not None:
         monkeypatch.setattr(
-            "ultron.system.builder.SystemBuilder._resolve_channel",
+            "moxa_persona.system.builder.SystemBuilder._resolve_channel",
             lambda *args, **kwargs: channel_backend,
         )
 
@@ -164,18 +164,18 @@ def _run_serve(
     if security_primitives is None:
         security_primitives = (None, None, None)
     sec.capability_policy, sec.rate_limiter, sec.audit_logger = security_primitives
-    monkeypatch.setattr("ultron.security.setup_security", lambda *a, **k: sec)
+    monkeypatch.setattr("moxa_persona.security.setup_security", lambda *a, **k: sec)
 
     with (
         patch(
-            "ultron.system.builder.SystemBuilder.build",
+            "moxa_persona.system.builder.SystemBuilder.build",
             build_spy,
         ),
         patch(
-            "ultron.agents.executor.AgentExecutor.set_system",
+            "moxa_persona.agents.executor.AgentExecutor.set_system",
             set_system_spy,
         ),
-        patch("ultron.server.daemon.run_server", lambda *a, **k: None),
+        patch("moxa_persona.server.daemon.run_server", lambda *a, **k: None),
     ):
         return CliRunner().invoke(cli, ["serve"], catch_exceptions=False)
 
@@ -212,7 +212,7 @@ def test_serve_passes_environment_cors_origins(tmp_path, monkeypatch):
     )
     create_app = MagicMock(return_value=MagicMock())
 
-    with patch("ultron.server.app.create_app", create_app):
+    with patch("moxa_persona.server.app.create_app", create_app):
         result = _run_serve(
             tmp_path,
             monkeypatch,
@@ -277,7 +277,7 @@ def test_executor_receives_required_system_attrs(tmp_path, monkeypatch):
 
 
 def test_channel_system_receives_remote_security_primitives(tmp_path, monkeypatch):
-    from ultron.system import UltronSystem
+    from moxa_persona.system import UltronSystem
 
     captured = {}
 

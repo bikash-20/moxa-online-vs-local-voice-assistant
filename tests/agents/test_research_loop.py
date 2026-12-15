@@ -12,7 +12,7 @@ from unittest.mock import MagicMock
 
 import pytest
 
-from ultron.agents.research_loop import (
+from moxa_persona.agents.research_loop import (
     SEARCH_TOOL_SPEC,
     SYSTEM_PROMPT,
     ResearchAgent,
@@ -21,7 +21,7 @@ from ultron.agents.research_loop import (
     renumber_citations,
     shape_results_for_model,
 )
-from ultron.connectors.hybrid_search import SearchHit
+from moxa_persona.connectors.hybrid_search import SearchHit
 
 
 class _MockEngine:

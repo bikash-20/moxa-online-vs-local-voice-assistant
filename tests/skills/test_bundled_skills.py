@@ -6,7 +6,7 @@ from pathlib import Path
 
 import pytest
 
-from ultron.skills.loader import load_skill
+from moxa_persona.skills.loader import load_skill
 
 # Resolve the skills/builtin/ directory relative to the project root.
 BUILTIN_DIR = Path(__file__).resolve().parents[2] / "src" / "ultron" / "skills" / "data"

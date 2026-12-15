@@ -50,7 +50,7 @@ def main(
     """
     # Lazy import so that --help works without a running engine or heavy deps.
     try:
-        from ultron import Ultron
+        from moxa_persona import Ultron
     except ImportError:
         click.echo(
             "Error: openjarvis is not installed. "

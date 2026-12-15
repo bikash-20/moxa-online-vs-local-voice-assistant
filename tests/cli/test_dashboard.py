@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import pytest
 
-from ultron.cli.dashboard import DashboardApp
+from moxa_persona.cli.dashboard import DashboardApp
 
 
 class TestDashboard:

@@ -8,11 +8,11 @@ from unittest.mock import patch
 
 import pytest
 
-from ultron.core.registry import ConnectorRegistry
+from moxa_persona.core.registry import ConnectorRegistry
 
 
 def test_strava_registered():
-    from ultron.connectors.strava import StravaConnector
+    from moxa_persona.connectors.strava import StravaConnector
 
     ConnectorRegistry.register_value("strava", StravaConnector)
     assert ConnectorRegistry.contains("strava")
@@ -51,7 +51,7 @@ _ACTIVITIES_RESPONSE = [
 
 @pytest.fixture()
 def connector(tmp_path):
-    from ultron.connectors.strava import StravaConnector
+    from moxa_persona.connectors.strava import StravaConnector
 
     token_path = tmp_path / "strava.json"
     token_path.write_text(
@@ -63,7 +63,7 @@ def connector(tmp_path):
 
 def test_sync_yields_activities(connector):
     with patch(
-        "ultron.connectors.strava._strava_api_get",
+        "moxa_persona.connectors.strava._strava_api_get",
         return_value=_ACTIVITIES_RESPONSE,
     ):
         docs = list(connector.sync(since=datetime(2026, 4, 1)))
@@ -88,7 +88,7 @@ def test_client_registration_file_is_not_connected(
     tmp_path: Path,
     contents: str,
 ) -> None:
-    from ultron.connectors.strava import StravaConnector
+    from moxa_persona.connectors.strava import StravaConnector
 
     token_path = tmp_path / "strava.json"
     token_path.write_text(contents, encoding="utf-8")

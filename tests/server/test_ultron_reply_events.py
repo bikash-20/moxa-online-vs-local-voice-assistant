@@ -11,7 +11,7 @@ pytest.importorskip("fastapi")
 from fastapi import FastAPI  # noqa: E402
 from fastapi.testclient import TestClient  # noqa: E402
 
-from ultron.server import assistant_tools, ultron_brain  # noqa: E402
+from moxa_persona.server import assistant_tools, ultron_brain  # noqa: E402
 
 
 def _script(rounds: int):

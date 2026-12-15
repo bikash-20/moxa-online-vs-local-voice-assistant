@@ -7,10 +7,10 @@ from pathlib import Path
 
 from click.testing import CliRunner
 
-from ultron.cli import cli
-from ultron.core.registry import MemoryRegistry
-from ultron.memory.store import LocalFactStore
-from ultron.tools.storage.sqlite import SQLiteMemory
+from moxa_persona.cli import cli
+from moxa_persona.core.registry import MemoryRegistry
+from moxa_persona.memory.store import LocalFactStore
+from moxa_persona.tools.storage.sqlite import SQLiteMemory
 
 
 def _register_sqlite():
@@ -28,7 +28,7 @@ def test_memory_index_file(tmp_path: Path, monkeypatch):
     doc = tmp_path / "doc.txt"
     doc.write_text(" ".join(f"word{i}" for i in range(100)))
 
-    mod = importlib.import_module("ultron.cli.memory_cmd")
+    mod = importlib.import_module("moxa_persona.cli.memory_cmd")
     monkeypatch.setattr(
         mod,
         "_get_backend",
@@ -47,7 +47,7 @@ def test_memory_index_replaces_existing_source(tmp_path: Path, monkeypatch):
     doc = tmp_path / "doc.txt"
     doc.write_text(" ".join(["legacy"] * 100), encoding="utf-8")
 
-    mod = importlib.import_module("ultron.cli.memory_cmd")
+    mod = importlib.import_module("moxa_persona.cli.memory_cmd")
     monkeypatch.setattr(
         mod,
         "_get_backend",
@@ -105,7 +105,7 @@ def test_memory_search_returns_results(tmp_path: Path, monkeypatch):
         source="guide.md",
     )
 
-    mod = importlib.import_module("ultron.cli.memory_cmd")
+    mod = importlib.import_module("moxa_persona.cli.memory_cmd")
     monkeypatch.setattr(
         mod,
         "_get_backend",
@@ -125,7 +125,7 @@ def test_memory_search_no_results(tmp_path: Path, monkeypatch):
     backend = SQLiteMemory(db_path=db_path)
     backend.store("some unrelated content about cats")
 
-    mod = importlib.import_module("ultron.cli.memory_cmd")
+    mod = importlib.import_module("moxa_persona.cli.memory_cmd")
     monkeypatch.setattr(
         mod,
         "_get_backend",
@@ -146,7 +146,7 @@ def test_memory_stats_shows_count(tmp_path: Path, monkeypatch):
     backend.store("doc one")
     backend.store("doc two")
 
-    mod = importlib.import_module("ultron.cli.memory_cmd")
+    mod = importlib.import_module("moxa_persona.cli.memory_cmd")
     monkeypatch.setattr(
         mod,
         "_get_backend",
@@ -161,7 +161,7 @@ def test_memory_stats_shows_count(tmp_path: Path, monkeypatch):
 
 def _patch_fact_store(monkeypatch, tmp_path: Path) -> LocalFactStore:
     """Point ``ultron memory list/clear`` at a temp fact store."""
-    mod = importlib.import_module("ultron.cli.memory_cmd")
+    mod = importlib.import_module("moxa_persona.cli.memory_cmd")
     store = LocalFactStore(tmp_path / "facts.jsonl")
     monkeypatch.setattr(mod, "_get_fact_store", lambda: store)
     return store

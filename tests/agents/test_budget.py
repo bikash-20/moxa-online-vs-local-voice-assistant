@@ -1,7 +1,7 @@
-from ultron.agents._stubs import AgentResult
-from ultron.agents.executor import AgentExecutor
-from ultron.agents.manager import AgentManager
-from ultron.core.events import EventBus, EventType
+from moxa_persona.agents._stubs import AgentResult
+from moxa_persona.agents.executor import AgentExecutor
+from moxa_persona.agents.manager import AgentManager
+from moxa_persona.core.events import EventBus, EventType
 
 
 def test_budget_exceeded_sets_status(tmp_path):

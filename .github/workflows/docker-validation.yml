@@ -12,7 +12,7 @@ on:
       - "frontend/**"
       - "src/**"
       - "scripts/install/**"
-      - "configs/ultron/examples/**"
+      - "configs/moxa_persona/examples/**"
       - "deploy/windows/**"
   workflow_dispatch:
 
@@ -49,10 +49,10 @@ jobs:
           from pathlib import Path
           from importlib.resources import files
           import openjarvis_rust
-          from ultron.cli._presets import available_presets
+          from moxa_persona.cli._presets import available_presets
           assert os.getuid() != 0, "runtime must use an unprivileged user"
           assert os.access(Path.home(), os.W_OK), "runtime home must be writable"
-          assert files("ultron.server").joinpath("static/index.html").is_file()
+          assert files("moxa_persona.server").joinpath("static/index.html").is_file()
           assert available_presets(), "starter presets must be bundled"
           print("Container runtime smoke checks passed")
           '

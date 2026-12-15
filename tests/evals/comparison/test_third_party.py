@@ -1,4 +1,4 @@
-"""Tests for ultron.evals.comparison.third_party."""
+"""Tests for moxa_persona.evals.comparison.third_party."""
 
 from __future__ import annotations
 
@@ -7,7 +7,7 @@ from unittest.mock import patch
 
 import pytest
 
-from ultron.evals.comparison.third_party import (
+from moxa_persona.evals.comparison.third_party import (
     ThirdPartyConfig,
     ThirdPartyEntry,
     ThirdPartyNotFoundError,
@@ -72,7 +72,7 @@ class TestLoadThirdPartyConfig:
 class TestVerifyCommitPin:
     def test_matching_commit_passes(self, tmp_path: Path) -> None:
         """No exception when HEAD matches pinned commit."""
-        from ultron.evals.comparison.third_party import verify_commit_pin
+        from moxa_persona.evals.comparison.third_party import verify_commit_pin
 
         entry = ThirdPartyEntry(
             name="hermes",
@@ -86,7 +86,7 @@ class TestVerifyCommitPin:
             verify_commit_pin(entry)  # should not raise
 
     def test_mismatched_commit_raises(self, tmp_path: Path) -> None:
-        from ultron.evals.comparison.third_party import (
+        from moxa_persona.evals.comparison.third_party import (
             CommitDriftError,
             verify_commit_pin,
         )
@@ -106,7 +106,7 @@ class TestVerifyCommitPin:
     def test_drift_override_env_var(
         self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
     ) -> None:
-        from ultron.evals.comparison.third_party import verify_commit_pin
+        from moxa_persona.evals.comparison.third_party import verify_commit_pin
 
         entry = ThirdPartyEntry(
             name="hermes",
@@ -124,7 +124,7 @@ class TestVerifyCommitPin:
 
 class TestVerifyCommitPinPathHandling:
     def test_empty_path_raises_with_env_var_hint(self) -> None:
-        from ultron.evals.comparison.third_party import (
+        from moxa_persona.evals.comparison.third_party import (
             ThirdPartyNotFoundError,
             verify_commit_pin,
         )

@@ -1,6 +1,6 @@
 """Tests for the daily_digest dataset."""
 
-from ultron.evals.datasets.daily_digest import DailyDigestDataset
+from moxa_persona.evals.datasets.daily_digest import DailyDigestDataset
 
 
 def test_dataset_loads():

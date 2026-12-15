@@ -33,7 +33,7 @@ class QueryAnalyzer(ABC):
 ```
 
 !!! note "Backward compatibility"
-    The canonical locations are now `ultron.learning._stubs` (for `RouterPolicy` and `QueryAnalyzer`) and `ultron.core.types` (for `RoutingContext`). The old `ultron.intelligence._stubs` import path still works via a backward-compatibility shim, but new code should import from `ultron.learning._stubs`.
+    The canonical locations are now `moxa_persona.learning._stubs` (for `RouterPolicy` and `QueryAnalyzer`) and `moxa_persona.core.types` (for `RoutingContext`). The old `moxa_persona.intelligence._stubs` import path still works via a backward-compatibility shim, but new code should import from `moxa_persona.learning._stubs`.
 
 ### RoutingContext
 
@@ -126,7 +126,7 @@ The `HeuristicRouter` is the default routing policy. It is defined in `learning/
 ### Usage
 
 ```python
-from ultron.learning.router import HeuristicRouter, build_routing_context
+from moxa_persona.learning.router import HeuristicRouter, build_routing_context
 
 router = HeuristicRouter(
     available_models=["qwen3:8b", "llama3.2:3b", "deepseek-coder-v2:16b"],
@@ -143,7 +143,7 @@ model = router.select_model(ctx)  # Returns "deepseek-coder-v2:16b" (has "coder"
 The `build_routing_context()` function (in `learning/router.py`) analyzes a raw query string and produces a `RoutingContext` dataclass:
 
 ```python
-from ultron.learning.router import build_routing_context
+from moxa_persona.learning.router import build_routing_context
 
 ctx = build_routing_context("Solve the integral of x^2 dx")
 # ctx.has_math = True, ctx.has_code = False, ctx.query_length = 32
@@ -207,9 +207,9 @@ When `select_model()` is called:
 The primary update mechanism reads all traces from a `TraceAnalyzer` and recomputes the policy map:
 
 ```python
-from ultron.learning.trace_policy import TraceDrivenPolicy
-from ultron.traces.analyzer import TraceAnalyzer
-from ultron.traces.store import TraceStore
+from moxa_persona.learning.trace_policy import TraceDrivenPolicy
+from moxa_persona.traces.analyzer import TraceAnalyzer
+from moxa_persona.traces.store import TraceStore
 
 store = TraceStore("traces.db")
 analyzer = TraceAnalyzer(store)
@@ -256,9 +256,9 @@ The online update uses a conservative strategy: it only switches the preferred m
 The `SFTRouterPolicy` (in `learning/sft_policy.py`) is an `IntelligenceLearningPolicy` that learns routing decisions from historical traces. It analyzes trace outcomes, groups by query class (code, math, short, long, general), and builds a `query_class → model` mapping from the highest-scoring model per class. A backward-compatible alias `SFTPolicy = SFTRouterPolicy` is provided for code that used the old name.
 
 ```python
-from ultron.learning.sft_policy import SFTRouterPolicy
+from moxa_persona.learning.sft_policy import SFTRouterPolicy
 # or via the backward-compat alias:
-from ultron.learning.sft_policy import SFTPolicy
+from moxa_persona.learning.sft_policy import SFTPolicy
 ```
 
 ---
@@ -268,7 +268,7 @@ from ultron.learning.sft_policy import SFTPolicy
 The `AgentAdvisorPolicy` (in `learning/agent_advisor.py`) is an `AgentLearningPolicy` that advises on agent strategy -- for example, recommending tool sets, turn limits, or agent type -- based on patterns observed in historical traces.
 
 ```python
-from ultron.learning.agent_advisor import AgentAdvisorPolicy
+from moxa_persona.learning.agent_advisor import AgentAdvisorPolicy
 ```
 
 ---
@@ -278,7 +278,7 @@ from ultron.learning.agent_advisor import AgentAdvisorPolicy
 The `ICLUpdaterPolicy` (in `learning/icl_updater.py`) is an `AgentLearningPolicy` that uses in-context learning to discover reusable examples and multi-tool skill sequences from traces. It analyzes successful tool-call patterns to recommend ICL examples and skill libraries that update agent behavior.
 
 ```python
-from ultron.learning.icl_updater import ICLUpdaterPolicy
+from moxa_persona.learning.icl_updater import ICLUpdaterPolicy
 ```
 
 ---
@@ -326,7 +326,7 @@ The built-in reward function computes a weighted combination of three factors:
 | **Efficiency** | 0.3 | `completion_tokens / total_tokens` | 0 = all prompt, 1 = all completion |
 
 ```python
-from ultron.learning.heuristic_reward import HeuristicRewardFunction
+from moxa_persona.learning.heuristic_reward import HeuristicRewardFunction
 
 reward_fn = HeuristicRewardFunction(
     weight_latency=0.4,
@@ -359,7 +359,7 @@ The trace system records the full sequence of steps in every agent interaction, 
 `TraceStore` is an append-only SQLite store for interaction traces:
 
 ```python
-from ultron.traces.store import TraceStore
+from moxa_persona.traces.store import TraceStore
 
 store = TraceStore("~/.openjarvis/traces.db")
 store.save(trace)                          # Persist a complete trace
@@ -391,7 +391,7 @@ store.subscribe_to_bus(bus)
 `TraceCollector` wraps any `BaseAgent` and automatically records a `Trace` for every `run()` call:
 
 ```python
-from ultron.traces.collector import TraceCollector
+from moxa_persona.traces.collector import TraceCollector
 
 agent = OrchestratorAgent(engine, model, tools=tools, bus=bus)
 collector = TraceCollector(agent, store=trace_store, bus=bus)
@@ -417,7 +417,7 @@ How it works:
 `TraceAnalyzer` provides a read-only query layer over stored traces, computing aggregated statistics:
 
 ```python
-from ultron.traces.analyzer import TraceAnalyzer
+from moxa_persona.traces.analyzer import TraceAnalyzer
 
 analyzer = TraceAnalyzer(store)
 

@@ -11,14 +11,14 @@ import importlib
 
 import pytest
 
-import ultron.channels  # noqa: F401 — trigger registration
-from ultron.channels._stubs import ChannelStatus
-from ultron.core.registry import ChannelRegistry
+import moxa_persona.channels  # noqa: F401 — trigger registration
+from moxa_persona.channels._stubs import ChannelStatus
+from moxa_persona.core.registry import ChannelRegistry
 
 # Collect channel classes at import time (before registry gets cleared).
 # We store the actual class objects, not registry keys, so they survive
 # the autouse _clean_registries fixture.
-importlib.reload(ultron.channels)
+importlib.reload(moxa_persona.channels)
 _ALL_CHANNELS = [(key, ChannelRegistry.get(key)) for key in ChannelRegistry.keys()]
 
 

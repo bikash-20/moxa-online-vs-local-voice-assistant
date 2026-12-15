@@ -6,7 +6,7 @@ from pathlib import Path
 
 from click.testing import CliRunner
 
-from ultron.cli.init_cmd import init
+from moxa_persona.cli.init_cmd import init
 
 
 def _clear_keys(monkeypatch) -> None:

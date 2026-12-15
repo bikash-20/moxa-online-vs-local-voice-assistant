@@ -7,7 +7,7 @@ from pathlib import Path
 
 import yaml
 
-from ultron.cli.serve import serve
+from moxa_persona.cli.serve import serve
 
 RENDER_BLUEPRINT = Path(__file__).resolve().parents[2] / "render.yaml"
 RENDER_DOC = Path(__file__).resolve().parents[2] / "docs/deployment/render.md"

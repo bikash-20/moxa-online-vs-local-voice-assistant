@@ -56,7 +56,7 @@ def main() -> None:
     today = datetime.now(timezone.utc).strftime("%Y-%m-%d")
 
     try:
-        from ultron import Ultron
+        from moxa_persona import Ultron
     except ImportError:
         print(
             "Error: openjarvis is not installed. "

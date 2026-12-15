@@ -6,8 +6,8 @@ from unittest.mock import patch
 
 import pytest
 
-from ultron.core.registry import TTSRegistry
-from ultron.speech.tts import TTSResult
+from moxa_persona.core.registry import TTSRegistry
+from moxa_persona.speech.tts import TTSResult
 
 # ---------------------------------------------------------------------------
 # TTSResult tests
@@ -39,19 +39,19 @@ def test_tts_result_save(tmp_path):
 
 
 def test_cartesia_registered():
-    from ultron.speech.cartesia_tts import CartesiaTTSBackend
+    from moxa_persona.speech.cartesia_tts import CartesiaTTSBackend
 
     TTSRegistry.register_value("cartesia", CartesiaTTSBackend)
     assert TTSRegistry.contains("cartesia")
 
 
 def test_cartesia_synthesize():
-    from ultron.speech.cartesia_tts import CartesiaTTSBackend
+    from moxa_persona.speech.cartesia_tts import CartesiaTTSBackend
 
     backend = CartesiaTTSBackend(api_key="fake-key")
 
     with patch(
-        "ultron.speech.cartesia_tts._cartesia_synthesize",
+        "moxa_persona.speech.cartesia_tts._cartesia_synthesize",
         return_value=b"fake-audio-mp3-bytes",
     ):
         result = backend.synthesize("Hello world", voice_id="test-voice")
@@ -65,7 +65,7 @@ def test_cartesia_default_model_is_current(monkeypatch):
     # Cartesia sunset the original "sonic" id (HTTP 400 "Model sunsetted");
     # the default must track a model the API still serves.
     monkeypatch.delenv("CARTESIA_MODEL", raising=False)
-    from ultron.speech.cartesia_tts import CartesiaTTSBackend
+    from moxa_persona.speech.cartesia_tts import CartesiaTTSBackend
 
     backend = CartesiaTTSBackend(api_key="fake-key")
     assert backend._model == "sonic-3"
@@ -73,7 +73,7 @@ def test_cartesia_default_model_is_current(monkeypatch):
 
 def test_cartesia_model_env_override(monkeypatch):
     monkeypatch.setenv("CARTESIA_MODEL", "sonic-turbo")
-    from ultron.speech.cartesia_tts import CartesiaTTSBackend
+    from moxa_persona.speech.cartesia_tts import CartesiaTTSBackend
 
     assert CartesiaTTSBackend(api_key="fake-key")._model == "sonic-turbo"
     # An explicit constructor argument still wins over the environment.
@@ -82,7 +82,7 @@ def test_cartesia_model_env_override(monkeypatch):
 
 @pytest.mark.parametrize("speed", [1.0, 1.25])
 def test_cartesia_request_sends_current_model_and_api_version(speed):
-    from ultron.speech import cartesia_tts
+    from moxa_persona.speech import cartesia_tts
 
     captured: dict = {}
 
@@ -116,7 +116,7 @@ def test_cartesia_request_sends_current_model_and_api_version(speed):
 
 
 def test_kokoro_registered():
-    from ultron.speech.kokoro_tts import KokoroTTSBackend
+    from moxa_persona.speech.kokoro_tts import KokoroTTSBackend
 
     TTSRegistry.register_value("kokoro", KokoroTTSBackend)
     assert TTSRegistry.contains("kokoro")
@@ -125,7 +125,7 @@ def test_kokoro_registered():
 def test_kokoro_health_false_without_package():
     import importlib.util
 
-    from ultron.speech.kokoro_tts import KokoroTTSBackend
+    from moxa_persona.speech.kokoro_tts import KokoroTTSBackend
 
     # The assertion only holds when kokoro is genuinely absent. With the
     # optional `voice` extra installed, health() legitimately returns True
@@ -142,7 +142,7 @@ def test_kokoro_health_false_without_package():
 
 def test_kokoro_lang_for_voice_mandarin():
     """Mandarin voice IDs (zf_*, zm_*) map to lang_code='z'."""
-    from ultron.speech.kokoro_tts import KokoroTTSBackend
+    from moxa_persona.speech.kokoro_tts import KokoroTTSBackend
 
     assert KokoroTTSBackend._lang_for_voice("zf_xiaoxiao") == "z"
     assert KokoroTTSBackend._lang_for_voice("zm_yunxi") == "z"
@@ -150,7 +150,7 @@ def test_kokoro_lang_for_voice_mandarin():
 
 def test_kokoro_lang_for_voice_english_and_other_languages():
     """Voice prefix detection covers English variants and other languages."""
-    from ultron.speech.kokoro_tts import KokoroTTSBackend
+    from moxa_persona.speech.kokoro_tts import KokoroTTSBackend
 
     assert KokoroTTSBackend._lang_for_voice("af_heart") == "a"
     assert KokoroTTSBackend._lang_for_voice("am_adam") == "a"
@@ -165,7 +165,7 @@ def test_kokoro_lang_for_voice_unknown_falls_back_to_english():
     """Unknown prefixes fall back to American English (Kokoro's most-stocked
     language) rather than crashing — keeps backward-compat for any
     user-supplied voice ID we haven't catalogued."""
-    from ultron.speech.kokoro_tts import KokoroTTSBackend
+    from moxa_persona.speech.kokoro_tts import KokoroTTSBackend
 
     assert KokoroTTSBackend._lang_for_voice("") == "a"
     assert KokoroTTSBackend._lang_for_voice("xx_unknown") == "a"
@@ -174,7 +174,7 @@ def test_kokoro_lang_for_voice_unknown_falls_back_to_english():
 def test_kokoro_available_voices_includes_mandarin_and_english():
     """Voice catalog must list at least one Mandarin voice and preserve
     the original English voices for backward compatibility."""
-    from ultron.speech.kokoro_tts import KokoroTTSBackend
+    from moxa_persona.speech.kokoro_tts import KokoroTTSBackend
 
     voices = KokoroTTSBackend().available_voices()
     # New Mandarin coverage (the focus of this change)
@@ -193,7 +193,7 @@ def test_kokoro_missing_chinese_deps_gives_actionable_error(monkeypatch):
 
     import pytest
 
-    from ultron.speech.kokoro_tts import KokoroTTSBackend
+    from moxa_persona.speech.kokoro_tts import KokoroTTSBackend
 
     class FakeKPipeline:
         def __init__(self, lang_code, model, repo_id=None):
@@ -226,7 +226,7 @@ def test_kokoro_pipeline_cached_per_language(monkeypatch):
     import sys
     import types
 
-    from ultron.speech.kokoro_tts import KokoroTTSBackend
+    from moxa_persona.speech.kokoro_tts import KokoroTTSBackend
 
     init_calls = []
 
@@ -263,7 +263,7 @@ def test_kokoro_passes_repo_id_explicitly(monkeypatch):
     import sys
     import types
 
-    from ultron.speech.kokoro_tts import KokoroTTSBackend
+    from moxa_persona.speech.kokoro_tts import KokoroTTSBackend
 
     repo_ids = {}
 
@@ -299,7 +299,7 @@ def test_kokoro_pipeline_cache_is_thread_safe(monkeypatch):
     import time
     import types
 
-    from ultron.speech.kokoro_tts import KokoroTTSBackend
+    from moxa_persona.speech.kokoro_tts import KokoroTTSBackend
 
     init_calls = []
 
@@ -345,7 +345,7 @@ def test_kokoro_pipeline_cache_evicts_lru_and_cleans_up(monkeypatch):
     import sys
     import types
 
-    from ultron.speech.kokoro_tts import KokoroTTSBackend
+    from moxa_persona.speech.kokoro_tts import KokoroTTSBackend
 
     instances = {}
 
@@ -393,7 +393,7 @@ def test_kokoro_pipeline_cache_evicts_lru_and_cleans_up(monkeypatch):
 def test_kokoro_pipeline_cache_size_must_be_positive():
     import pytest
 
-    from ultron.speech.kokoro_tts import KokoroTTSBackend
+    from moxa_persona.speech.kokoro_tts import KokoroTTSBackend
 
     with pytest.raises(ValueError, match="at least 1"):
         KokoroTTSBackend(max_cached_pipelines=0)
@@ -407,7 +407,7 @@ def test_kokoro_synthesize_routes_voice_to_correct_language(monkeypatch):
 
     import numpy as np
 
-    from ultron.speech.kokoro_tts import KokoroTTSBackend
+    from moxa_persona.speech.kokoro_tts import KokoroTTSBackend
 
     init_args = []
     call_args = []
@@ -461,7 +461,7 @@ def test_kokoro_reuses_model_and_honors_path_and_device(monkeypatch):
     import sys
     import types
 
-    from ultron.speech.kokoro_tts import KokoroTTSBackend
+    from moxa_persona.speech.kokoro_tts import KokoroTTSBackend
 
     model_inits = []
     model_devices = []
@@ -562,7 +562,7 @@ def test_kokoro_tolerates_unloadable_spacy_for_non_english_voices(monkeypatch):
     Control) must not take down voices whose G2P never uses it."""
     import sys
 
-    from ultron.speech.kokoro_tts import KokoroTTSBackend
+    from moxa_persona.speech.kokoro_tts import KokoroTTSBackend
 
     pipelines = []
 
@@ -584,7 +584,7 @@ def test_kokoro_tolerates_unloadable_spacy_for_non_english_voices(monkeypatch):
 def test_kokoro_degraded_import_gives_actionable_english_error(monkeypatch):
     import sys
 
-    from ultron.speech.kokoro_tts import KokoroTTSBackend
+    from moxa_persona.speech.kokoro_tts import KokoroTTSBackend
 
     _serve_kokoro_importing_spacy(monkeypatch, object)
     monkeypatch.setitem(sys.modules, "spacy", None)
@@ -598,7 +598,7 @@ def test_kokoro_restores_spacy_after_non_import_error(monkeypatch):
     import builtins
     import sys
 
-    from ultron.speech.kokoro_tts import _import_kokoro
+    from moxa_persona.speech.kokoro_tts import _import_kokoro
 
     _serve_kokoro_importing_spacy(
         monkeypatch, object, import_error=ValueError("bad model config")
@@ -617,7 +617,7 @@ def test_kokoro_fallback_does_not_publish_spacy_to_other_threads(monkeypatch):
     import sys
     import threading
 
-    from ultron.speech.kokoro_tts import _import_kokoro
+    from moxa_persona.speech.kokoro_tts import _import_kokoro
 
     entered = threading.Event()
     release = threading.Event()
@@ -674,7 +674,7 @@ def test_concurrent_kokoro_imports_do_not_leave_a_fake_spacy_module(monkeypatch)
     import sys
     import threading
 
-    from ultron.speech.kokoro_tts import _import_kokoro
+    from moxa_persona.speech.kokoro_tts import _import_kokoro
 
     _serve_kokoro_importing_spacy(monkeypatch, object, block_spacy=True)
     monkeypatch.setitem(sys.modules, "spacy", None)
@@ -708,7 +708,7 @@ def test_kokoro_preserves_healthy_spacy_when_another_dependency_is_missing(
     import sys
     import types
 
-    from ultron.speech.kokoro_tts import _import_kokoro
+    from moxa_persona.speech.kokoro_tts import _import_kokoro
 
     real_spacy = types.ModuleType("spacy")
     monkeypatch.setitem(sys.modules, "spacy", real_spacy)
@@ -724,7 +724,7 @@ def test_kokoro_health_and_pipeline_share_one_model(monkeypatch):
     import time
     import types
 
-    from ultron.speech.kokoro_tts import KokoroTTSBackend
+    from moxa_persona.speech.kokoro_tts import KokoroTTSBackend
 
     models = []
     errors = []
@@ -771,7 +771,7 @@ def test_kokoro_unloadable_spacy_stub_is_removed_if_kokoro_still_fails(
     linger in ``sys.modules`` and the backend stays unhealthy."""
     import sys
 
-    from ultron.speech.kokoro_tts import KokoroTTSBackend
+    from moxa_persona.speech.kokoro_tts import KokoroTTSBackend
 
     _serve_kokoro_importing_spacy(monkeypatch, object, missing_dep="torch")
     monkeypatch.setitem(sys.modules, "spacy", None)
@@ -784,7 +784,7 @@ def test_kokoro_missing_package_leaves_spacy_alone(monkeypatch):
     """No kokoro at all is a plain 'not installed' -- spaCy is not touched."""
     import sys
 
-    from ultron.speech.kokoro_tts import KokoroTTSBackend
+    from moxa_persona.speech.kokoro_tts import KokoroTTSBackend
 
     monkeypatch.setitem(sys.modules, "kokoro", None)
     monkeypatch.setitem(sys.modules, "spacy", None)
@@ -799,7 +799,7 @@ def test_kokoro_health_does_not_build_english_pipeline(monkeypatch):
     import sys
     import types
 
-    from ultron.speech.kokoro_tts import KokoroTTSBackend
+    from moxa_persona.speech.kokoro_tts import KokoroTTSBackend
 
     pipelines = []
 
@@ -823,19 +823,19 @@ def test_kokoro_health_does_not_build_english_pipeline(monkeypatch):
 
 
 def test_openai_tts_registered():
-    from ultron.speech.openai_tts import OpenAITTSBackend
+    from moxa_persona.speech.openai_tts import OpenAITTSBackend
 
     TTSRegistry.register_value("openai_tts", OpenAITTSBackend)
     assert TTSRegistry.contains("openai_tts")
 
 
 def test_openai_tts_synthesize():
-    from ultron.speech.openai_tts import OpenAITTSBackend
+    from moxa_persona.speech.openai_tts import OpenAITTSBackend
 
     backend = OpenAITTSBackend(api_key="fake-key")
 
     with patch(
-        "ultron.speech.openai_tts._openai_tts_request",
+        "moxa_persona.speech.openai_tts._openai_tts_request",
         return_value=b"fake-openai-audio",
     ):
         result = backend.synthesize("Hello", voice_id="nova")
@@ -850,14 +850,14 @@ def test_openai_tts_synthesize():
 
 
 def test_elevenlabs_registered():
-    from ultron.speech.elevenlabs_tts import ElevenLabsTTSBackend
+    from moxa_persona.speech.elevenlabs_tts import ElevenLabsTTSBackend
 
     TTSRegistry.register_value("elevenlabs", ElevenLabsTTSBackend)
     assert TTSRegistry.contains("elevenlabs")
 
 
 def test_elevenlabs_health_requires_key(monkeypatch):
-    from ultron.speech.elevenlabs_tts import ElevenLabsTTSBackend
+    from moxa_persona.speech.elevenlabs_tts import ElevenLabsTTSBackend
 
     monkeypatch.delenv("ELEVENLABS_API_KEY", raising=False)
     assert ElevenLabsTTSBackend().health() is False
@@ -865,11 +865,11 @@ def test_elevenlabs_health_requires_key(monkeypatch):
 
 
 def test_elevenlabs_synthesize_mp3():
-    from ultron.speech.elevenlabs_tts import ElevenLabsTTSBackend
+    from moxa_persona.speech.elevenlabs_tts import ElevenLabsTTSBackend
 
     backend = ElevenLabsTTSBackend(api_key="fake-key")
     with patch(
-        "ultron.speech.elevenlabs_tts._elevenlabs_synthesize",
+        "moxa_persona.speech.elevenlabs_tts._elevenlabs_synthesize",
         return_value=b"fake-mp3",
     ) as synth:
         result = backend.synthesize("Hello", voice_id="abc123XYZ")
@@ -884,12 +884,12 @@ def test_elevenlabs_synthesize_wav_wraps_pcm():
     import io
     import wave
 
-    from ultron.speech.elevenlabs_tts import ElevenLabsTTSBackend
+    from moxa_persona.speech.elevenlabs_tts import ElevenLabsTTSBackend
 
     pcm = b"\x00\x01" * 100
     backend = ElevenLabsTTSBackend(api_key="fake-key")
     with patch(
-        "ultron.speech.elevenlabs_tts._elevenlabs_synthesize",
+        "moxa_persona.speech.elevenlabs_tts._elevenlabs_synthesize",
         return_value=pcm,
     ) as synth:
         result = backend.synthesize("Hello", output_format="wav")
@@ -907,7 +907,7 @@ def test_elevenlabs_synthesize_wav_wraps_pcm():
 def test_elevenlabs_ignores_kokoro_voice_ids(monkeypatch, kokoro_voice):
     # SpeechConfig.voice_id defaults to a Kokoro voice; it must not be sent
     # to ElevenLabs, which would return 404.
-    from ultron.speech.elevenlabs_tts import (
+    from moxa_persona.speech.elevenlabs_tts import (
         _DEFAULT_VOICE_ID,
         ElevenLabsTTSBackend,
     )
@@ -915,7 +915,7 @@ def test_elevenlabs_ignores_kokoro_voice_ids(monkeypatch, kokoro_voice):
     monkeypatch.delenv("ELEVENLABS_VOICE_ID", raising=False)
     backend = ElevenLabsTTSBackend(api_key="fake-key")
     with patch(
-        "ultron.speech.elevenlabs_tts._elevenlabs_synthesize",
+        "moxa_persona.speech.elevenlabs_tts._elevenlabs_synthesize",
         return_value=b"fake-mp3",
     ) as synth:
         result = backend.synthesize("Olá", voice_id=kokoro_voice)
@@ -925,12 +925,12 @@ def test_elevenlabs_ignores_kokoro_voice_ids(monkeypatch, kokoro_voice):
 
 
 def test_elevenlabs_env_voice_used_when_none_given(monkeypatch):
-    from ultron.speech.elevenlabs_tts import ElevenLabsTTSBackend
+    from moxa_persona.speech.elevenlabs_tts import ElevenLabsTTSBackend
 
     monkeypatch.setenv("ELEVENLABS_VOICE_ID", "envVoice123")
     backend = ElevenLabsTTSBackend(api_key="fake-key")
     with patch(
-        "ultron.speech.elevenlabs_tts._elevenlabs_synthesize",
+        "moxa_persona.speech.elevenlabs_tts._elevenlabs_synthesize",
         return_value=b"fake-mp3",
     ) as synth:
         backend.synthesize("Hello", voice_id="bm_george")
@@ -939,9 +939,9 @@ def test_elevenlabs_env_voice_used_when_none_given(monkeypatch):
 
 
 def test_elevenlabs_speed_is_clamped():
-    from ultron.speech.elevenlabs_tts import _elevenlabs_synthesize
+    from moxa_persona.speech.elevenlabs_tts import _elevenlabs_synthesize
 
-    with patch("ultron.speech.elevenlabs_tts.httpx.post") as post:
+    with patch("moxa_persona.speech.elevenlabs_tts.httpx.post") as post:
         post.return_value.content = b"audio"
         _elevenlabs_synthesize("key", "Hello", voice_id="v", speed=2.0)
         _elevenlabs_synthesize("key", "Hello", voice_id="v", speed=1.0)
@@ -952,7 +952,7 @@ def test_elevenlabs_speed_is_clamped():
 
 
 def test_elevenlabs_missing_key_raises(monkeypatch):
-    from ultron.speech.elevenlabs_tts import ElevenLabsTTSBackend
+    from moxa_persona.speech.elevenlabs_tts import ElevenLabsTTSBackend
 
     monkeypatch.delenv("ELEVENLABS_API_KEY", raising=False)
     with pytest.raises(RuntimeError, match="ELEVENLABS_API_KEY"):

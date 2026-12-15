@@ -10,7 +10,7 @@ the trip from the monitor to the JSONL file.
 
 from __future__ import annotations
 
-from ultron.evals.core.types import EvalResult
+from moxa_persona.evals.core.types import EvalResult
 
 
 def _apple_result() -> EvalResult:
@@ -72,7 +72,7 @@ class TestSerializedRow:
         """
         import inspect
 
-        from ultron.evals.core import runner as runner_mod
+        from moxa_persona.evals.core import runner as runner_mod
 
         source = inspect.getsource(runner_mod)
         for key in (

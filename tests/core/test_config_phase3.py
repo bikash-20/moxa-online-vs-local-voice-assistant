@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from ultron.core.config import (
+from moxa_persona.core.config import (
     AgentConfig,
     HardwareInfo,
     ServerConfig,

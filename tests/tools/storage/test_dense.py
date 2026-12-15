@@ -19,13 +19,13 @@ from pathlib import Path
 import httpx
 import pytest
 
-from ultron.tools.storage.dense import (
+from moxa_persona.tools.storage.dense import (
     DenseMemory,
     MdChunk,
     chunk_markdown,
     dedupe_chunks,
 )
-from ultron.tools.storage.embeddings import OllamaEmbedder
+from moxa_persona.tools.storage.embeddings import OllamaEmbedder
 
 _FIXTURE_DIR = Path(__file__).resolve().parents[2] / "fixtures" / "docs"
 _EMBED_MODEL = "nomic-embed-text"

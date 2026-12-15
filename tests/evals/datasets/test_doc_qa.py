@@ -1,6 +1,6 @@
 """Tests for the doc_qa dataset."""
 
-from ultron.evals.datasets.doc_qa import DocQADataset
+from moxa_persona.evals.datasets.doc_qa import DocQADataset
 
 
 def test_dataset_loads():

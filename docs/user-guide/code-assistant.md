@@ -100,7 +100,7 @@ enabled = ["code_interpreter", "file_read", "file_write", "shell_exec", "web_sea
 ultron ask "Write a Python script that converts YAML to JSON"
 
 # Explain existing code
-ultron ask "Read src/ultron/core/events.py and explain the EventBus pattern"
+ultron ask "Read src/moxa_persona/core/events.py and explain the EventBus pattern"
 
 # Debug a failing test
 ultron ask "Run pytest tests/test_memory.py -v and fix any failures"
@@ -109,7 +109,7 @@ ultron ask "Run pytest tests/test_memory.py -v and fix any failures"
 ultron ask "Read utils.py and refactor the parse_config function to use dataclasses"
 
 # Generate tests
-ultron ask "Read src/ultron/tools/calculator.py and write unit tests for it"
+ultron ask "Read src/moxa_persona/tools/calculator.py and write unit tests for it"
 
 # Shell tasks
 ultron ask "Find all Python files larger than 100KB in this repo"

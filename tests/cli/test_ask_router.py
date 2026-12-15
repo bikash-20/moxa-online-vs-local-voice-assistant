@@ -8,10 +8,10 @@ from unittest import mock
 import pytest
 from click.testing import CliRunner
 
-from ultron.cli import cli
-from ultron.core.config import UltronConfig
+from moxa_persona.cli import cli
+from moxa_persona.core.config import UltronConfig
 
-_ask_mod = importlib.import_module("ultron.cli.ask")
+_ask_mod = importlib.import_module("moxa_persona.cli.ask")
 
 
 def _mock_engine():
@@ -36,8 +36,8 @@ def _register_agents():
     so ``ultron ask "..."`` (without ``--agent``) routes through SimpleAgent.
     Without this re-registration, that path raises ``Unknown agent: simple``.
     """
-    from ultron.agents.simple import SimpleAgent
-    from ultron.core.registry import AgentRegistry
+    from moxa_persona.agents.simple import SimpleAgent
+    from moxa_persona.core.registry import AgentRegistry
 
     if not AgentRegistry.contains("simple"):
         AgentRegistry.register_value("simple", SimpleAgent)
@@ -238,7 +238,7 @@ class TestAskModelResolution:
 
     def test_router_selects_small_model_for_simple_query(self) -> None:
         """When routing is enabled, a low complexity query routes to smallest model."""
-        from ultron.intelligence.model_catalog import register_builtin_models
+        from moxa_persona.intelligence.model_catalog import register_builtin_models
 
         register_builtin_models()
         engine = _mock_engine()

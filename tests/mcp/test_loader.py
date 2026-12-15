@@ -1,4 +1,4 @@
-"""Regression tests for ultron.mcp.loader.load_mcp_tools_from_config.
+"""Regression tests for moxa_persona.mcp.loader.load_mcp_tools_from_config.
 
 Closes the gap that #461 surfaced — MCP tools were silently dropped on
 `ultron ask` and `ultron serve` because neither path read
@@ -32,10 +32,10 @@ def _fake_tool(name):
 def _mock_mcp_stack():
     """Patch MCPClient / transports / MCPToolProvider so no real I/O happens."""
     with (
-        patch("ultron.mcp.client.MCPClient") as MockClient,
-        patch("ultron.mcp.transport.StreamableHTTPTransport") as MockHttp,
-        patch("ultron.mcp.transport.StdioTransport") as MockStdio,
-        patch("ultron.tools.mcp_adapter.MCPToolProvider") as MockProvider,
+        patch("moxa_persona.mcp.client.MCPClient") as MockClient,
+        patch("moxa_persona.mcp.transport.StreamableHTTPTransport") as MockHttp,
+        patch("moxa_persona.mcp.transport.StdioTransport") as MockStdio,
+        patch("moxa_persona.tools.mcp_adapter.MCPToolProvider") as MockProvider,
     ):
         # Default: any provider discovers no tools (per-test overrides as needed)
         MockProvider.return_value.discover.return_value = []
@@ -50,7 +50,7 @@ def _mock_mcp_stack():
 
 class TestLoaderEarlyReturns:
     def test_disabled_returns_empty(self, _mock_mcp_stack):
-        from ultron.mcp.loader import load_mcp_tools_from_config
+        from moxa_persona.mcp.loader import load_mcp_tools_from_config
 
         cfg = _make_mcp_cfg(enabled=False, servers=[{"url": "http://x"}])
         tools, clients = load_mcp_tools_from_config(cfg)
@@ -60,7 +60,7 @@ class TestLoaderEarlyReturns:
         _mock_mcp_stack["http"].assert_not_called()
 
     def test_empty_servers_returns_empty(self, _mock_mcp_stack):
-        from ultron.mcp.loader import load_mcp_tools_from_config
+        from moxa_persona.mcp.loader import load_mcp_tools_from_config
 
         cfg = _make_mcp_cfg(enabled=True, servers=[])
         tools, clients = load_mcp_tools_from_config(cfg)
@@ -68,7 +68,7 @@ class TestLoaderEarlyReturns:
         assert clients == []
 
     def test_malformed_json_logs_warning_returns_empty(self, _mock_mcp_stack, caplog):
-        from ultron.mcp.loader import load_mcp_tools_from_config
+        from moxa_persona.mcp.loader import load_mcp_tools_from_config
 
         cfg = MagicMock()
         cfg.enabled = True
@@ -83,7 +83,7 @@ class TestLoaderEarlyReturns:
 class TestLoaderTokenPlumbing:
     def test_token_passed_to_streamable_http(self, _mock_mcp_stack):
         """Regression for #461 — token in cfg → StreamableHTTPTransport(token=...)."""
-        from ultron.mcp.loader import load_mcp_tools_from_config
+        from moxa_persona.mcp.loader import load_mcp_tools_from_config
 
         cfg = _make_mcp_cfg(
             enabled=True,
@@ -103,7 +103,7 @@ class TestLoaderTokenPlumbing:
 
     def test_no_token_passes_none(self, _mock_mcp_stack):
         """Missing token in cfg → token=None (not 'undefined' or KeyError)."""
-        from ultron.mcp.loader import load_mcp_tools_from_config
+        from moxa_persona.mcp.loader import load_mcp_tools_from_config
 
         cfg = _make_mcp_cfg(
             enabled=True,
@@ -117,7 +117,7 @@ class TestLoaderTokenPlumbing:
 
     def test_stdio_server_does_not_get_token_kwarg(self, _mock_mcp_stack):
         """StdioTransport doesn't take a token (unix-socket auth is OOB)."""
-        from ultron.mcp.loader import load_mcp_tools_from_config
+        from moxa_persona.mcp.loader import load_mcp_tools_from_config
 
         cfg = _make_mcp_cfg(
             enabled=True,
@@ -134,7 +134,7 @@ class TestLoaderTokenPlumbing:
 class TestLoaderFiltering:
     def test_allowed_names_filter_applied(self, _mock_mcp_stack):
         """allowed_names limits the returned tools to that set."""
-        from ultron.mcp.loader import load_mcp_tools_from_config
+        from moxa_persona.mcp.loader import load_mcp_tools_from_config
 
         _mock_mcp_stack["provider"].return_value.discover.return_value = [
             _fake_tool("alpha"),
@@ -150,7 +150,7 @@ class TestLoaderFiltering:
 
     def test_include_tools_per_server(self, _mock_mcp_stack):
         """Per-server include_tools restricts to just those names."""
-        from ultron.mcp.loader import load_mcp_tools_from_config
+        from moxa_persona.mcp.loader import load_mcp_tools_from_config
 
         _mock_mcp_stack["provider"].return_value.discover.return_value = [
             _fake_tool("alpha"),
@@ -165,7 +165,7 @@ class TestLoaderFiltering:
 
     def test_exclude_tools_per_server(self, _mock_mcp_stack):
         """Per-server exclude_tools drops the named tools."""
-        from ultron.mcp.loader import load_mcp_tools_from_config
+        from moxa_persona.mcp.loader import load_mcp_tools_from_config
 
         _mock_mcp_stack["provider"].return_value.discover.return_value = [
             _fake_tool("alpha"),
@@ -185,7 +185,7 @@ class TestLoaderClientLifetime:
         the transports' httpx sessions stay open. (#461 adversarial
         review caught this.) The list returned MUST contain a client
         per successfully-initialized server."""
-        from ultron.mcp.loader import load_mcp_tools_from_config
+        from moxa_persona.mcp.loader import load_mcp_tools_from_config
 
         cfg = _make_mcp_cfg(
             enabled=True,
@@ -202,7 +202,7 @@ class TestLoaderFailureIsolation:
     def test_one_server_failure_doesnt_abort_others(self, _mock_mcp_stack, caplog):
         """When one server's initialize() raises, the loader logs and
         moves on — the remaining servers still contribute tools."""
-        from ultron.mcp.loader import load_mcp_tools_from_config
+        from moxa_persona.mcp.loader import load_mcp_tools_from_config
 
         # First initialize() raises, second succeeds
         bad_client = MagicMock()
@@ -237,7 +237,7 @@ class TestLoaderFailureIsolation:
         underlying StdioTransport subprocess or StreamableHTTPTransport
         connection pool.
         """
-        from ultron.mcp.loader import load_mcp_tools_from_config
+        from moxa_persona.mcp.loader import load_mcp_tools_from_config
 
         bad_client = MagicMock()
         bad_client.initialize.side_effect = RuntimeError("handshake failed")
@@ -257,7 +257,7 @@ class TestLoaderFailureIsolation:
         self, _mock_mcp_stack, caplog
     ):
         """The handshake remains the reported discovery failure if close fails."""
-        from ultron.mcp.loader import load_mcp_tools_from_config
+        from moxa_persona.mcp.loader import load_mcp_tools_from_config
 
         bad_client = MagicMock()
         bad_client.initialize.side_effect = RuntimeError("handshake failed")
@@ -293,7 +293,7 @@ class TestLoaderServersFile:
         return path
 
     def test_relative_file_resolved_against_config_dir(self, _mock_mcp_stack, tmp_path):
-        from ultron.mcp.loader import load_mcp_tools_from_config
+        from moxa_persona.mcp.loader import load_mcp_tools_from_config
 
         self._write(tmp_path / "mcp-servers.json", [self._SERVER])
         cfg = _make_mcp_cfg(servers="mcp-servers.json")
@@ -305,7 +305,7 @@ class TestLoaderServersFile:
         )
 
     def test_absolute_file_path(self, _mock_mcp_stack, tmp_path):
-        from ultron.mcp.loader import load_mcp_tools_from_config
+        from moxa_persona.mcp.loader import load_mcp_tools_from_config
 
         path = self._write(tmp_path / "elsewhere" / "servers.json", [self._SERVER])
         cfg = _make_mcp_cfg(servers=str(path))
@@ -315,7 +315,7 @@ class TestLoaderServersFile:
         _mock_mcp_stack["http"].assert_called_once()
 
     def test_single_server_object_in_file_is_wrapped(self, _mock_mcp_stack, tmp_path):
-        from ultron.mcp.loader import load_mcp_tools_from_config
+        from moxa_persona.mcp.loader import load_mcp_tools_from_config
 
         self._write(tmp_path / "one.json", self._SERVER)
         cfg = _make_mcp_cfg(servers="one.json")
@@ -327,7 +327,7 @@ class TestLoaderServersFile:
     def test_default_config_dir_is_the_openjarvis_home(
         self, _mock_mcp_stack, tmp_path, monkeypatch
     ):
-        from ultron.mcp.loader import load_mcp_tools_from_config
+        from moxa_persona.mcp.loader import load_mcp_tools_from_config
 
         monkeypatch.setenv("OPENJARVIS_HOME", str(tmp_path))
         self._write(tmp_path / "mcp-servers.json", [self._SERVER])
@@ -340,7 +340,7 @@ class TestLoaderServersFile:
     def test_missing_file_logs_warning_returns_empty(
         self, _mock_mcp_stack, tmp_path, caplog
     ):
-        from ultron.mcp.loader import load_mcp_tools_from_config
+        from moxa_persona.mcp.loader import load_mcp_tools_from_config
 
         cfg = _make_mcp_cfg(servers="missing.json")
         with caplog.at_level("WARNING"):
@@ -353,7 +353,7 @@ class TestLoaderServersFile:
     def test_relative_path_cannot_escape_config_dir(
         self, _mock_mcp_stack, tmp_path, caplog
     ):
-        from ultron.mcp.loader import load_mcp_tools_from_config
+        from moxa_persona.mcp.loader import load_mcp_tools_from_config
 
         self._write(tmp_path / "outside.json", [self._SERVER])
         cfg = _make_mcp_cfg(servers="../outside.json")

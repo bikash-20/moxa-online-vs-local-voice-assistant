@@ -12,7 +12,7 @@ else:
 
 from click.testing import CliRunner
 
-from ultron.cli import cli
+from moxa_persona.cli import cli
 
 
 def test_bootstrap_command_writes_config(

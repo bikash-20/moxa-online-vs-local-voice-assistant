@@ -6,7 +6,7 @@ import math
 
 import pytest
 
-from ultron.tools.calculator import CalculatorTool, safe_eval
+from moxa_persona.tools.calculator import CalculatorTool, safe_eval
 
 
 class TestSafeEval:

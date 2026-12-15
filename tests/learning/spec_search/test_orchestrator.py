@@ -6,13 +6,13 @@ import json
 from pathlib import Path
 from unittest.mock import MagicMock, patch
 
-from ultron.learning.spec_search.models import (
+from moxa_persona.learning.spec_search.models import (
     AutonomyMode,
     BenchmarkSnapshot,
     FailureCluster,
     SessionStatus,
 )
-from ultron.learning.spec_search.triggers import OnDemandTrigger
+from moxa_persona.learning.spec_search.triggers import OnDemandTrigger
 
 
 def _make_snapshot(overall: float = 0.6) -> BenchmarkSnapshot:
@@ -26,7 +26,7 @@ def _make_snapshot(overall: float = 0.6) -> BenchmarkSnapshot:
 
 
 def _make_diagnosis_result():
-    from ultron.learning.spec_search.diagnose.runner import DiagnosisResult
+    from moxa_persona.learning.spec_search.diagnose.runner import DiagnosisResult
 
     return DiagnosisResult(
         diagnosis_md="## Diagnosis\nMath routing is broken.",
@@ -77,7 +77,7 @@ def _make_mock_engine():
 
 class TestSpecSearchOrchestrator:
     def test_full_session_completes(self, tmp_path: Path) -> None:
-        from ultron.learning.spec_search.orchestrator import (
+        from moxa_persona.learning.spec_search.orchestrator import (
             SpecSearchOrchestrator,
         )
 
@@ -100,7 +100,7 @@ class TestSpecSearchOrchestrator:
         )
 
         with patch(
-            "ultron.learning.spec_search.orchestrator.DiagnosisRunner"
+            "moxa_persona.learning.spec_search.orchestrator.DiagnosisRunner"
         ) as MockDiag:
             MockDiag.return_value.run.return_value = _make_diagnosis_result()
             session = orch.run(OnDemandTrigger())
@@ -112,7 +112,7 @@ class TestSpecSearchOrchestrator:
         assert session.teacher_cost_usd >= 0
 
     def test_cold_start_returns_failed(self, tmp_path: Path) -> None:
-        from ultron.learning.spec_search.orchestrator import (
+        from moxa_persona.learning.spec_search.orchestrator import (
             SpecSearchOrchestrator,
         )
 
@@ -141,7 +141,7 @@ class TestSpecSearchOrchestrator:
         assert "not enough traces" in (session.error or "").lower()
 
     def test_session_persisted_to_store(self, tmp_path: Path) -> None:
-        from ultron.learning.spec_search.orchestrator import (
+        from moxa_persona.learning.spec_search.orchestrator import (
             SpecSearchOrchestrator,
         )
 
@@ -166,7 +166,7 @@ class TestSpecSearchOrchestrator:
         )
 
         with patch(
-            "ultron.learning.spec_search.orchestrator.DiagnosisRunner"
+            "moxa_persona.learning.spec_search.orchestrator.DiagnosisRunner"
         ) as MockDiag:
             MockDiag.return_value.run.return_value = _make_diagnosis_result()
             orch.run(OnDemandTrigger())
@@ -176,8 +176,8 @@ class TestSpecSearchOrchestrator:
 
 class TestFromConfig:
     def test_from_config_round_trips_paper_defaults(self, tmp_path: Path) -> None:
-        from ultron.core.config import SpecSearchLearningConfig
-        from ultron.learning.spec_search.orchestrator import (
+        from moxa_persona.core.config import SpecSearchLearningConfig
+        from moxa_persona.learning.spec_search.orchestrator import (
             SpecSearchOrchestrator,
         )
 

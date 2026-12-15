@@ -8,7 +8,7 @@ from unittest import mock
 
 from click.testing import CliRunner
 
-from ultron.cli import cli
+from moxa_persona.cli import cli
 
 _real_import = builtins.__import__
 

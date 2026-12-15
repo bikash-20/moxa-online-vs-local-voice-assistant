@@ -73,7 +73,7 @@ Each turn the orchestrator decides which tool to call based on what it has learn
 ## The Script
 
 ```python title="examples/deep_research/research.py" hl_lines="9 10 11 12 13"
-from ultron import Ultron
+from moxa_persona import Ultron
 
 tools = ["web_search", "think", "file_write", "memory_store", "memory_search"]
 
@@ -150,8 +150,8 @@ finally:
 The companion `research.toml` in `examples/deep_research/` expresses the same setup declaratively. You can load it programmatically with `load_recipe()` and pass the result to `SystemBuilder`:
 
 ```python title="Using the recipe"
-from ultron.recipes import load_recipe
-from ultron import SystemBuilder
+from moxa_persona.recipes import load_recipe
+from moxa_persona import SystemBuilder
 
 recipe = load_recipe("examples/deep_research/research.toml")
 system = SystemBuilder(**recipe.to_builder_kwargs()).build()

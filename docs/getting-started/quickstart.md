@@ -45,7 +45,7 @@ Ultron is a modular AI assistant framework. Here's what developers build with it
 === "5-Line Python SDK"
 
     ```python
-    from ultron import Ultron
+    from moxa_persona import Ultron
     with Ultron() as j:
         print(j.ask("Hello!"))
     ```
@@ -60,7 +60,7 @@ Ultron is a modular AI assistant framework. Here's what developers build with it
 === "Morning Digest"
 
     ```bash
-    cp configs/ultron/examples/morning-digest-mac.toml ~/.openjarvis/config.toml
+    cp configs/moxa_persona/examples/morning-digest-mac.toml ~/.openjarvis/config.toml
     ultron connect gdrive       # one OAuth flow for Gmail, Calendar, Tasks
     CARTESIA_API_KEY="..." ultron digest --fresh
     # Plays a spoken daily briefing with your email, calendar, health, and news
@@ -103,13 +103,13 @@ Copy one of these to `~/.openjarvis/config.toml` to get a pre-configured setup:
 
 | Config | For | What it does |
 |--------|-----|-------------|
-| [`chat-simple.toml`](https://github.com/codeWithNitish01/OpenUltron/blob/main/configs/ultron/examples/chat-simple.toml) | Any machine | Lightweight chat, no tools -- simplest setup |
-| [`code-assistant.toml`](https://github.com/codeWithNitish01/OpenUltron/blob/main/configs/ultron/examples/code-assistant.toml) | Any machine | Orchestrator agent with code execution, file I/O, shell |
-| [`deep-research.toml`](https://github.com/codeWithNitish01/OpenUltron/blob/main/configs/ultron/examples/deep-research.toml) | Any machine | Multi-hop research across indexed documents with citations |
-| [`scheduled-monitor.toml`](https://github.com/codeWithNitish01/OpenUltron/blob/main/configs/ultron/examples/scheduled-monitor.toml) | Any machine | Persistent operative agent on a cron schedule |
-| [`morning-digest-mac.toml`](https://github.com/codeWithNitish01/OpenUltron/blob/main/configs/ultron/examples/morning-digest-mac.toml) | Mac (Apple Silicon) | Daily spoken briefing from email, calendar, health, news |
-| [`morning-digest-linux.toml`](https://github.com/codeWithNitish01/OpenUltron/blob/main/configs/ultron/examples/morning-digest-linux.toml) | Linux / GPU server | Same, with vLLM support |
-| [`morning-digest-minimal.toml`](https://github.com/codeWithNitish01/OpenUltron/blob/main/configs/ultron/examples/morning-digest-minimal.toml) | Any machine | Just Gmail + Calendar |
+| [`chat-simple.toml`](https://github.com/codeWithNitish01/OpenUltron/blob/main/configs/moxa_persona/examples/chat-simple.toml) | Any machine | Lightweight chat, no tools -- simplest setup |
+| [`code-assistant.toml`](https://github.com/codeWithNitish01/OpenUltron/blob/main/configs/moxa_persona/examples/code-assistant.toml) | Any machine | Orchestrator agent with code execution, file I/O, shell |
+| [`deep-research.toml`](https://github.com/codeWithNitish01/OpenUltron/blob/main/configs/moxa_persona/examples/deep-research.toml) | Any machine | Multi-hop research across indexed documents with citations |
+| [`scheduled-monitor.toml`](https://github.com/codeWithNitish01/OpenUltron/blob/main/configs/moxa_persona/examples/scheduled-monitor.toml) | Any machine | Persistent operative agent on a cron schedule |
+| [`morning-digest-mac.toml`](https://github.com/codeWithNitish01/OpenUltron/blob/main/configs/moxa_persona/examples/morning-digest-mac.toml) | Mac (Apple Silicon) | Daily spoken briefing from email, calendar, health, news |
+| [`morning-digest-linux.toml`](https://github.com/codeWithNitish01/OpenUltron/blob/main/configs/moxa_persona/examples/morning-digest-linux.toml) | Linux / GPU server | Same, with vLLM support |
+| [`morning-digest-minimal.toml`](https://github.com/codeWithNitish01/OpenUltron/blob/main/configs/moxa_persona/examples/morning-digest-minimal.toml) | Any machine | Just Gmail + Calendar |
 
 Or generate a config with digest included:
 
@@ -242,7 +242,7 @@ Ultron will auto-detect a running engine, select a model using the configured ro
 The `Ultron` class provides a high-level Python interface:
 
 ```python
-from ultron import Ultron
+from moxa_persona import Ultron
 
 j = Ultron()
 response = j.ask("What is the capital of France?")
@@ -312,7 +312,7 @@ ultron ask --agent orchestrator --tools calculator,think "What is 137 * 42?"
 ### SDK Example
 
 ```python
-from ultron import Ultron
+from moxa_persona import Ultron
 
 j = Ultron()
 result = j.ask_full(
@@ -347,7 +347,7 @@ Index a file or directory. Ultron chunks the content and stores it in the config
 === "Python SDK"
 
     ```python
-    from ultron import Ultron
+    from moxa_persona import Ultron
 
     j = Ultron()
     result = j.memory.index("./docs/", chunk_size=512, chunk_overlap=64)
@@ -436,7 +436,7 @@ ultron model pull qwen3:8b
 ### SDK Model Listing
 
 ```python
-from ultron import Ultron
+from moxa_persona import Ultron
 
 j = Ultron()
 models = j.list_models()
@@ -572,7 +572,7 @@ ultron telemetry clear --yes
 Here is a complete end-to-end session combining multiple features:
 
 ```python
-from ultron import Ultron
+from moxa_persona import Ultron
 
 # Initialize with defaults (auto-detect hardware and engine)
 j = Ultron()

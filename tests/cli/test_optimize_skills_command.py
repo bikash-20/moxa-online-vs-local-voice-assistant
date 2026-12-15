@@ -7,7 +7,7 @@ from unittest.mock import patch
 
 from click.testing import CliRunner
 
-from ultron.cli import cli
+from moxa_persona.cli import cli
 
 
 class TestOptimizeSkillsCommand:
@@ -21,15 +21,15 @@ class TestOptimizeSkillsCommand:
                 return []
 
         with patch(
-            "ultron.cli.optimize_cmd._get_trace_store",
+            "moxa_persona.cli.optimize_cmd._get_trace_store",
             return_value=_EmptyStore(),
         ):
             result = CliRunner().invoke(cli, ["optimize", "skills", "--dry-run"])
             assert result.exit_code == 0
 
     def test_optimize_runs_with_mocked_optimizer(self, tmp_path: Path) -> None:
-        from ultron.core.types import StepType, Trace, TraceStep
-        from ultron.learning.agents.skill_optimizer import (
+        from moxa_persona.core.types import StepType, Trace, TraceStep
+        from moxa_persona.learning.agents.skill_optimizer import (
             SkillOptimizationResult,
         )
 
@@ -67,11 +67,11 @@ class TestOptimizeSkillsCommand:
         }
 
         with patch(
-            "ultron.cli.optimize_cmd._get_trace_store",
+            "moxa_persona.cli.optimize_cmd._get_trace_store",
             return_value=_Store(),
         ):
             with patch(
-                "ultron.learning.agents.skill_optimizer.SkillOptimizer.optimize",
+                "moxa_persona.learning.agents.skill_optimizer.SkillOptimizer.optimize",
                 return_value=fake_results,
             ):
                 result = CliRunner().invoke(

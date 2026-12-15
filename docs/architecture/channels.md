@@ -158,15 +158,15 @@ Channel implementations use Python's `threading` module rather than asyncio. Thi
 
 To add a new channel backend:
 
-1. Create a new file in `src/ultron/channels/`.
+1. Create a new file in `src/moxa_persona/channels/`.
 2. Subclass `BaseChannel` and implement all six abstract methods.
 3. Set `channel_id` as a class attribute.
 4. Decorate with `@ChannelRegistry.register("name")`.
 5. Add the module name to `_CHANNEL_MODULES` in `channels/__init__.py`.
 
 ```python
-from ultron.channels._stubs import BaseChannel, ChannelMessage, ChannelStatus
-from ultron.core.registry import ChannelRegistry
+from moxa_persona.channels._stubs import BaseChannel, ChannelMessage, ChannelStatus
+from moxa_persona.core.registry import ChannelRegistry
 
 @ChannelRegistry.register("my_platform")
 class MyPlatformChannel(BaseChannel):

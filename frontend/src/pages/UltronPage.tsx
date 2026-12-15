@@ -23,17 +23,35 @@ type Look = 'orb' | 'humanoid';
 type Line = { role: 'user' | 'ultron' | 'system'; text: string; meta?: string };
 
 const ACCENTS = {
-  ultron: { label: 'Moxa red', c: '#ff2a1f' },
-  neon: { label: 'Neon blue', c: '#2f9bff' },
-  arc: { label: 'Arc cyan', c: '#3ee6ff' },
-  crimson: { label: 'Crimson', c: '#ff4d5e' },
-  gold: { label: 'Gold', c: '#ffc247' },
-  emerald: { label: 'Emerald', c: '#3dffa8' },
-  violet: { label: 'Violet', c: '#b388ff' },
+  chocolate: { label: 'Dark Chocolate', c: '#dda168' },
+  truffle: { label: 'Cocoa Truffle', c: '#c88654' },
+  hazelnut: { label: 'Toasted Hazelnut', c: '#e8b67b' },
+  espresso: { label: 'Espresso Gold', c: '#f0be6e' },
+  cocoaRose: { label: 'Cocoa Rose', c: '#de9686' },
+  matcha: { label: 'Matcha Cocoa', c: '#8fd1a6' },
+  slate: { label: 'Warm Slate', c: '#8ebde0' },
 } as const;
 type Accent = keyof typeof ACCENTS;
 
-// Strictly male local voices (no female voices accepted in Moxa).
+// Strictly male voices across every backend (no female voices accepted in Moxa).
+const EDGE_MALE_VOICES = [
+  ['en-US-BrianMultilingualNeural', 'Brian — Calm deep natural male (Recommended)'],
+  ['en-US-AndrewMultilingualNeural', 'Andrew — Expressive natural male'],
+  ['en-US-ChristopherNeural', 'Christopher — Classic studio male'],
+  ['en-GB-RyanNeural', 'Ryan UK — British natural male'],
+  ['en-GB-ThomasNeural', 'Thomas UK — Crisp British male'],
+  ['hi-IN-MadhurNeural', 'Madhur — Natural Hindi male'],
+] as const;
+
+const ELEVENLABS_MALE_VOICES = [
+  ['George', 'George — Warm British male (ElevenLabs)'],
+  ['Brian', 'Brian — Deep smooth American male (ElevenLabs)'],
+  ['Adam', 'Adam — Rich studio male (ElevenLabs)'],
+  ['Daniel', 'Daniel — Authoritative British male (ElevenLabs)'],
+  ['Chris', 'Chris — Natural conversational male (ElevenLabs)'],
+  ['Callum', 'Callum — Warm deep male (ElevenLabs)'],
+] as const;
+
 const MLX_MALE_VOICES = [
   ['Ryan', 'Ryan — Deep natural male (Apple Silicon MLX)'],
   ['Aiden', 'Aiden — Warm American male (Apple Silicon MLX)'],
@@ -55,9 +73,11 @@ const FEMALE_VOICE_NAME = /\b(samantha|victoria|karen|moira|tessa|veena|siri.*fe
 
 type Settings = {
   accent: Accent;
-  ears: 'browser' | 'whisper'; // browser = Edge/Chrome cloud recognition, live + fast
+  ears: 'browser' | 'whisper';
   lang: 'en-IN' | 'en-GB' | 'en-US' | 'hi-IN';
-  engine: 'moxa-auto' | 'moxa-local' | 'kokoro' | 'browser';
+  engine: 'moxa-auto' | 'elevenlabs' | 'edge' | 'moxa-local' | 'kokoro' | 'browser';
+  onlineVoice: string; // Clean zero-FX Edge male voice
+  elevenLabsVoice: string; // ElevenLabs male voice (requires ELEVENLABS_API_KEY)
   localVoice: string; // Apple Silicon MLX male voice
   browserVoice: string; // '' = best male voice available
   kokoroVoice: string;
@@ -65,19 +85,21 @@ type Settings = {
   model: 'ultron-free' | 'llama3.2:3b';
   replyStyle: 'short' | 'detailed';
   callMe: string;
-  creator: string; // used only on this machine, never sent to the cloud model
+  creator: string;
   wakeWord: boolean;
-  sensitivity: number; // 1 (noisy room) .. 5 (quiet room)
-  pauseMs: number; // silence that ends your sentence
-  bargeIn: boolean; // talking while Moxa speaks interrupts it
-  orb: 'neural' | 'classic'; // neural = v3 particle orb (WebGL), classic = filament web
+  sensitivity: number;
+  pauseMs: number;
+  bargeIn: boolean;
+  orb: 'neural' | 'classic';
 };
 
 const DEFAULTS: Settings = {
-  accent: 'ultron',
+  accent: 'chocolate',
   ears: 'browser',
   lang: 'en-US',
   engine: 'moxa-auto',
+  onlineVoice: 'en-US-BrianMultilingualNeural',
+  elevenLabsVoice: 'George',
   localVoice: 'Ryan',
   browserVoice: '',
   kokoroVoice: 'bm_daniel',
@@ -133,10 +155,27 @@ async function isOwnerVoice(ring: Ring, from: number, to: number): Promise<boole
 function loadSettings(): Settings {
   try {
     const saved = JSON.parse(localStorage.getItem('moxa.settings') || '{}');
-    if (saved.moxa !== 1) Object.assign(saved, { moxa: 1, engine: 'moxa-auto', accent: 'ultron' });
+    // Migrate previous red theme cleanly onto Dark Chocolate & Brian Multilingual male voice.
+    if (saved.moxa !== 2) {
+      Object.assign(saved, {
+        moxa: 2,
+        accent: 'chocolate',
+        engine: 'moxa-auto',
+        onlineVoice: 'en-US-BrianMultilingualNeural',
+      });
+    }
+    if (!(saved.accent in ACCENTS)) saved.accent = 'chocolate';
     if (saved.orb !== 'neural' && saved.orb !== 'classic') delete saved.orb;
     if (saved.model !== 'ultron-free' && saved.model !== LOCAL_MODEL) saved.model = 'ultron-free';
-    if (!['moxa-auto', 'moxa-local', 'kokoro', 'browser'].includes(saved.engine)) saved.engine = 'moxa-auto';
+    if (!['moxa-auto', 'elevenlabs', 'edge', 'moxa-local', 'kokoro', 'browser'].includes(saved.engine)) {
+      saved.engine = 'moxa-auto';
+    }
+    if (!EDGE_MALE_VOICES.some(([id]) => id === saved.onlineVoice)) {
+      saved.onlineVoice = 'en-US-BrianMultilingualNeural';
+    }
+    if (!ELEVENLABS_MALE_VOICES.some(([id]) => id === saved.elevenLabsVoice)) {
+      saved.elevenLabsVoice = 'George';
+    }
     if (!KOKORO_VOICES.some(([id]) => id === saved.kokoroVoice)) saved.kokoroVoice = 'bm_daniel';
     if (!MLX_MALE_VOICES.some(([id]) => id === saved.localVoice)) saved.localVoice = 'Ryan';
     return { ...DEFAULTS, ...saved };
@@ -169,6 +208,8 @@ function cleanForSpeech(text: string, creator = ''): string {
   const by = creator ? `created by ${creator}` : 'created by my creator';
   return text
     .replace(/<think>[\s\S]*?(<\/think>|$)/g, '')
+    .replace(/^\s*(?:assistant|moxa)\s*[:\-]?\s+/i, '')
+    .replace(/\s*[\(\[]\s*(?:web[\s_]?search|search|get_weather|weather|tool_call)[^\)\]]*[\)\]]\s*/gi, ' ')
     .replace(/\b(a |an )?(large )?language model (called |named )?Nemotron\b/gi, 'Moxa')
     .replace(/\bNemotron\b/gi, 'Moxa')
     .replace(/\b(a |an )?(large )?language model\b/gi, 'an Artificial Intelligence')
@@ -279,12 +320,16 @@ export function UltronPage() {
     setTour(null);
   }, []);
   const [activeVoiceMeta, setActiveVoiceMeta] = useState<string>('');
-  const [brainStatus, setBrainStatus] = useState<'online' | 'local_fallback' | ''>('');
+  const [brainStatus, setBrainStatus] = useState<'omniroute' | 'openrouter' | 'local_fallback' | ''>('');
+  const [openRouterModel, setOpenRouterModel] = useState<string>('');
+  const [elevenLabsReady, setElevenLabsReady] = useState<boolean>(false);
   useEffect(() => {
     fetch('/v1/moxa/status', { headers: authHeaders() })
       .then((r) => (r.ok ? r.json() : null))
       .then((d) => {
         if (d?.active_brain) setBrainStatus(d.active_brain);
+        if (d?.online?.openrouter_model) setOpenRouterModel(d.online.openrouter_model);
+        if (typeof d?.online?.elevenlabs_ready === 'boolean') setElevenLabsReady(d.online.elevenlabs_ready);
       })
       .catch(() => undefined);
   }, []);
@@ -700,31 +745,27 @@ export function UltronPage() {
       const speak = (sentence: string) => {
         const clean = cleanForSpeech(sentence, s.creator);
         if (!/[a-z0-9]/i.test(clean)) return;
+        const callServerVoice = (opts: { offline?: boolean; voice?: string }) =>
+          moxaSpeech(clean, { ...opts, speed: s.rate, signal: abort.signal })
+            .then((res) => {
+              if (res.backend) setActiveVoiceMeta(`${res.backend} · ${res.voice}`);
+              return res.blob;
+            })
+            .catch(() => null);
         const audio =
           s.engine === 'kokoro'
-            ? moxaSpeech(clean, { offline: true, voice: s.kokoroVoice, speed: s.rate, signal: abort.signal })
-                .then((res) => {
-                  if (res.backend) setActiveVoiceMeta(`${res.backend} · ${res.voice}`);
-                  return res.blob;
-                })
-                .catch(() =>
-                  synthesizeSpeech(clean, { voiceId: s.kokoroVoice, speed: s.rate, signal: abort.signal }).catch(() => null),
-                )
+            ? callServerVoice({ offline: true, voice: s.kokoroVoice }).then(
+                (b) => b ?? synthesizeSpeech(clean, { voiceId: s.kokoroVoice, speed: s.rate, signal: abort.signal }).catch(() => null),
+              )
             : s.engine === 'moxa-local'
-              ? moxaSpeech(clean, { offline: true, voice: s.localVoice, speed: s.rate, signal: abort.signal })
-                  .then((res) => {
-                    if (res.backend) setActiveVoiceMeta(`${res.backend} · ${res.voice}`);
-                    return res.blob;
-                  })
-                  .catch(() => null)
-              : s.engine === 'moxa-auto'
-                ? moxaSpeech(clean, { offline: false, speed: s.rate, signal: abort.signal })
-                    .then((res) => {
-                      if (res.backend) setActiveVoiceMeta(`${res.backend} · ${res.voice}`);
-                      return res.blob;
-                    })
-                    .catch(() => null)
-                : null;
+              ? callServerVoice({ offline: true, voice: s.localVoice })
+              : s.engine === 'elevenlabs'
+                ? callServerVoice({ offline: false, voice: s.elevenLabsVoice })
+                : s.engine === 'edge'
+                  ? callServerVoice({ offline: false, voice: s.onlineVoice })
+                  : s.engine === 'moxa-auto'
+                    ? callServerVoice({ offline: false, voice: elevenLabsReady ? s.elevenLabsVoice : s.onlineVoice })
+                    : null;
         playing = playing.then(async () => {
           if (runId !== runIdRef.current) return;
           const blob = await audio;
@@ -843,9 +884,19 @@ export function UltronPage() {
       for (const part of shown.match(/[^.!?…।]+[.!?…।]*\s*/g) || [shown]) {
         if (runId !== runIdRef.current) return;
         if (s.engine !== 'browser') {
+          const voiceArg =
+            s.engine === 'kokoro'
+              ? s.kokoroVoice
+              : s.engine === 'moxa-local'
+                ? s.localVoice
+                : s.engine === 'elevenlabs'
+                  ? s.elevenLabsVoice
+                  : s.engine === 'edge'
+                    ? s.onlineVoice
+                    : '';
           const res = await moxaSpeech(part, {
-            offline: s.engine !== 'moxa-auto',
-            voice: s.engine === 'kokoro' ? s.kokoroVoice : s.engine === 'moxa-local' ? s.localVoice : '',
+            offline: s.engine === 'moxa-local' || s.engine === 'kokoro',
+            voice: voiceArg,
             speed: s.rate,
           }).catch(() => null);
           if (res?.blob) await playKokoro(res.blob, runId);
@@ -1207,7 +1258,7 @@ export function UltronPage() {
         <div>
           <div className="jv-brand">M·O·X·A</div>
           <div className="jv-sub">
-            Voice interface · {brainStatus === 'online' ? 'Online + Local Backup' : 'Local Offline Ready'}
+            Voice interface · {brainStatus === 'omniroute' ? 'Online (OmniRoute) + Local Backup' : brainStatus === 'openrouter' ? 'Online (OpenRouter) + Local Backup' : 'Local Offline Ready'}
           </div>
           <a className="jv-credit" href={`https://${REPO}`} target="_blank" rel="noopener noreferrer">
             Moxa · {REPO}
@@ -1284,9 +1335,11 @@ export function UltronPage() {
             <dt>Brain</dt>
             <dd>
               {settings.model === 'ultron-free'
-                ? brainStatus === 'online'
-                  ? 'Online · local backup'
-                  : `Local · ${LOCAL_MODEL}`
+                ? brainStatus === 'omniroute'
+                  ? 'OmniRoute · cloud'
+                  : brainStatus === 'openrouter'
+                    ? `OpenRouter · ${openRouterModel.split('/').pop() || 'cloud'}`
+                    : `Local · ${LOCAL_MODEL}`
                 : `Local · ${LOCAL_MODEL}`}
             </dd>
             <dt>Ears</dt>
@@ -1295,12 +1348,18 @@ export function UltronPage() {
             <dd>
               {activeVoiceMeta ||
                 (settings.engine === 'moxa-auto'
-                  ? `Male · Online / ${settings.localVoice}`
-                  : settings.engine === 'moxa-local'
-                    ? `MLX · ${settings.localVoice}`
-                    : settings.engine === 'browser'
-                      ? pickBrowserVoice(settings.browserVoice)?.name.replace(/^Microsoft /, '') || 'Browser Male'
-                      : `Kokoro · ${settings.kokoroVoice}`)}
+                  ? elevenLabsReady
+                    ? `ElevenLabs · ${settings.elevenLabsVoice}`
+                    : `Brian · Natural Male`
+                  : settings.engine === 'elevenlabs'
+                    ? `ElevenLabs · ${settings.elevenLabsVoice}`
+                    : settings.engine === 'edge'
+                      ? settings.onlineVoice.replace(/^en-[A-Z]{2}-|Neural$/g, '')
+                      : settings.engine === 'moxa-local'
+                        ? `MLX · ${settings.localVoice}`
+                        : settings.engine === 'browser'
+                          ? pickBrowserVoice(settings.browserVoice)?.name.replace(/^Microsoft /, '') || 'Browser Male'
+                          : `Kokoro · ${settings.kokoroVoice}`)}
             </dd>
           </dl>
           {bounty.active && (
@@ -1407,7 +1466,7 @@ export function UltronPage() {
             <label>
               Core
               <select value={settings.orb} onChange={(e) => update({ orb: e.target.value as Settings['orb'] })}>
-                <option value="neural">Neural orb (red dust cloud, reacts to every state)</option>
+                <option value="neural">Neural orb (warm cocoa & caramel cloud)</option>
                 <option value="classic">Classic web (lighter, no WebGL)</option>
               </select>
             </label>
@@ -1415,7 +1474,7 @@ export function UltronPage() {
             <label>
               Brain
               <select value={settings.model} onChange={(e) => update({ model: e.target.value as Settings['model'] })}>
-                <option value="ultron-free">Online first (OmniRoute → local llama3.2:3b fallback)</option>
+                <option value="ultron-free">Online first (OmniRoute / OpenRouter → local llama3.2:3b)</option>
                 <option value={LOCAL_MODEL}>Local offline only (Ollama llama3.2:3b)</option>
               </select>
             </label>
@@ -1439,12 +1498,14 @@ export function UltronPage() {
             </label>
 
             <label>
-              Voice engine (Male only)
+              Voice engine (Natural Male only)
               <select value={settings.engine} onChange={(e) => update({ engine: e.target.value as Settings['engine'] })}>
-                <option value="moxa-auto">Online Edge Male → Local MLX Male fallback</option>
-                <option value="moxa-local">Local Apple Silicon MLX Male (offline)</option>
-                <option value="kokoro">Local Kokoro CPU Male (offline)</option>
-                <option value="browser">Browser Male Voice (instant)</option>
+                <option value="moxa-auto">Auto Natural Male (Brian / ElevenLabs → Local MLX Ryan)</option>
+                <option value="edge">Clean Edge Neural Male (Free, Zero Robotic FX)</option>
+                <option value="elevenlabs">ElevenLabs Studio Male {elevenLabsReady ? '(Key Active)' : '(Needs Key)'}</option>
+                <option value="moxa-local">Local Apple Silicon MLX Male (100% Offline)</option>
+                <option value="kokoro">Local Kokoro CPU Male (100% Offline)</option>
+                <option value="browser">Browser Male Voice (Instant)</option>
               </select>
             </label>
 
@@ -1471,11 +1532,33 @@ export function UltronPage() {
                   ))}
                 </select>
               </label>
-            ) : (
+            ) : settings.engine === 'moxa-local' ? (
               <label>
-                Local MLX Male Voice (Offline / Fallback)
+                Local MLX Male Voice (Offline)
                 <select value={settings.localVoice} onChange={(e) => update({ localVoice: e.target.value })}>
                   {MLX_MALE_VOICES.map(([id, name]) => (
+                    <option key={id} value={id}>
+                      {name}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            ) : settings.engine === 'elevenlabs' ? (
+              <label>
+                ElevenLabs Male Voice
+                <select value={settings.elevenLabsVoice} onChange={(e) => update({ elevenLabsVoice: e.target.value })}>
+                  {ELEVENLABS_MALE_VOICES.map(([id, name]) => (
+                    <option key={id} value={id}>
+                      {name}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            ) : (
+              <label>
+                Online Natural Male Voice (Zero FX)
+                <select value={settings.onlineVoice} onChange={(e) => update({ onlineVoice: e.target.value })}>
+                  {EDGE_MALE_VOICES.map(([id, name]) => (
                     <option key={id} value={id}>
                       {name}
                     </option>
@@ -1558,67 +1641,71 @@ export function UltronPage() {
 }
 
 const CSS = `
-.jv{--bg:#070203;--panel:rgba(18,4,6,.42);--line:color-mix(in srgb,var(--acc) 28%,transparent);--text:#ffe8e4;--muted:#c49a95;
+/* Moxa Dark Chocolate & Warm Cream High-Contrast Theme (WCAG AAA text >= 11:1) */
+.jv{--bg:#120906;--panel:rgba(36,20,12,.82);--panel-solid:#1e110a;--line:color-mix(in srgb,var(--acc) 42%,transparent);
+  --text:#fff8f0;--muted:#e6cdb5;--heading:#f6c78e;--user-label:#d9bfa6;
   position:fixed;inset:0;display:flex;flex-direction:column;overflow:hidden;color:var(--text);
-  background:radial-gradient(ellipse at 50% 45%,color-mix(in srgb,var(--acc) 14%,#160405) 0%,var(--bg) 55%,#000 100%);
-  font:15px/1.5 "Segoe UI Variable","Segoe UI",system-ui,sans-serif;-webkit-font-smoothing:antialiased}
+  background:radial-gradient(ellipse at 50% 44%,color-mix(in srgb,var(--acc) 16%,#2a170e) 0%,var(--bg) 56%,#090402 100%);
+  font:450 15.5px/1.6 "Inter","SF Pro Text",-apple-system,BlinkMacSystemFont,"Segoe UI",system-ui,sans-serif;
+  -webkit-font-smoothing:antialiased;text-rendering:optimizeLegibility}
 .jv *{box-sizing:border-box}
 .jv-grid{position:absolute;inset:0;pointer-events:none;
-  background-image:linear-gradient(color-mix(in srgb,var(--acc) 6%,transparent) 1px,transparent 1px),linear-gradient(90deg,color-mix(in srgb,var(--acc) 6%,transparent) 1px,transparent 1px);
-  background-size:56px 56px;mask-image:radial-gradient(ellipse at center,#000 25%,transparent 75%)}
-.jv-credit{display:block;margin-top:6px;font:11px/1 "Cascadia Mono",Consolas,monospace;letter-spacing:.08em;color:var(--muted);text-decoration:none;opacity:.8}
-.jv-credit:hover{color:var(--acc);opacity:1}
-.jv-splash{position:fixed;inset:0;z-index:30;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;background:var(--bg);pointer-events:none;animation:jv-splash 2.6s ease forwards}
-.jv-splash .jv-brand{font-size:34px}
+  background-image:linear-gradient(color-mix(in srgb,var(--acc) 7%,transparent) 1px,transparent 1px),linear-gradient(90deg,color-mix(in srgb,var(--acc) 7%,transparent) 1px,transparent 1px);
+  background-size:56px 56px;mask-image:radial-gradient(ellipse at center,#000 28%,transparent 76%)}
+.jv-credit{display:block;margin-top:7px;font:500 11.5px/1.2 "SF Mono","JetBrains Mono","Cascadia Mono",ui-monospace,monospace;letter-spacing:.07em;color:var(--muted);text-decoration:none;opacity:.92}
+.jv-credit:hover{color:var(--heading);opacity:1}
+.jv-splash{position:fixed;inset:0;z-index:30;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;background:var(--bg);pointer-events:none;animation:jv-splash 2.4s ease forwards}
+.jv-splash .jv-brand{font-size:36px}
 .jv-splash .jv-url{text-transform:none;letter-spacing:.1em}
 @keyframes jv-splash{0%,75%{opacity:1}100%{opacity:0;visibility:hidden}}
 @media (prefers-reduced-motion:reduce){.jv-splash{display:none}}
-.jv-top{position:relative;display:flex;justify-content:space-between;align-items:center;padding:18px 24px}
-.jv-brand{font:600 20px/1 "Cascadia Mono",Consolas,ui-monospace,monospace;letter-spacing:.42em;color:var(--acc);text-shadow:0 0 14px color-mix(in srgb,var(--acc) 60%,transparent)}
-.jv-sub{margin-top:6px;font:12px/1 "Cascadia Mono",Consolas,monospace;letter-spacing:.2em;text-transform:uppercase;color:var(--muted)}
+.jv-top{position:relative;display:flex;justify-content:space-between;align-items:center;padding:18px 26px}
+.jv-brand{font:700 21px/1 "SF Mono","JetBrains Mono","Cascadia Mono",ui-monospace,monospace;letter-spacing:.42em;color:var(--heading);text-shadow:0 0 18px color-mix(in srgb,var(--acc) 45%,transparent)}
+.jv-sub{margin-top:6px;font:600 12px/1.2 "SF Mono","JetBrains Mono","Cascadia Mono",ui-monospace,monospace;letter-spacing:.18em;text-transform:uppercase;color:var(--muted)}
 .jv-top-right{display:flex;align-items:center;gap:10px}
-.jv-clock{display:flex;flex-direction:column;align-items:flex-end;margin-right:8px;font-family:"Cascadia Mono",Consolas,monospace}
-.jv-clock span{font-size:22px;letter-spacing:.06em}
-.jv-clock small{font-size:12px;color:var(--muted);text-transform:uppercase;letter-spacing:.15em}
-.jv-icon{display:grid;place-items:center;width:44px;height:44px;border:1px solid var(--line);border-radius:10px;background:transparent;color:var(--text);cursor:pointer;transition:background .2s,border-color .2s}
-.jv-icon:hover:not(:disabled){background:color-mix(in srgb,var(--acc) 14%,transparent);border-color:var(--acc)}
-.jv-icon:disabled{opacity:.4;cursor:default}
-.jv button:focus-visible,.jv input:focus-visible,.jv select:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
-.jv-stage{position:relative;flex:1;min-height:0;display:grid;grid-template-columns:minmax(240px,1fr) auto minmax(240px,1fr);gap:24px;align-items:center;padding:0 24px}
-.jv-panel{align-self:stretch;margin:12px 0;display:flex;flex-direction:column;min-height:0;padding:16px 18px;border:1px solid var(--line);border-radius:14px;background:var(--panel);backdrop-filter:blur(6px);position:relative}
-.jv-panel::before,.jv-panel::after{content:"";position:absolute;width:14px;height:14px;border-color:var(--acc);border-style:solid}
-.jv-panel::before{top:-1px;left:-1px;border-width:2px 0 0 2px;border-top-left-radius:14px}
-.jv-panel::after{bottom:-1px;right:-1px;border-width:0 2px 2px 0;border-bottom-right-radius:14px}
-.jv-panel h2{margin:0 0 12px;font:600 12px/1 "Cascadia Mono",Consolas,monospace;letter-spacing:.3em;text-transform:uppercase;color:var(--acc)}
+.jv-clock{display:flex;flex-direction:column;align-items:flex-end;margin-right:10px;font-family:"SF Mono","JetBrains Mono","Cascadia Mono",ui-monospace,monospace}
+.jv-clock span{font-size:22px;font-weight:600;letter-spacing:.06em;color:var(--text)}
+.jv-clock small{font-size:12px;font-weight:500;color:var(--muted);text-transform:uppercase;letter-spacing:.14em}
+.jv-icon{display:grid;place-items:center;width:44px;height:44px;border:1px solid var(--line);border-radius:12px;background:rgba(36,20,12,.72);color:var(--text);cursor:pointer;transition:background .2s,border-color .2s,transform .15s}
+.jv-icon:hover:not(:disabled){background:color-mix(in srgb,var(--acc) 22%,#2d190f);border-color:var(--heading);color:#fff}
+.jv-icon:disabled{opacity:.42;cursor:default}
+.jv button:focus-visible,.jv input:focus-visible,.jv select:focus-visible{outline:2px solid var(--heading);outline-offset:2px}
+.jv-stage{position:relative;flex:1;min-height:0;display:grid;grid-template-columns:minmax(270px,1.08fr) auto minmax(260px,1fr);gap:24px;align-items:center;padding:0 26px}
+.jv-panel{align-self:stretch;margin:12px 0;display:flex;flex-direction:column;min-height:0;padding:18px 20px;border:1px solid var(--line);border-radius:16px;background:var(--panel);backdrop-filter:blur(12px);box-shadow:0 14px 38px rgba(0,0,0,.52),inset 0 1px 0 rgba(255,244,230,.06);position:relative}
+.jv-panel::before,.jv-panel::after{content:"";position:absolute;width:15px;height:15px;border-color:var(--heading);border-style:solid;opacity:.85}
+.jv-panel::before{top:-1px;left:-1px;border-width:2px 0 0 2px;border-top-left-radius:16px}
+.jv-panel::after{bottom:-1px;right:-1px;border-width:0 2px 2px 0;border-bottom-right-radius:16px}
+.jv-panel h2{margin:0 0 12px;font:700 12px/1 "SF Mono","JetBrains Mono","Cascadia Mono",ui-monospace,monospace;letter-spacing:.28em;text-transform:uppercase;color:var(--heading)}
 .jv-log{max-height:calc(100vh - 190px)}
-.jv-log-body{overflow-y:auto;display:flex;flex-direction:column;gap:12px;padding-right:6px;scrollbar-width:thin;scrollbar-color:var(--line) transparent}
-.jv-line{margin:0;font-size:15px;line-height:1.55}
-.jv-line b{display:block;font:600 11px/1.6 "Cascadia Mono",Consolas,monospace;letter-spacing:.2em;text-transform:uppercase;color:var(--muted)}
-.jv-ultron b{color:var(--acc)}
-.jv-system{color:#ffb4a8;font-size:13px}
-.jv-hint{margin:0;color:var(--muted);font-size:14px}
+.jv-log-body{overflow-y:auto;display:flex;flex-direction:column;gap:14px;padding-right:6px;scrollbar-width:thin;scrollbar-color:var(--line) transparent}
+.jv-line{margin:0;font-size:15.5px;line-height:1.62;color:var(--text);font-weight:450}
+.jv-line b{display:block;margin-bottom:2px;font:700 11px/1.5 "SF Mono","JetBrains Mono","Cascadia Mono",ui-monospace,monospace;letter-spacing:.2em;text-transform:uppercase;color:var(--user-label)}
+.jv-ultron{padding-left:12px;border-left:2px solid color-mix(in srgb,var(--acc) 55%,transparent)}
+.jv-ultron b{color:var(--heading)}
+.jv-system{color:#f8d29c;font-size:13.5px}
+.jv-hint{margin:0;color:var(--muted);font-size:14.5px;line-height:1.55}
 .jv-dots{animation:jv-blink 1s steps(2) infinite}
 .jv-sys{align-self:center;margin:0}
 .jv-sub-h{margin-top:18px!important}
-.jv-sys .jv-hint{grid-column:1/-1;text-align:left;white-space:normal;font-size:13px}
-.jv-sys dl{display:grid;grid-template-columns:auto 1fr;gap:10px 14px;margin:0;font-size:14px}
-.jv-sys dt{color:var(--muted);font:12px/1.6 "Cascadia Mono",Consolas,monospace;letter-spacing:.12em;text-transform:uppercase}
-.jv-sys dd{margin:0;text-align:right;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.jv-sys .jv-hint{grid-column:1/-1;text-align:left;white-space:normal;font-size:13.5px}
+.jv-sys dl{display:grid;grid-template-columns:auto 1fr;gap:12px 16px;margin:0;font-size:14.5px}
+.jv-sys dt{color:var(--muted);font:600 12px/1.6 "SF Mono","JetBrains Mono","Cascadia Mono",ui-monospace,monospace;letter-spacing:.12em;text-transform:uppercase}
+.jv-sys dd{margin:0;text-align:right;font-weight:500;color:var(--text);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .jv-sev-row{display:flex;flex-wrap:wrap;gap:6px;margin:2px 0 10px}
-.jv-sev{font:600 10px/1 "Cascadia Mono",Consolas,monospace;letter-spacing:.08em;text-transform:uppercase;padding:4px 7px;border-radius:6px;border:1px solid currentColor;white-space:nowrap}
+.jv-sev{font:600 10.5px/1 "SF Mono","JetBrains Mono",ui-monospace,monospace;letter-spacing:.08em;text-transform:uppercase;padding:4px 7px;border-radius:6px;border:1px solid currentColor;white-space:nowrap}
 .jv-finds{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:7px;max-height:200px;overflow-y:auto;scrollbar-width:thin;scrollbar-color:var(--line) transparent}
-.jv-find{display:grid;grid-template-columns:10px 1fr auto;align-items:center;gap:8px;font-size:12px}
+.jv-find{display:grid;grid-template-columns:10px 1fr auto;align-items:center;gap:8px;font-size:12.5px}
 .jv-find-title{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.jv-find-target{color:var(--muted);font:11px/1.4 "Cascadia Mono",Consolas,monospace;max-width:120px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.jv-find-target{color:var(--muted);font:11.5px/1.4 "SF Mono","JetBrains Mono",ui-monospace,monospace;max-width:120px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .jv-sev-dot{width:9px;height:9px;border-radius:50%;background:currentColor;box-shadow:0 0 8px currentColor}
-.jv-sev-critical{color:#ff3b3b}
-.jv-sev-high{color:#ff6b3d}
-.jv-sev-medium{color:#ffb13d}
-.jv-sev-low{color:#ffe14d}
-.jv-sev-info{color:#8fb9c9}
+.jv-sev-critical{color:#ff6b5b}
+.jv-sev-high{color:#ff9457}
+.jv-sev-medium{color:#f5c15d}
+.jv-sev-low{color:#f2df80}
+.jv-sev-info{color:#a8d0e0}
 .jv-core-wrap{display:flex;flex-direction:column;align-items:center;gap:14px}
-.jv-core{position:relative;width:min(56vh,46vw,520px);aspect-ratio:1;padding:0;border:0;border-radius:50%;background:none;cursor:pointer}
-.jv-rings{position:absolute;inset:0;width:100%;height:100%;fill:none;stroke:var(--acc);overflow:visible;filter:drop-shadow(0 0 6px color-mix(in srgb,var(--acc) 55%,transparent))}
+.jv-core{position:relative;width:min(54vh,44vw,500px);aspect-ratio:1;padding:0;border:0;border-radius:50%;background:none;cursor:pointer}
+.jv-rings{position:absolute;inset:0;width:100%;height:100%;fill:none;stroke:var(--acc);overflow:visible;filter:drop-shadow(0 0 7px color-mix(in srgb,var(--acc) 50%,transparent))}
 .jv-rings g{transform-origin:200px 200px;will-change:transform}
 .jv-canvas{position:absolute;inset:0;width:100%;height:100%}
 .jv-humanoid{position:absolute;inset:0;z-index:0;pointer-events:none}
@@ -1628,12 +1715,12 @@ const CSS = `
 .jv-look-humanoid .jv-stage{grid-template-columns:minmax(220px,300px) 1fr minmax(220px,300px)}
 .jv-look-humanoid .jv-core-wrap{align-self:end;margin-bottom:6px}
 .jv-look-humanoid .jv-log{align-self:start}
-.jv-look-humanoid{background:#030102;--panel:rgba(10,2,3,.28)}
+.jv-look-humanoid{background:#0b0503;--panel:rgba(28,15,9,.62)}
 .jv-top,.jv-stage,.jv-bar{z-index:1}
-.jv-fold{display:flex;justify-content:space-between;align-items:center;width:100%;padding:0;border:0;background:none;color:var(--acc);cursor:pointer;font:inherit}
+.jv-fold{display:flex;justify-content:space-between;align-items:center;width:100%;padding:0;border:0;background:none;color:var(--heading);cursor:pointer;font:inherit}
 .jv-fold h2{margin:0!important}
-.jv-panel .jv-fold + *{margin-top:12px}
-.jv-folded{align-self:start!important;padding:10px 14px}
+.jv-panel .jv-fold + *{margin-top:14px}
+.jv-folded{align-self:start!important;padding:12px 16px}
 .r1{animation:jv-rot 120s linear infinite}
 .r2{animation:jv-rot 40s linear infinite reverse}
 .r3{animation:jv-rot 70s linear infinite}
@@ -1642,71 +1729,71 @@ const CSS = `
 .jv-spin{opacity:0;transition:opacity .3s}
 .jv-thinking .jv-spin{opacity:1;animation:jv-rot 1.1s linear infinite}
 .jv-thinking .r2,.jv-thinking .r4{animation-duration:6s}
-.jv-idle .jv-rings{opacity:.12}
-.jv-rings{transition:opacity .4s;opacity:.22}
-.jv-status{display:flex;align-items:center;gap:10px;font:600 13px/1 "Cascadia Mono",Consolas,monospace;letter-spacing:.35em;text-transform:uppercase;color:var(--acc)}
-.jv-live{min-height:1.6em;max-width:min(560px,80vw);margin:0;text-align:center;font-size:17px;color:var(--text);opacity:.9}
-.jv-dot{width:8px;height:8px;border-radius:50%;background:var(--acc);box-shadow:0 0 10px var(--acc)}
+.jv-idle .jv-rings{opacity:.18}
+.jv-rings{transition:opacity .4s;opacity:.32}
+.jv-status{display:flex;align-items:center;gap:10px;font:700 13px/1 "SF Mono","JetBrains Mono","Cascadia Mono",ui-monospace,monospace;letter-spacing:.32em;text-transform:uppercase;color:var(--heading)}
+.jv-live{min-height:1.6em;max-width:min(560px,80vw);margin:0;text-align:center;font-size:17px;font-weight:500;color:var(--text)}
+.jv-dot{width:9px;height:9px;border-radius:50%;background:var(--heading);box-shadow:0 0 12px var(--acc)}
 .jv-listening .jv-dot,.jv-speaking .jv-dot{animation:jv-blink 1.2s ease-in-out infinite}
-.jv-bar{position:relative;display:flex;gap:10px;align-items:center;width:min(760px,calc(100% - 32px));margin:0 auto 22px;padding:8px;border:1px solid var(--line);border-radius:16px;background:var(--panel);backdrop-filter:blur(6px)}
-.jv-bar input{flex:1;min-width:0;height:44px;padding:0 12px;border:0;background:transparent;color:var(--text);font:16px/1 inherit}
-.jv-bar input::placeholder{color:var(--muted)}
+.jv-bar{position:relative;display:flex;gap:10px;align-items:center;width:min(760px,calc(100% - 32px));margin:0 auto 22px;padding:8px 10px;border:1.5px solid var(--line);border-radius:16px;background:rgba(34,19,12,.92);backdrop-filter:blur(12px);box-shadow:0 10px 30px rgba(0,0,0,.5)}
+.jv-bar input{flex:1;min-width:0;height:44px;padding:0 12px;border:0;background:transparent;color:var(--text);font:500 16px/1.2 inherit}
+.jv-bar input::placeholder{color:#d2b69b;opacity:1}
 .jv-bar input:focus-visible{outline:none}
-.jv-bar:focus-within{border-color:var(--acc)}
-.jv-mic{display:grid;place-items:center;width:48px;height:48px;border-radius:12px;border:1px solid var(--line);background:transparent;color:var(--muted);cursor:pointer;transition:all .2s}
-.jv-mic.on{background:var(--acc);color:#001018;border-color:var(--acc);box-shadow:0 0 18px color-mix(in srgb,var(--acc) 60%,transparent)}
-.jv-scrim{position:fixed;inset:0;background:rgba(0,0,0,.45);display:flex;justify-content:flex-end;z-index:10;animation:jv-fade .2s ease-out}
-.jv-drawer{width:min(380px,100%);height:100%;overflow-y:auto;display:flex;flex-direction:column;gap:18px;padding:20px 22px;background:#061118;border-left:1px solid var(--line);animation:jv-slide .25s ease-out}
+.jv-bar:focus-within{border-color:var(--heading);box-shadow:0 0 0 3px color-mix(in srgb,var(--acc) 22%,transparent),0 10px 30px rgba(0,0,0,.55)}
+.jv-mic{display:grid;place-items:center;width:48px;height:48px;border-radius:12px;border:1px solid var(--line);background:rgba(48,28,18,.8);color:var(--text);cursor:pointer;transition:all .2s}
+.jv-mic.on{background:var(--acc);color:#140a05;border-color:var(--heading);box-shadow:0 0 18px color-mix(in srgb,var(--acc) 55%,transparent)}
+.jv-scrim{position:fixed;inset:0;background:rgba(8,4,2,.68);display:flex;justify-content:flex-end;z-index:10;animation:jv-fade .2s ease-out}
+.jv-drawer{width:min(400px,100%);height:100%;overflow-y:auto;display:flex;flex-direction:column;gap:18px;padding:22px 24px;background:#1a0e08;border-left:1px solid var(--line);box-shadow:-12px 0 40px rgba(0,0,0,.65);animation:jv-slide .25s ease-out}
 .jv-drawer-head{display:flex;justify-content:space-between;align-items:center}
 .jv-actions{width:min(520px,100%)}
 .jv-actions ol{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:10px}
-.jv-actions li{display:flex;flex-direction:column;gap:4px;padding:10px 12px;border:1px solid var(--line);border-radius:8px;font-size:13px;line-height:1.45;color:var(--muted);overflow-wrap:anywhere}
+.jv-actions li{display:flex;flex-direction:column;gap:4px;padding:12px 14px;border:1px solid var(--line);border-radius:10px;background:#24140c;font-size:13.5px;line-height:1.5;color:var(--muted);overflow-wrap:anywhere}
 .jv-actions li div{display:flex;justify-content:space-between;gap:8px}
-.jv-actions b{color:var(--acc);font-weight:600}
-.jv-actions time{font-size:12px}
-.jv-actions code{font:12px/1.4 "Cascadia Mono",Consolas,monospace;color:var(--text,#cfe)}
-.jv-drawer h2{margin:0;font:600 13px/1 "Cascadia Mono",Consolas,monospace;letter-spacing:.3em;text-transform:uppercase;color:var(--acc)}
-.jv-drawer label,.jv-drawer fieldset{display:flex;flex-direction:column;gap:8px;margin:0;padding:0;border:0;font-size:14px;color:var(--muted)}
-.jv-drawer legend{margin-bottom:8px}
-.jv-drawer output{float:right;color:var(--text)}
-.jv-drawer select,.jv-drawer label>input:not([type]){height:44px;padding:0 10px;border:1px solid var(--line);border-radius:10px;background:#0a1a22;color:var(--text);font-size:15px}
+.jv-actions b{color:var(--heading);font-weight:600}
+.jv-actions time{font-size:12px;color:var(--muted)}
+.jv-actions code{font:12.5px/1.45 "SF Mono","JetBrains Mono",ui-monospace,monospace;color:var(--text)}
+.jv-drawer h2{margin:0;font:700 13px/1 "SF Mono","JetBrains Mono","Cascadia Mono",ui-monospace,monospace;letter-spacing:.28em;text-transform:uppercase;color:var(--heading)}
+.jv-drawer label,.jv-drawer fieldset{display:flex;flex-direction:column;gap:8px;margin:0;padding:0;border:0;font-size:14px;font-weight:500;color:var(--muted)}
+.jv-drawer legend{margin-bottom:8px;color:var(--heading);font-weight:600}
+.jv-drawer output{float:right;color:var(--text);font-weight:600}
+.jv-drawer select,.jv-drawer label>input:not([type]){height:44px;padding:0 12px;border:1px solid var(--line);border-radius:10px;background:#29170e;color:var(--text);font-size:14.5px;font-weight:500}
 .jv-drawer input[type=range]{accent-color:var(--acc);height:28px}
 .jv-check{flex-direction:row!important;align-items:center;gap:12px!important;min-height:44px;color:var(--text)!important}
 .jv-check input{width:20px;height:20px;accent-color:var(--acc)}
-.jv-swatches{display:flex;gap:12px}
-.jv-swatches button{width:44px;height:44px;border-radius:50%;border:2px solid transparent;background:var(--sw);cursor:pointer;box-shadow:0 0 12px color-mix(in srgb,var(--sw) 50%,transparent)}
-.jv-swatches button.on{border-color:#fff}
-.jv-reset{height:44px;border:1px solid var(--line);border-radius:10px;background:transparent;color:var(--muted);cursor:pointer}
-.jv-reset:hover{color:var(--text);border-color:var(--acc)}
-.jv-tour-scrim{justify-content:center;align-items:center;z-index:20;background:rgba(0,0,0,.6)}
-.jv-tour{width:min(560px,calc(100% - 32px));max-height:calc(100% - 48px);overflow-y:auto;gap:12px;padding:24px 28px;font-size:15px;line-height:1.55;color:var(--text)}
-.jv-tour h2{margin:0;font:600 15px/1.2 "Cascadia Mono",Consolas,monospace;letter-spacing:.25em;text-transform:uppercase;color:var(--acc)}
+.jv-swatches{display:flex;flex-wrap:wrap;gap:10px}
+.jv-swatches button{width:40px;height:40px;border-radius:50%;border:2px solid rgba(255,248,240,.22);background:var(--sw);cursor:pointer;box-shadow:0 0 12px color-mix(in srgb,var(--sw) 45%,transparent)}
+.jv-swatches button.on{border-color:#fff8f0;transform:scale(1.06)}
+.jv-reset{height:44px;border:1px solid var(--line);border-radius:10px;background:#26150d;color:var(--text);font-weight:500;cursor:pointer}
+.jv-reset:hover{color:#fff;border-color:var(--heading);background:#331c11}
+.jv-tour-scrim{justify-content:center;align-items:center;z-index:20;background:rgba(8,4,2,.76)}
+.jv-tour{width:min(560px,calc(100% - 32px));max-height:calc(100% - 48px);overflow-y:auto;gap:12px;padding:24px 28px;font-size:15px;line-height:1.6;color:var(--text);background:#1b0f09}
+.jv-tour h2{margin:0;font:700 15px/1.2 "SF Mono","JetBrains Mono",ui-monospace,monospace;letter-spacing:.24em;text-transform:uppercase;color:var(--heading)}
 .jv-tour p,.jv-tour ul{margin:0;color:var(--muted)}
 .jv-tour ul{padding-left:20px;display:flex;flex-direction:column;gap:6px}
 .jv-tour b{color:var(--text)}
-.jv-tour kbd{padding:1px 6px;border:1px solid var(--line);border-radius:4px;font:12px "Cascadia Mono",Consolas,monospace}
+.jv-tour kbd{padding:2px 7px;border:1px solid var(--line);border-radius:5px;background:#2a170e;color:var(--text);font:12px "SF Mono","JetBrains Mono",ui-monospace,monospace}
 .jv-tour-dots{display:flex;gap:6px}
 .jv-tour-dots span{width:24px;height:4px;border-radius:2px;background:var(--line)}
-.jv-tour-dots .done{background:color-mix(in srgb,var(--acc) 50%,transparent)}
-.jv-tour-dots .on{background:var(--acc)}
-.jv-tour-count{color:var(--muted);font-size:12px;letter-spacing:.08em}
+.jv-tour-dots .done{background:color-mix(in srgb,var(--acc) 60%,transparent)}
+.jv-tour-dots .on{background:var(--heading)}
+.jv-tour-count{color:var(--muted);font-size:12.5px;letter-spacing:.08em}
 .jv-tour-foot{display:flex;gap:10px;margin-top:8px}
 .jv-tour-foot span{flex:1}
 .jv-tour .jv-reset{padding:0 18px}
-.jv-go{border-color:var(--acc)!important;color:var(--text)!important;background:color-mix(in srgb,var(--acc) 18%,transparent)!important}
+.jv-go{border-color:var(--heading)!important;color:#140a05!important;background:var(--acc)!important;font-weight:600!important}
 .jv-go:disabled{opacity:.4;cursor:default}
 .jv-skills{margin:0;display:flex;flex-direction:column;gap:8px}
 .jv-skills div{display:grid;grid-template-columns:130px 1fr;gap:12px}
-.jv-skills dt{color:var(--acc);font:600 12px/1.6 "Cascadia Mono",Consolas,monospace;letter-spacing:.06em;text-transform:uppercase}
-.jv-skills dd{margin:0;color:var(--muted);font-size:14px;line-height:1.45}
-.jv-skills small{display:block;color:var(--text);font-size:13px}
+.jv-skills dt{color:var(--heading);font:700 12px/1.6 "SF Mono","JetBrains Mono",ui-monospace,monospace;letter-spacing:.06em;text-transform:uppercase}
+.jv-skills dd{margin:0;color:var(--muted);font-size:14px;line-height:1.5}
+.jv-skills small{display:block;color:var(--text);font-size:13.5px}
 .jv-voice{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:8px}
-.jv-voice li{display:flex;flex-wrap:wrap;align-items:center;gap:10px;padding:10px 12px;border:1px solid var(--line);border-radius:10px}
-.jv-voice li.next{border-color:color-mix(in srgb,var(--acc) 60%,transparent)}
-.jv-voice li.rec{border-color:var(--acc);box-shadow:0 0 16px color-mix(in srgb,var(--acc) 35%,transparent)}
-.jv-voice li.ok .jv-icon{color:#4ade80}
+.jv-voice li{display:flex;flex-wrap:wrap;align-items:center;gap:10px;padding:10px 12px;border:1px solid var(--line);border-radius:10px;background:#24140c}
+.jv-voice li.next{border-color:color-mix(in srgb,var(--acc) 70%,transparent)}
+.jv-voice li.rec{border-color:var(--heading);box-shadow:0 0 16px color-mix(in srgb,var(--acc) 40%,transparent)}
+.jv-voice li.ok .jv-icon{color:#7ee0a0}
 .jv-voice-line{flex:1;min-width:0;color:var(--text)}
-.jv-voice-rec{width:100%;color:var(--acc);animation:jv-blink 1s infinite}
+.jv-voice-rec{width:100%;color:var(--heading);animation:jv-blink 1s infinite}
 .jv-voice-actions{display:flex;gap:10px}
 .jv-voice-status{min-height:1.5em;color:var(--text)!important}
 .sr-only{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}

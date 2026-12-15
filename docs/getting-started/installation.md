@@ -192,7 +192,7 @@ Requires [Rust](https://rustup.rs/). Use a supported Python 3.11–3.13 interpre
 ### Quick example
 
 ```python
-from ultron import Ultron
+from moxa_persona import Ultron
 
 j = Ultron()
 print(j.ask("Explain quicksort in two sentences."))
@@ -217,7 +217,7 @@ print(result["turns"])         # number of agent turns
 For full control, use the `SystemBuilder`:
 
 ```python
-from ultron import SystemBuilder
+from moxa_persona import SystemBuilder
 
 system = (
     SystemBuilder()

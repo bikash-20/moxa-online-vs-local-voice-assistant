@@ -14,11 +14,11 @@ pytest.importorskip("httpx")
 
 def test_browser_devtools_preserves_open_tabs_on_relaunch(monkeypatch) -> None:
     """Desktop control off: DevTools via Playwright, tabs restored, no OS input."""
-    from ultron.server import browser_control
+    from moxa_persona.server import browser_control
 
     monkeypatch.setattr(browser_control, "_last_f12", 0.0)
     monkeypatch.setenv("ULTRON_DISABLE_DESKTOP_CONTROL", "1")
-    monkeypatch.setitem(sys.modules, "ultron.server.desktop_control", None)
+    monkeypatch.setitem(sys.modules, "moxa_persona.server.desktop_control", None)
 
     old_tab_1 = SimpleNamespace(url="https://example.com/1", is_closed=lambda: False)
     old_tab_2 = SimpleNamespace(url="https://example.com/2", is_closed=lambda: False)
@@ -65,11 +65,11 @@ def test_browser_devtools_preserves_open_tabs_on_relaunch(monkeypatch) -> None:
 
 def test_browser_devtools_does_not_reload_when_already_enabled(monkeypatch) -> None:
     """When DevTools mode is already active, browser_devtools avoids reloading tabs."""
-    from ultron.server import browser_control
+    from moxa_persona.server import browser_control
 
     monkeypatch.setattr(browser_control, "_last_f12", 0.0)
     monkeypatch.setenv("ULTRON_DISABLE_DESKTOP_CONTROL", "1")
-    monkeypatch.setitem(sys.modules, "ultron.server.desktop_control", None)
+    monkeypatch.setitem(sys.modules, "moxa_persona.server.desktop_control", None)
 
     active_page = MagicMock()
     active_page.url = "https://example.com/live"
@@ -97,11 +97,11 @@ def test_browser_devtools_does_not_reload_when_already_enabled(monkeypatch) -> N
 
 def test_browser_key_f12_routes_without_desktop_control(monkeypatch) -> None:
     """browser_key(f12) delegates to Playwright browser_devtools without OS input."""
-    from ultron.server import browser_control
+    from moxa_persona.server import browser_control
 
     monkeypatch.setattr(browser_control, "_last_f12", 0.0)
     monkeypatch.setenv("ULTRON_DISABLE_DESKTOP_CONTROL", "1")
-    monkeypatch.setitem(sys.modules, "ultron.server.desktop_control", None)
+    monkeypatch.setitem(sys.modules, "moxa_persona.server.desktop_control", None)
 
     fake_page = MagicMock()
     fake_page.url = "about:blank"
@@ -124,19 +124,19 @@ def test_browser_key_f12_routes_without_desktop_control(monkeypatch) -> None:
 
 def test_ultron_brain_can_disable_desktop_control_and_bugbounty(monkeypatch) -> None:
     """Env flags de-wire desktop_control and bugbounty."""
-    from ultron.server import ultron_brain
+    from moxa_persona.server import ultron_brain
 
     assert not hasattr(ultron_brain, "_GUARD")
 
     monkeypatch.setenv("ULTRON_DISABLE_DESKTOP_CONTROL", "1")
     monkeypatch.setenv("ULTRON_DISABLE_BUGBOUNTY", "1")
-    monkeypatch.setitem(sys.modules, "ultron.server.desktop_control", None)
-    monkeypatch.setitem(sys.modules, "ultron.server.bugbounty", None)
+    monkeypatch.setitem(sys.modules, "moxa_persona.server.desktop_control", None)
+    monkeypatch.setitem(sys.modules, "moxa_persona.server.bugbounty", None)
 
     modules = ultron_brain._modules()
     module_names = {m.__name__ for m in modules}
-    assert "ultron.server.desktop_control" not in module_names
-    assert "ultron.server.bugbounty" not in module_names
+    assert "moxa_persona.server.desktop_control" not in module_names
+    assert "moxa_persona.server.bugbounty" not in module_names
 
     tool_names = {t["function"]["name"] for t in ultron_brain._tools()}
     assert "desktop_click" not in tool_names
@@ -153,7 +153,7 @@ def test_ultron_brain_can_disable_desktop_control_and_bugbounty(monkeypatch) -> 
         "conv-1",
         {
             "kind": "pc",
-            "mod": "ultron.server.desktop_control",
+            "mod": "moxa_persona.server.desktop_control",
             "action": "desktop_click",
             "args": {"name": "OK"},
             "say": "Click OK?",
@@ -165,10 +165,10 @@ def test_ultron_brain_can_disable_desktop_control_and_bugbounty(monkeypatch) -> 
 
 def test_ultron_bugbounty_route_respects_disable_flag(monkeypatch) -> None:
     """GET /v1/ultron/bugbounty returns disabled state when opted out."""
-    from ultron.server import ultron_brain
+    from moxa_persona.server import ultron_brain
 
     monkeypatch.setenv("ULTRON_DISABLE_BUGBOUNTY", "1")
-    monkeypatch.setitem(sys.modules, "ultron.server.bugbounty", None)
+    monkeypatch.setitem(sys.modules, "moxa_persona.server.bugbounty", None)
     fake_request = SimpleNamespace(
         headers={"host": "127.0.0.1:8000", "origin": "http://localhost:5173"}
     )
@@ -178,34 +178,40 @@ def test_ultron_bugbounty_route_respects_disable_flag(monkeypatch) -> None:
 
 def test_ultron_brain_default_wiring_includes_optional_modules(monkeypatch) -> None:
     """Default configuration retains desktop_control and bugbounty."""
-    from ultron.server import ultron_brain
+    from moxa_persona.server import ultron_brain
 
+    monkeypatch.setattr(sys, "platform", "win32")
     monkeypatch.delenv("ULTRON_DISABLE_DESKTOP_CONTROL", raising=False)
     monkeypatch.delenv("ULTRON_DISABLE_BUGBOUNTY", raising=False)
 
     fake_desktop = SimpleNamespace(
-        __name__="ultron.server.desktop_control",
+        __name__="moxa_persona.server.desktop_control",
         TOOLS=[{"type": "function", "function": {"name": "desktop_click"}}],
         NAMES={"desktop_click"},
     )
-    monkeypatch.setitem(sys.modules, "ultron.server.desktop_control", fake_desktop)
+    monkeypatch.setitem(
+        sys.modules, "moxa_persona.server.desktop_control", fake_desktop
+    )
 
     module_names = {m.__name__ for m in ultron_brain._modules()}
-    assert "ultron.server.desktop_control" in module_names
-    assert "ultron.server.bugbounty" in module_names
+    assert "moxa_persona.server.desktop_control" in module_names
+    assert "moxa_persona.server.bugbounty" in module_names
     assert "desktop_click" in ultron_brain._guard_prompt()
     assert "bugbounty_scope" in ultron_brain._guard_prompt()
 
 
 def test_browser_devtools_presses_real_f12_when_desktop_control_on(monkeypatch) -> None:
     """Default: a real F12 in the Ultron Edge (keeps the page), no relaunch."""
-    from ultron.server import browser_control
+    from moxa_persona.server import browser_control
 
+    monkeypatch.setattr(sys, "platform", "win32")
     monkeypatch.setattr(browser_control, "_last_f12", 0.0)
     monkeypatch.delenv("ULTRON_DISABLE_DESKTOP_CONTROL", raising=False)
     pressed: list[str] = []
     fake_desktop = SimpleNamespace(focus=lambda hwnd: True, press=pressed.append)
-    monkeypatch.setitem(sys.modules, "ultron.server.desktop_control", fake_desktop)
+    monkeypatch.setitem(
+        sys.modules, "moxa_persona.server.desktop_control", fake_desktop
+    )
     monkeypatch.setattr(browser_control, "_ultron_edge_hwnd", lambda: 42)
     monkeypatch.setattr(browser_control, "_confirm_f12_prompt", lambda: None)
     fake_worker = SimpleNamespace(_page=MagicMock())

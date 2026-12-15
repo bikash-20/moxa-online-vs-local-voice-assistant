@@ -4,9 +4,9 @@ from unittest.mock import MagicMock, patch
 
 import pytest
 
-from ultron.core.registry import SpeechRegistry
-from ultron.speech._stubs import TranscriptionResult
-from ultron.speech.openai_whisper import OpenAIWhisperBackend
+from moxa_persona.core.registry import SpeechRegistry
+from moxa_persona.speech._stubs import TranscriptionResult
+from moxa_persona.speech.openai_whisper import OpenAIWhisperBackend
 
 
 @pytest.fixture(autouse=True)
@@ -28,8 +28,8 @@ def test_openai_whisper_transcribe():
     mock_response.duration = 2.0
     mock_client.audio.transcriptions.create.return_value = mock_response
 
-    with patch("ultron.speech.openai_whisper.OpenAI", return_value=mock_client):
-        from ultron.speech.openai_whisper import OpenAIWhisperBackend
+    with patch("moxa_persona.speech.openai_whisper.OpenAI", return_value=mock_client):
+        from moxa_persona.speech.openai_whisper import OpenAIWhisperBackend
 
         backend = OpenAIWhisperBackend(api_key="test-key")
         result = backend.transcribe(b"fake audio", format="wav")
@@ -40,16 +40,16 @@ def test_openai_whisper_transcribe():
 
 
 def test_openai_whisper_health():
-    with patch("ultron.speech.openai_whisper.OpenAI"):
-        from ultron.speech.openai_whisper import OpenAIWhisperBackend
+    with patch("moxa_persona.speech.openai_whisper.OpenAI"):
+        from moxa_persona.speech.openai_whisper import OpenAIWhisperBackend
 
         backend = OpenAIWhisperBackend(api_key="test-key")
         assert backend.health() is True
 
 
 def test_openai_whisper_health_no_key():
-    with patch("ultron.speech.openai_whisper.OpenAI"):
-        from ultron.speech.openai_whisper import OpenAIWhisperBackend
+    with patch("moxa_persona.speech.openai_whisper.OpenAI"):
+        from moxa_persona.speech.openai_whisper import OpenAIWhisperBackend
 
         backend = OpenAIWhisperBackend.__new__(OpenAIWhisperBackend)
         backend._client = None

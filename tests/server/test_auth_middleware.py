@@ -9,7 +9,7 @@ pytest.importorskip("fastapi", reason="openjarvis[server] not installed")
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
-from ultron.server.auth_middleware import AuthMiddleware
+from moxa_persona.server.auth_middleware import AuthMiddleware
 
 
 def _make_app(api_key: str) -> FastAPI:

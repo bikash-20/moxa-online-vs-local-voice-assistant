@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from unittest.mock import MagicMock
 
-from ultron.agents.native_react import REACT_SYSTEM_PROMPT, NativeReActAgent
+from moxa_persona.agents.native_react import REACT_SYSTEM_PROMPT, NativeReActAgent
 
 
 class _StubEngine:
@@ -74,9 +74,9 @@ class TestSystemBuilderCapturesFewShot:
         stashes them on the UltronSystem instance for _run_agent to
         forward to tool-using agents."""
 
-        from ultron.skills.manager import SkillManager
-        from ultron.skills.overlay import SkillOverlay, write_overlay
-        from ultron.skills.types import SkillManifest
+        from moxa_persona.skills.manager import SkillManager
+        from moxa_persona.skills.overlay import SkillOverlay, write_overlay
+        from moxa_persona.skills.types import SkillManifest
 
         # Build an overlay so the manager picks up real few-shot examples
         overlay_dir = tmp_path / "overlays"
@@ -92,7 +92,7 @@ class TestSystemBuilderCapturesFewShot:
             overlay_dir,
         )
 
-        from ultron.core.events import EventBus
+        from moxa_persona.core.events import EventBus
 
         mgr = SkillManager(bus=EventBus(), overlay_dir=overlay_dir)
         mgr._skills["seeded-skill"] = SkillManifest(
@@ -114,8 +114,8 @@ class TestRunAgentForwardsExamples:
         agent_kwargs when the agent class has accepts_tools=True."""
         from unittest.mock import patch
 
-        from ultron.agents._stubs import AgentResult
-        from ultron.system import UltronSystem
+        from moxa_persona.agents._stubs import AgentResult
+        from moxa_persona.system import UltronSystem
 
         captured_kwargs: dict = {}
 
@@ -149,7 +149,7 @@ class TestRunAgentForwardsExamples:
         system._mcp_clients = []
 
         with patch(
-            "ultron.core.registry.AgentRegistry.get",
+            "moxa_persona.core.registry.AgentRegistry.get",
             return_value=_CapturingAgent,
         ):
             system._run_agent(

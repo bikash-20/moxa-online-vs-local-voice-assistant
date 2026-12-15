@@ -6,7 +6,7 @@ from pathlib import Path
 
 import pytest
 
-from ultron.connectors.attachment_store import AttachmentStore
+from moxa_persona.connectors.attachment_store import AttachmentStore
 
 # ---------------------------------------------------------------------------
 # Fixtures

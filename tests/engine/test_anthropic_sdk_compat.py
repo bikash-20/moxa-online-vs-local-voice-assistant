@@ -6,8 +6,8 @@ import json
 
 import pytest
 
-from ultron.core.types import Message, Role
-from ultron.engine.cloud import CloudEngine
+from moxa_persona.core.types import Message, Role
+from moxa_persona.engine.cloud import CloudEngine
 
 
 @pytest.mark.asyncio

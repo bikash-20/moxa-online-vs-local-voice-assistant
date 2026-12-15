@@ -5,7 +5,7 @@ from __future__ import annotations
 import textwrap
 from pathlib import Path
 
-from ultron.core.config import ChannelConfig, UltronConfig, load_config
+from moxa_persona.core.config import ChannelConfig, UltronConfig, load_config
 
 
 class TestChannelConfigDefaults:

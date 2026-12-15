@@ -15,7 +15,7 @@ import psutil
 import pytest
 from click.testing import CliRunner
 
-from ultron.cli import daemon_cmd, gui_cmd
+from moxa_persona.cli import daemon_cmd, gui_cmd
 
 
 @pytest.fixture(autouse=True)

@@ -59,7 +59,7 @@ uv sync --inexact --extra "$extra"
 echo
 echo "Verifying ..."
 uv run python - <<'PY'
-from ultron.telemetry.energy_monitor import create_energy_monitor
+from moxa_persona.telemetry.energy_monitor import create_energy_monitor
 
 monitor = create_energy_monitor()
 if monitor is None:

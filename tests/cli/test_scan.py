@@ -7,7 +7,7 @@ import sys
 from subprocess import CompletedProcess
 from unittest.mock import MagicMock, patch
 
-from ultron.cli.scan_cmd import PrivacyScanner, ScanResult
+from moxa_persona.cli.scan_cmd import PrivacyScanner, ScanResult
 
 # ---------------------------------------------------------------------------
 # Helpers
@@ -446,11 +446,11 @@ class TestJsonOutput:
     def test_json_output_structure(self) -> None:
         from click.testing import CliRunner
 
-        from ultron.cli.scan_cmd import scan
+        from moxa_persona.cli.scan_cmd import scan
 
         runner = CliRunner()
         with patch(
-            "ultron.cli.scan_cmd.PrivacyScanner.run_all",
+            "moxa_persona.cli.scan_cmd.PrivacyScanner.run_all",
             return_value=[
                 ScanResult("Test", "ok", "all good", "all"),
             ],

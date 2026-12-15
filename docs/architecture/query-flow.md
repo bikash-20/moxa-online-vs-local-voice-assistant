@@ -161,8 +161,8 @@ for ek, model_ids in all_models.items():
 If no model was explicitly specified, the router policy selects one:
 
 ```python
-from ultron.learning import ensure_registered
-from ultron.learning.router import build_routing_context
+from moxa_persona.learning import ensure_registered
+from moxa_persona.learning.router import build_routing_context
 ensure_registered()  # Ensure learning policies are registered
 
 policy_key = router_policy or config.learning.routing.policy
@@ -302,7 +302,7 @@ TRACE_COMPLETE      {trace: Trace(...)}
 The `Ultron` class in `sdk.py` provides the same query flow through a Python API:
 
 ```python
-from ultron import Ultron
+from moxa_persona import Ultron
 
 j = Ultron(model="qwen3:8b", engine_key="ollama")
 

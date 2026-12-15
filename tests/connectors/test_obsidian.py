@@ -7,8 +7,8 @@ from typing import List
 
 import pytest
 
-from ultron.connectors._stubs import Document
-from ultron.core.registry import ConnectorRegistry
+from moxa_persona.connectors._stubs import Document
+from moxa_persona.core.registry import ConnectorRegistry
 
 # ---------------------------------------------------------------------------
 # Fixture: small vault on disk
@@ -61,7 +61,7 @@ def vault(tmp_path: Path) -> Path:
 
 def _sync_all(vault_path: Path) -> List[Document]:
     """Import connector (triggers registry) and collect all docs."""
-    from ultron.connectors.obsidian import ObsidianConnector  # noqa: PLC0415
+    from moxa_persona.connectors.obsidian import ObsidianConnector  # noqa: PLC0415
 
     conn = ObsidianConnector(vault_path=str(vault_path))
     return list(conn.sync())
@@ -73,7 +73,7 @@ def _sync_all(vault_path: Path) -> List[Document]:
 
 
 def test_is_connected(vault: Path) -> None:
-    from ultron.connectors.obsidian import ObsidianConnector
+    from moxa_persona.connectors.obsidian import ObsidianConnector
 
     conn = ObsidianConnector(vault_path=str(vault))
     assert conn.is_connected() is True
@@ -85,7 +85,7 @@ def test_is_connected(vault: Path) -> None:
 
 
 def test_not_connected_bad_path() -> None:
-    from ultron.connectors.obsidian import ObsidianConnector
+    from moxa_persona.connectors.obsidian import ObsidianConnector
 
     conn = ObsidianConnector(vault_path="/nonexistent/path/that/does/not/exist")
     assert conn.is_connected() is False
@@ -163,7 +163,7 @@ def test_sync_sets_doc_type_note(vault: Path) -> None:
 
 
 def test_disconnect(vault: Path) -> None:
-    from ultron.connectors.obsidian import ObsidianConnector
+    from moxa_persona.connectors.obsidian import ObsidianConnector
 
     conn = ObsidianConnector(vault_path=str(vault))
     assert conn.is_connected() is True
@@ -178,7 +178,7 @@ def test_disconnect(vault: Path) -> None:
 
 def test_registry() -> None:
     """ObsidianConnector can be registered and retrieved via ConnectorRegistry."""
-    from ultron.connectors.obsidian import ObsidianConnector  # noqa: PLC0415
+    from moxa_persona.connectors.obsidian import ObsidianConnector  # noqa: PLC0415
 
     ConnectorRegistry.register_value("obsidian", ObsidianConnector)
     assert ConnectorRegistry.contains("obsidian")

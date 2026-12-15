@@ -314,7 +314,7 @@ if (Test-Path (Join-Path $srcDir '.git')) {
 
 # `--group desktop-native` builds openjarvis-rust from source via maturin
 # (pyproject.toml pins it to a local path; it is not published to PyPI), and
-# src/ultron/_rust_bridge.py raises a hard ImportError when the module is
+# src/moxa_persona/_rust_bridge.py raises a hard ImportError when the module is
 # missing - there is no pure-Python fallback. maturin will bootstrap a Rust
 # toolchain into a temp dir if cargo is absent, which is why this failure is
 # so confusing: cargo appears to run fine and then every build script dies at

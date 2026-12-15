@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from ultron.tools.templates.loader import ToolTemplate, discover_templates
+from moxa_persona.tools.templates.loader import ToolTemplate, discover_templates
 
 
 class TestToolTemplate:
