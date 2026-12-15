@@ -108,6 +108,25 @@ TOOLS = [
     {
         "type": "function",
         "function": {
+            "name": "check_classroom",
+            "description": (
+                "List the user's latest Google Classroom updates (teacher announcements, "
+                "new assignments, class notices, and due dates) from Classroom notifications."
+            ),
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "limit": {
+                        "type": "integer",
+                        "description": "How many recent Classroom updates (1-10), default 6",
+                    }
+                },
+            },
+        },
+    },
+    {
+        "type": "function",
+        "function": {
             "name": "get_weather",
             "description": "Live current weather and today/tomorrow forecast for a city or place.",
             "parameters": {
@@ -263,6 +282,42 @@ def check_email(limit: int = 5, *, include_read: bool = True) -> dict[str, Any]:
                 }
             )
     return {"unread_total": len(unseen_ids), "messages": out}
+
+
+def check_classroom(limit: int = 6) -> dict[str, Any]:
+    """Latest Google Classroom teacher updates, announcements, and assignments (read-only)."""
+    addr, pw = _creds()
+    limit = max(1, min(int(limit or 6), 10))
+    with imaplib.IMAP4_SSL("imap.gmail.com", timeout=20) as imap:
+        imap.login(addr, pw)
+        imap.select("INBOX", readonly=True)
+        _, all_data = imap.search(None, "FROM", '"classroom.google.com"')
+        ids = all_data[0].split()
+        _, unseen_data = imap.search(None, "UNSEEN", "FROM", '"classroom.google.com"')
+        unseen_set = set(unseen_data[0].split())
+        out = []
+        for mid in reversed(ids[-limit:]):
+            _, parts = imap.fetch(mid, "(BODY.PEEK[])")
+            msg = email.message_from_bytes(parts[0][1])
+            sender = _text(msg.get("From"))
+            # Extract clean teacher name from '"Teacher Name (Classroom)" <no-reply@...>'
+            teacher = re.sub(r"\s*<[^>]+>", "", sender).strip().strip('"')
+            teacher = re.sub(r"\s*\(Classroom\)\s*$", "", teacher, flags=re.I).strip()
+            subject = re.sub(r"\s+", " ", _text(msg.get("Subject"))).strip()
+            out.append(
+                {
+                    "teacher": teacher or sender,
+                    "subject": subject or "(no subject)",
+                    "date": msg.get("Date", ""),
+                    "unread": mid in unseen_set,
+                    "preview": _preview(msg, limit=260),
+                }
+            )
+    return {
+        "total_updates": len(ids),
+        "unread_updates": len(unseen_set),
+        "updates": out,
+    }
 
 
 def send_email(to: str, subject: str, body: str) -> None:
@@ -586,7 +641,8 @@ def web_search(query: str) -> list[dict[str, str]]:
 
 _GUARD_INTRO = (
     "You are Moxa, a capable personal AI voice assistant created by Bikash Talukder running in dual online/offline mode. "
-    "You have tools for live data (get_weather, get_news, web_search), Gmail (check_email, draft_email) and "
+    "You have tools for live data (get_weather, get_news, web_search), Gmail (check_email, draft_email), "
+    "Google Classroom updates (check_classroom), "
     "the user's computer app usage (app_usage), and system control (open_app, open_website, system_status, close_app, "
     "clean_temp_files, startup_apps, set_startup_app), and Moxa's own browser (browser_open, browser_read, "
     "browser_click, browser_type, browser_key, browser_devtools) for clicking and typing on websites. "
@@ -832,7 +888,8 @@ def _openrouter_chat(
         body: dict[str, Any] = {
             "model": model_id,
             "messages": merged,
-            "max_tokens": 700,
+            "max_tokens": 900,
+            "reasoning": {"effort": "none", "exclude": True},
         }
         if tools:
             body["tools"] = _tools()
@@ -844,7 +901,10 @@ def _openrouter_chat(
                 timeout=45,
             )
             r.raise_for_status()
-            return r.json()["choices"][0]["message"]
+            msg = r.json()["choices"][0]["message"]
+            if not (msg.get("content") or "").strip() and not msg.get("tool_calls"):
+                raise RuntimeError(f"Empty response from {model_id}")
+            return msg
         except Exception as exc:
             last_exc = exc
             logger.warning("OpenRouter model %s failed (%s)", model_id, exc)
@@ -852,7 +912,9 @@ def _openrouter_chat(
     raise last_exc or RuntimeError("All OpenRouter models failed")
 
 
-def _openrouter_stream(messages: list[dict[str, Any]]):
+def _openrouter_stream(
+    messages: list[dict[str, Any]], *, use_tools: bool = True
+):
     """Stream directly from OpenRouter with tool calling and model fallback."""
     headers = _openrouter_headers()
     merged = _merge_system_messages(messages, local_only=False)
@@ -861,10 +923,12 @@ def _openrouter_stream(messages: list[dict[str, Any]]):
         body: dict[str, Any] = {
             "model": model_id,
             "messages": merged,
-            "max_tokens": 700,
+            "max_tokens": 900,
             "stream": True,
-            "tools": _tools(),
+            "reasoning": {"effort": "none", "exclude": True},
         }
+        if use_tools:
+            body["tools"] = _tools()
         content, calls = "", {}
         try:
             with httpx.stream(
@@ -901,6 +965,8 @@ def _openrouter_stream(messages: list[dict[str, Any]]):
                             slot["function"]["name"] or fn.get("name") or ""
                         )
                         slot["function"]["arguments"] += fn.get("arguments") or ""
+            if not content.strip() and not calls:
+                raise RuntimeError(f"Empty stream response from {model_id}")
             return {
                 "role": "assistant",
                 "content": content,
@@ -952,21 +1018,25 @@ def _chat(
 
 
 def _chat_stream(
-    messages: list[dict[str, Any]], *, offline: bool = False
+    messages: list[dict[str, Any]],
+    *,
+    offline: bool = False,
+    use_tools: bool = True,
 ):  # -> Generator[str, None, dict]
     """Streamed completion: OmniRoute -> Direct OpenRouter -> Local Ollama."""
     if offline or os.environ.get("MOXA_BRAIN_MODE", "").strip().lower() == "local":
         return (yield from _local_stream(messages))
 
     merged = _merge_system_messages(messages, local_only=False)
-    body = {
+    body: dict[str, Any] = {
         "model": CLOUD_MODEL,
         "messages": merged,
         "max_tokens": 700,
         "reasoning_effort": "none",
         "stream": True,
-        "tools": _tools(),
     }
+    if use_tools:
+        body["tools"] = _tools()
     content, calls = "", {}
     try:
         with httpx.stream(
@@ -1004,7 +1074,9 @@ def _chat_stream(
             raise
         if _openrouter_key():
             try:
-                return (yield from _openrouter_stream(messages))
+                return (
+                    yield from _openrouter_stream(messages, use_tools=use_tools)
+                )
             except Exception as or_exc:
                 logger.warning(
                     "OpenRouter stream failed (%s); falling back to local %s",
@@ -1102,6 +1174,23 @@ def _run_tool_raw(conv: str, name: str, args: dict[str, Any], said: str = "") ->
             return untrusted.format(
                 "web search", json.dumps(web_search(args.get("query", "")))
             )
+        if name == "check_classroom":
+            cls = check_classroom(int(args.get("limit") or 6))
+            items = cls.get("updates") or []
+            if not items:
+                summary = "No Google Classroom notifications found in Gmail."
+            else:
+                lines = [
+                    f"{i + 1}. [{'NEW' if u.get('unread') else 'SEEN'}] "
+                    f"Teacher: {u.get('teacher')} | {u.get('subject')} | "
+                    f"Date: {u.get('date')} | Detail: {u.get('preview', '')[:180]}"
+                    for i, u in enumerate(items)
+                ]
+                summary = (
+                    f"Latest Google Classroom updates ({cls.get('unread_updates', 0)} unread):\n"
+                    + "\n".join(lines)
+                )
+            return untrusted.format("Google Classroom notifications", summary)
         if name == "check_email":
             inbox = check_email(int(args.get("limit") or 5))
             msgs = inbox.get("messages") or []
@@ -1273,12 +1362,16 @@ def _forget_voice() -> str:
 
 _QUICK_SITES: dict[str, str] = {
     "youtube": "youtube.com",
+    "yt": "youtube.com",
     "gmail": "mail.google.com",
     "google": "google.com",
     "github": "github.com",
     "linkedin": "linkedin.com",
     "facebook": "facebook.com",
+    "fb": "facebook.com",
     "instagram": "instagram.com",
+    "insta": "instagram.com",
+    "ig": "instagram.com",
     "twitter": "twitter.com",
     "x": "x.com",
     "reddit": "reddit.com",
@@ -1287,11 +1380,29 @@ _QUICK_SITES: dict[str, str] = {
     "whatsapp web": "web.whatsapp.com",
     "netflix": "netflix.com",
     "amazon": "amazon.com",
+    "classroom": "classroom.google.com",
+    "google classroom": "classroom.google.com",
     "google calendar": "calendar.google.com",
     "google drive": "drive.google.com",
     "chatgpt": "chatgpt.com",
     "openrouter": "openrouter.ai",
 }
+
+
+def _env_bookmarks() -> dict[str, str]:
+    """Parse optional personal bookmarks from MOXA_BOOKMARKS (e.g. 'linkedin=https://...,uni=https://...')."""
+    raw = os.environ.get("MOXA_BOOKMARKS", "").strip()
+    out: dict[str, str] = {}
+    if not raw:
+        return out
+    for part in re.split(r"[;,]", raw):
+        if "=" not in part:
+            continue
+        k, v = part.split("=", 1)
+        k, v = k.strip().lower(), v.strip()
+        if k and v:
+            out[k] = v
+    return out
 
 
 def _open_url_or_app_instant(target: str) -> tuple[str, dict[str, Any]]:
@@ -1303,9 +1414,17 @@ def _open_url_or_app_instant(target: str) -> tuple[str, dict[str, Any]]:
         raw,
         flags=re.I,
     ).strip()
-    cleaned = re.sub(r"^(?:the\s+)?", "", cleaned, flags=re.I).strip()
-    cleaned = re.sub(r"\s+(?:website|site|app|application)$", "", cleaned, flags=re.I).strip()
+    cleaned = re.sub(r"^(?:the|my)\s+", "", cleaned, flags=re.I).strip()
+    cleaned = re.sub(
+        r"\s+(?:profile|page|channel|account|website|site|portal|app|application)$",
+        "",
+        cleaned,
+        flags=re.I,
+    ).strip()
     low = cleaned.lower()
+    bookmarks = _env_bookmarks()
+    if low in bookmarks:
+        return ("open_website", {"url_or_search": bookmarks[low]})
     if low in _QUICK_SITES:
         return ("open_website", {"url_or_search": _QUICK_SITES[low]})
     # Explicit domain or URL (e.g. www.metropolitanuniversity.com, https://example.org, bbc.co.uk/news)
@@ -1554,6 +1673,11 @@ _PERSONAL = re.compile(
 )
 
 
+_CLASSROOM_Q = re.compile(
+    r"\b(google\s+classroom|classroom|teacher\s+(?:update|post|notice|announcement|message)s?|"
+    r"class\s+(?:update|announcement|notice)s?|assignments?|homework|due\s+(?:tomorrow|today|soon))\b",
+    re.I,
+)
 _EMAIL_READ_Q = re.compile(
     r"\b(e-?mails?|gmail|inbox|unread mail|new mail|recent mail|latest mail|messages? in (?:my )?mail)\b",
     re.I,
@@ -1582,6 +1706,13 @@ def _prefetch(conv: str, said: str) -> str | None:
     ask = _ASK.sub("", said.strip())
     if _BRIEF_Q.search(ask):
         return _run_tool(conv, "morning_brief", {}, said)
+    if _CLASSROOM_Q.search(ask):
+        if not gmail_configured():
+            return (
+                "Google Classroom updates come through Gmail notifications, which are "
+                "not connected yet. Add GMAIL_ADDRESS and GMAIL_APP_PASSWORD to ~/.moxa/cloud-keys.env."
+            )
+        return _run_tool(conv, "check_classroom", {"limit": 6}, said)
     if _EMAIL_READ_Q.search(ask) and not _EMAIL_WRITE_Q.search(ask):
         if not gmail_configured():
             return (
@@ -1690,14 +1821,17 @@ def reply_events(
         except Exception:  # live data is a bonus; never block the answer
             logger.exception("moxa prefetch failed")
             live = None
-    if live and not re.search(r'Tool failed|"error"|:\n\[\]$', live):
+    prefetched_ok = bool(
+        live and not re.search(r'Tool failed|"error"|:\n\[\]$', live)
+    )
+    if prefetched_ok and live:
         yield {"type": "effort", "level": "normal", "round": 0}
         logger.warning("moxa prefetch -> %s", live[:160].replace("\n", " "))
         convo.append(
             {
                 "role": "system",
                 "content": "Live data fetched just now for the user's last message. Answer directly "
-                "from it without calling the same tool again; never guess or say you lack live data:\n"
+                "and concisely in 2 to 4 plain spoken sentences without markdown or bullet lists:\n"
                 + live,
             }
         )
@@ -1706,7 +1840,7 @@ def reply_events(
     for _ in range(
         12
     ):  # bounded tool rounds (the model often does one click per round)
-        gen = _chat_stream(convo, offline=offline)
+        gen = _chat_stream(convo, offline=offline, use_tools=not prefetched_ok)
         buf, live, muted = "", False, False
         while True:
             try:

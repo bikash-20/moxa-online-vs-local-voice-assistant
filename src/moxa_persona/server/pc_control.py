@@ -381,8 +381,15 @@ def run(name: str, args: dict[str, Any], said: str) -> Any:
             return "That isn't a web address I can open."
         base = host.removeprefix("www.")
         host_parts = [p for p in base.split(".")[:-1] if len(p) >= 2]
+        bookmarked = url.rstrip("/").lower() in {
+            v.strip().rstrip("/").lower()
+            for part in os.environ.get("MOXA_BOOKMARKS", "").replace(";", ",").split(",")
+            if "=" in part
+            for v in [part.split("=", 1)[1]]
+        }
         if (
-            base in said.lower()
+            bookmarked
+            or base in said.lower()
             or base.split(".")[0] in said.lower()
             or any(p in said.lower() for p in host_parts)
         ):

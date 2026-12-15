@@ -777,6 +777,7 @@ def run(name: str, args: dict[str, Any], said: str) -> Any:
         parts = {
             "weather": (lambda: ultron_brain.get_weather(city)) if city else None,
             "email": lambda: ultron_brain.check_email(3),
+            "classroom": lambda: ultron_brain.check_classroom(3),
             "calendar": lambda: calendar_events("today"),
             "news": lambda: ultron_brain.get_news(news_topic, limit=4),
         }

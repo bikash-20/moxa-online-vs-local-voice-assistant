@@ -473,6 +473,40 @@ class TestMoxaConfigBrainAndPlatform:
         assert ultron_brain._instant("t", "Open YouTube") == "ran:open_website"
         assert calls[-1] == ("open_website", {"url_or_search": "youtube.com"})
 
+        assert ultron_brain._instant("t", "Open Insta") == "ran:open_website"
+        assert calls[-1] == ("open_website", {"url_or_search": "instagram.com"})
+
+        assert ultron_brain._instant("t", "Open Google Classroom") == "ran:open_website"
+        assert calls[-1] == ("open_website", {"url_or_search": "classroom.google.com"})
+
+        # Env-driven personal bookmarks override generic site defaults
+        monkeypatch.setenv(
+            "MOXA_BOOKMARKS",
+            "linkedin=https://linkedin.com/in/bikash,uni=https://www.metropolitanuniversity.com",
+        )
+        assert (
+            ultron_brain._instant("t", "Open my LinkedIn profile") == "ran:open_website"
+        )
+        assert calls[-1] == (
+            "open_website",
+            {"url_or_search": "https://linkedin.com/in/bikash"},
+        )
+        assert ultron_brain._instant("t", "Open my uni portal") == "ran:open_website"
+        assert calls[-1] == (
+            "open_website",
+            {"url_or_search": "https://www.metropolitanuniversity.com"},
+        )
+
+        # Classroom updates route through _prefetch -> check_classroom
+        monkeypatch.setenv("GMAIL_ADDRESS", "user@example.com")
+        monkeypatch.setenv("GMAIL_APP_PASSWORD", "abcd efgh ijkl mnop")
+        calls.clear()
+        assert (
+            ultron_brain._prefetch("c4", "Any updates from my Google Classroom?")
+            == "ran:check_classroom"
+        )
+        assert calls[-1] == ("check_classroom", {"limit": 6})
+
         assert (
             ultron_brain._instant("t", "Remind me in 15 minutes to check email")
             == "ran:set_reminder"
