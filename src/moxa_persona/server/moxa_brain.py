@@ -643,7 +643,8 @@ _GUARD_INTRO = (
     "You are Moxa, a capable personal AI voice assistant created by Bikash Talukder running in dual online/offline mode. "
     "You have tools for live data (get_weather, get_news, web_search), Gmail (check_email, draft_email), "
     "Google Classroom updates (check_classroom), "
-    "the user's computer app usage (app_usage), and system control (open_app, open_website, scroll_screen, auto_scroll, "
+    "the user's computer app usage (app_usage), and system control (open_app, open_website, focus_moxa_ui, "
+    "switch_chrome_tab, youtube_play, chrome_click_item, youtube_control, chrome_read_tab, scroll_screen, auto_scroll, "
     "system_status, close_app, clean_temp_files, startup_apps, set_startup_app), and Moxa's own browser "
     "(browser_open, browser_read, browser_scroll, browser_click, browser_type, browser_key, browser_devtools) "
     "for reading, scrolling, clicking and typing on websites. "
@@ -1406,6 +1407,33 @@ def _env_bookmarks() -> dict[str, str]:
     return out
 
 
+_ORDINAL_MAP: dict[str, int] = {
+    "first": 1,
+    "1st": 1,
+    "one": 1,
+    "1": 1,
+    "second": 2,
+    "2nd": 2,
+    "two": 2,
+    "2": 2,
+    "third": 3,
+    "3rd": 3,
+    "three": 3,
+    "3": 3,
+    "fourth": 4,
+    "4th": 4,
+    "four": 4,
+    "4": 4,
+    "fifth": 5,
+    "5th": 5,
+    "five": 5,
+    "5": 5,
+    "sixth": 6,
+    "6th": 6,
+    "6": 6,
+}
+
+
 def _clean_scroll_target(raw: str) -> str:
     t = re.sub(
         r"\b(my|the|this|on|in|feed|news\s*feed|page|screen|window|tab|a\s+bit|a\s+little|a\s+lot|more|again|slowly|slow|fast|faster|quickly)\b",
@@ -1567,12 +1595,12 @@ _INSTANT: list[tuple[re.Pattern[str], Any]] = [
         lambda m: ("media_control", {"action": "mute"}),
     ),
     (
-        re.compile(r"(pause|play|resume)( the)?( music| song| video| media)?", re.I),
+        re.compile(r"(pause|play|resume)( the)?( music| song| media)?", re.I),
         lambda m: ("media_control", {"action": "play_pause"}),
     ),
     (
         re.compile(
-            r"(next|skip)( the)?( song| track| video)?|play (the )?next( song| track)?",
+            r"(next|skip)( the)?( song| track)?|play (the )?next( song| track)?",
             re.I,
         ),
         lambda m: ("media_control", {"action": "next"}),
@@ -1646,6 +1674,112 @@ _INSTANT: list[tuple[re.Pattern[str], Any]] = [
     ),
     (
         re.compile(
+            r"(?:go\s+back|back|return|switch|come\s+back|bring\s+me\s+back|take\s+me\s+back|show|open)\s+"
+            r"(?:to\s+)?(?:the\s+)?(?:moxa|moksha)(?:\s+(?:voice\s+)?(?:ui|interface|hud|tab|window|screen|page|app))?",
+            re.I,
+        ),
+        lambda m: ("focus_moxa_ui", {}),
+    ),
+    (
+        re.compile(
+            r"(?:switch|go\s+back|back|jump)\s+to\s+(?:the\s+|my\s+)?(.{2,50}?)\s+tab",
+            re.I,
+        ),
+        lambda m: ("switch_chrome_tab", {"action": "switch", "target": m.group(1).strip()}),
+    ),
+    (
+        re.compile(r"(?:go\s+to\s+)?(?:the\s+)?(next|previous|prev)\s+tab", re.I),
+        lambda m: (
+            "switch_chrome_tab",
+            {"action": "previous" if m.group(1).lower().startswith("prev") else "next"},
+        ),
+    ),
+    (
+        re.compile(r"(?:what|which|list|show)\s+(?:chrome\s+)?tabs(?:\s+are\s+open)?", re.I),
+        lambda m: ("switch_chrome_tab", {"action": "list"}),
+    ),
+    (
+        re.compile(r"skip\s+(?:the\s+)?ad", re.I),
+        lambda m: ("youtube_control", {"action": "skip_ad"}),
+    ),
+    (
+        re.compile(r"(pause|play|resume|mute|unmute)\s+(?:the\s+)?(?:youtube\s+)?video|(pause|play|resume|mute|unmute)\s+youtube", re.I),
+        lambda m: (
+            "youtube_control",
+            {
+                "action": {
+                    "resume": "play",
+                    "unmute": "mute",
+                }.get((m.group(1) or m.group(2) or "toggle").lower(), (m.group(1) or m.group(2) or "toggle").lower())
+            },
+        ),
+    ),
+    (
+        re.compile(r"(?:play\s+)?(?:the\s+)?next\s+video", re.I),
+        lambda m: ("youtube_control", {"action": "next"}),
+    ),
+    (
+        re.compile(r"(?:fullscreen|full\s+screen)(?:\s+(?:the\s+)?video)?", re.I),
+        lambda m: ("youtube_control", {"action": "fullscreen"}),
+    ),
+    (
+        re.compile(r"(?:skip\s+|fast\s+)?forward(?:\s+10\s+seconds)?", re.I),
+        lambda m: ("youtube_control", {"action": "forward"}),
+    ),
+    (
+        re.compile(r"(?:rewind|go\s+back)(?:\s+10\s+seconds)?", re.I),
+        lambda m: ("youtube_control", {"action": "back"}),
+    ),
+    (
+        re.compile(
+            r"(?:play|open|watch)\s+(?:the\s+)?(?:video\s+(?:about|called|named|titled)\s+)?(.{2,140}?)\s+on\s+youtube"
+            r"|search\s+(?:youtube\s+for\s+)?(.{2,140}?)(?:\s+on\s+youtube)?\s+and\s+(?:play|open|watch)(?:\s+(?:it|the\s+first\s+video|the\s+top\s+video))?"
+            r"|youtube\s+(?:play|watch)\s+(.{2,140})",
+            re.I,
+        ),
+        lambda m: (
+            "youtube_play",
+            {
+                "query": (m.group(1) or m.group(2) or m.group(3) or "").strip(),
+                "open_first": True,
+            },
+        ),
+    ),
+    (
+        re.compile(
+            r"search\s+youtube\s+(?:for\s+)?(.{2,140})|search\s+(?:for\s+)?(.{2,140}?)\s+on\s+youtube",
+            re.I,
+        ),
+        lambda m: (
+            "youtube_play",
+            {
+                "query": (m.group(1) or m.group(2) or "").strip(),
+                "open_first": False,
+            },
+        ),
+    ),
+    (
+        re.compile(
+            r"(?:open|play|click|watch)\s+(?:the\s+)?(first|second|third|fourth|fifth|sixth|1st|2nd|3rd|4th|5th|6th|[1-6])\s+(?:youtube\s+)?video",
+            re.I,
+        ),
+        lambda m: (
+            "chrome_click_item",
+            {"index": _ORDINAL_MAP.get(m.group(1).lower(), 1), "target": "youtube"},
+        ),
+    ),
+    (
+        re.compile(
+            r"(?:open|play|watch)\s+(?:the\s+)?video\s+(?:about|called|named|titled|for)?\s*(.{2,120})",
+            re.I,
+        ),
+        lambda m: (
+            "chrome_click_item",
+            {"query": m.group(1).strip(), "target": "youtube"},
+        ),
+    ),
+    (
+        re.compile(
             r"(?:search(?:\s+google)?|google)\s+(?:for\s+)?(.{2,160})",
             re.I,
         ),
@@ -1688,7 +1822,20 @@ _INSTANT: list[tuple[re.Pattern[str], Any]] = [
 ]
 
 
+_FOCUS_MOXA_RE = re.compile(
+    r"^\W*(?:(?:hey|ok|okay)\s+)?(?:(?:moxa|moksha)\W+)?"
+    r"(?:please\s+|can you\s+|could you\s+)?"
+    r"(?:go\s+back|back|return|switch|come\s+back|bring\s+me\s+back|take\s+me\s+back|show|open)\s+"
+    r"(?:to\s+)?(?:the\s+)?(?:moxa|moksha)(?:\s+(?:voice\s+)?(?:ui|interface|hud|tab|window|screen|page|app))?"
+    r"(?:\s+please)?\W*$",
+    re.I,
+)
+
+
 def _instant(conv: str, said: str) -> str | None:
+    if _FOCUS_MOXA_RE.match(said.strip()):
+        result = _run_tool(conv, "focus_moxa_ui", {}, said)
+        return _FINAL.pop(conv, result)
     text = _FILLER.sub("", said.strip())
     for pat, act in _INSTANT:
         m = pat.fullmatch(text)
@@ -1812,9 +1959,29 @@ _SYS_STATUS_Q = re.compile(
 )
 
 
+_PAGE_READ_Q = re.compile(
+    r"\b(what(?:'s| is) on (?:this|the) (?:page|tab|website)|summarize (?:this|the) (?:page|article|tab|post)|"
+    r"read (?:this|the) (?:page|article|tab)|what videos? are on youtube|what(?:'s| is) on my (?:facebook|linkedin|instagram) feed)\b",
+    re.I,
+)
+
+
 def _prefetch(conv: str, said: str) -> str | None:
-    """Live data for the user's question (weather, news, email, calendar, system, or web search)."""
+    """Live data for the user's question (weather, news, email, calendar, system, active tab, or web search)."""
     ask = _ASK.sub("", said.strip())
+    if _PAGE_READ_Q.search(ask):
+        target = (
+            "youtube"
+            if "youtube" in ask.lower()
+            else "facebook"
+            if "facebook" in ask.lower()
+            else "linkedin"
+            if "linkedin" in ask.lower()
+            else "instagram"
+            if "instagram" in ask.lower()
+            else ""
+        )
+        return _run_tool(conv, "chrome_read_tab", {"target": target}, said)
     if _BRIEF_Q.search(ask):
         return _run_tool(conv, "morning_brief", {}, said)
     if _CLASSROOM_Q.search(ask):

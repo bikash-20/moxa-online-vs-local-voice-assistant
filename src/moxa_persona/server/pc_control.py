@@ -11,7 +11,9 @@ browser to leak data to an attacker's URL.
 
 from __future__ import annotations
 
+import json
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -23,6 +25,7 @@ from pathlib import Path
 from typing import Any
 from urllib.parse import quote_plus, urlparse
 
+import httpx
 import psutil
 
 TOOLS = [
@@ -138,6 +141,130 @@ TOOLS = [
                     },
                 },
                 "required": ["action"],
+            },
+        },
+    },
+    {
+        "type": "function",
+        "function": {
+            "name": "focus_moxa_ui",
+            "description": (
+                "Bring the Moxa voice HUD tab/window back to the foreground in Google Chrome "
+                "(or open http://127.0.0.1:5173/moxa if closed)."
+            ),
+            "parameters": {"type": "object", "properties": {}},
+        },
+    },
+    {
+        "type": "function",
+        "function": {
+            "name": "switch_chrome_tab",
+            "description": (
+                "Switch between open Google Chrome tabs by site/title name, move to next/previous tab, "
+                "or list open tabs."
+            ),
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "action": {
+                        "type": "string",
+                        "description": "'switch', 'next', 'previous', or 'list' (default 'switch')",
+                    },
+                    "target": {
+                        "type": "string",
+                        "description": "Tab name or site keyword (e.g. 'youtube', 'facebook', 'linkedin', 'moxa')",
+                    },
+                },
+            },
+        },
+    },
+    {
+        "type": "function",
+        "function": {
+            "name": "youtube_play",
+            "description": (
+                "Search YouTube and either play the top matching video directly (open_first=true) "
+                "or show YouTube search results (open_first=false) in Google Chrome."
+            ),
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "query": {
+                        "type": "string",
+                        "description": "Video title, artist, topic, or search query",
+                    },
+                    "open_first": {
+                        "type": "boolean",
+                        "description": "True to immediately open and play the top matching video; False to only open search results",
+                    },
+                },
+                "required": ["query"],
+            },
+        },
+    },
+    {
+        "type": "function",
+        "function": {
+            "name": "chrome_click_item",
+            "description": (
+                "Click or open a specific video (by ordinal 1..10 or title keywords) on YouTube, "
+                "or click a visible link/button by text on the active Google Chrome tab."
+            ),
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "query": {
+                        "type": "string",
+                        "description": "Title keywords or button/link text to click",
+                    },
+                    "index": {
+                        "type": "integer",
+                        "description": "1-based video/item index (e.g. 1 for first video, 2 for second)",
+                    },
+                    "target": {
+                        "type": "string",
+                        "description": "Optional Chrome tab hint (e.g. 'youtube', 'facebook')",
+                    },
+                },
+            },
+        },
+    },
+    {
+        "type": "function",
+        "function": {
+            "name": "youtube_control",
+            "description": (
+                "Control YouTube video playback in Chrome (even in the background): "
+                "pause, play, toggle, skip_ad, next, mute, fullscreen, forward, back."
+            ),
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "action": {
+                        "type": "string",
+                        "description": "'pause', 'play', 'toggle', 'skip_ad', 'next', 'mute', 'fullscreen', 'forward', or 'back'",
+                    }
+                },
+                "required": ["action"],
+            },
+        },
+    },
+    {
+        "type": "function",
+        "function": {
+            "name": "chrome_read_tab",
+            "description": (
+                "Read the title, URL, visible video titles (on YouTube), or visible text of the user's "
+                "active non-Moxa Google Chrome tab (or a named tab like 'youtube' or 'facebook')."
+            ),
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "target": {
+                        "type": "string",
+                        "description": "Optional tab keyword (e.g. 'youtube', 'facebook', 'linkedin')",
+                    }
+                },
             },
         },
     },
@@ -643,6 +770,437 @@ def _scroll_once(direction: str = "down", amount: int = 1, target: str = "") -> 
         return f"Couldn't scroll right now: {exc}"
 
 
+_RISKY_CLICK_RE = re.compile(
+    r"\b(buy|pay|purchase|order|checkout|place order|book|donate|send|post|publish|"
+    r"submit|delete|remove|transfer|sign out|log ?out|unsubscribe|withdraw|deposit)\b",
+    re.I,
+)
+
+
+def _moxa_hud_url() -> str:
+    port = os.environ.get("ULTRON_HUD_PORT", "").strip()
+    p = port if port.isdigit() else "5173"
+    return f"http://127.0.0.1:{p}/moxa"
+
+
+def _focus_moxa_ui() -> str:
+    url = _moxa_hud_url()
+    if sys.platform != "darwin":
+        webbrowser.open(url)
+        return "Opened the Moxa voice interface."
+    script = '''
+tell application "System Events"
+  if not (exists process "Google Chrome") then return "NO_CHROME"
+end tell
+tell application "Google Chrome"
+  repeat with w in windows
+    set idx to 0
+    repeat with t in tabs of w
+      set idx to idx + 1
+      set u to URL of t
+      if (u contains "127.0.0.1:5173/moxa") or (u contains "localhost:5173/moxa") or (u contains ":5173/ultron") then
+        set active tab index of w to idx
+        set index of w to 1
+        activate
+        return "FOUND"
+      end if
+    end repeat
+  end repeat
+  return "NOT_FOUND"
+end tell
+'''
+    try:
+        proc = subprocess.run(
+            ["osascript", "-e", script],
+            capture_output=True,
+            text=True,
+            timeout=5,
+            check=False,
+        )
+        if (proc.stdout or "").strip() == "FOUND":
+            return "Back on the Moxa voice interface."
+    except Exception:
+        pass
+    webbrowser.open(url)
+    return "Opened the Moxa voice interface."
+
+
+def _switch_chrome_tab(action: str = "switch", target: str = "") -> str:
+    if sys.platform != "darwin":
+        return "Tab switching is currently supported on macOS Google Chrome."
+    action = (action or "switch").strip().lower()
+    if action == "list":
+        script = '''
+tell application "Google Chrome"
+  set out to {}
+  repeat with w in windows
+    repeat with t in tabs of w
+      set end of out to (title of t)
+    end repeat
+  end repeat
+  set AppleScript's text item delimiters to " || "
+  return out as text
+end tell
+'''
+        proc = subprocess.run(
+            ["osascript", "-e", script],
+            capture_output=True,
+            text=True,
+            timeout=5,
+            check=False,
+        )
+        tabs = [t.strip() for t in (proc.stdout or "").split(" || ") if t.strip()]
+        if not tabs:
+            return "No Chrome tabs are open."
+        return f"Open Chrome tabs ({len(tabs)}): " + ", ".join(tabs[:12]) + "."
+
+    if action in ("next", "previous"):
+        delta = 1 if action == "next" else -1
+        script = f'''
+tell application "Google Chrome"
+  if (count of windows) is 0 then return "NO_WINDOW"
+  set w to front window
+  set n to count of tabs of w
+  set cur to active tab index of w
+  set nxt to cur + ({delta})
+  if nxt > n then set nxt to 1
+  if nxt < 1 then set nxt to n
+  set active tab index of w to nxt
+  activate
+  return title of active tab of w
+end tell
+'''
+        proc = subprocess.run(
+            ["osascript", "-e", script],
+            capture_output=True,
+            text=True,
+            timeout=5,
+            check=False,
+        )
+        ttl = (proc.stdout or "").strip()
+        return f"Switched to {ttl}." if ttl and ttl != "NO_WINDOW" else "No Chrome window found."
+
+    hint = _SITE_HOST_HINTS.get(target.lower(), target.lower()) if target else ""
+    if hint in ("moxa", "moxa ui", "moxa voice"):
+        return _focus_moxa_ui()
+    safe_hint = _escape_applescript(hint)
+    script = f'''
+tell application "Google Chrome"
+  set hintStr to "{safe_hint}"
+  repeat with w in windows
+    set idx to 0
+    repeat with t in tabs of w
+      set idx to idx + 1
+      if ((URL of t) contains hintStr) or ((title of t) contains hintStr) then
+        set active tab index of w to idx
+        set index of w to 1
+        activate
+        return "FOUND:" & (title of t)
+      end if
+    end repeat
+  end repeat
+  return "NOT_FOUND"
+end tell
+'''
+    proc = subprocess.run(
+        ["osascript", "-e", script],
+        capture_output=True,
+        text=True,
+        timeout=5,
+        check=False,
+    )
+    out = (proc.stdout or "").strip()
+    if out.startswith("FOUND:"):
+        return f"Switched to {out[6:].strip()}."
+    return f"I couldn't find an open Chrome tab matching {target}."
+
+
+def _youtube_find_top_video(query: str) -> tuple[str, str] | None:
+    """Resolve the top non-ad YouTube video (video_id, title) for *query*."""
+    try:
+        r = httpx.get(
+            f"https://www.youtube.com/results?search_query={quote_plus(query)}",
+            headers={
+                "User-Agent": (
+                    "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) "
+                    "AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"
+                ),
+                "Accept-Language": "en-US,en;q=0.9",
+            },
+            timeout=10,
+            follow_redirects=True,
+        )
+        r.raise_for_status()
+        m = re.search(
+            r'"videoRenderer":\{"videoId":"([A-Za-z0-9_-]{11})".*?"title":\{"runs":\[\{"text":"((?:[^"\\]|\\.)+)"',
+            r.text,
+        )
+        if m:
+            vid = m.group(1)
+            try:
+                title = json.loads(f'"{m.group(2)}"')
+            except Exception:
+                title = m.group(2)
+            return vid, title
+    except Exception:
+        pass
+    return None
+
+
+def _mac_open_in_chrome_tab(url: str, reuse_host: str = "") -> bool:
+    """Open *url* in an existing Chrome tab matching *reuse_host* (or a new tab) and focus it."""
+    if sys.platform != "darwin":
+        webbrowser.open(url)
+        return True
+    safe_url = _escape_applescript(url)
+    safe_host = _escape_applescript(reuse_host)
+    script = f'''
+tell application "Google Chrome"
+  activate
+  if (count of windows) is 0 then
+    make new window
+    set URL of active tab of front window to "{safe_url}"
+    return "NEW_WIN"
+  end if
+  if "{safe_host}" is not "" then
+    repeat with w in windows
+      set idx to 0
+      repeat with t in tabs of w
+        set idx to idx + 1
+        if (URL of t) contains "{safe_host}" then
+          set URL of t to "{safe_url}"
+          set active tab index of w to idx
+          set index of w to 1
+          return "REUSED"
+        end if
+      end repeat
+    end repeat
+  end if
+  tell front window
+    make new tab with properties {{URL:"{safe_url}"}}
+  end tell
+  return "NEW_TAB"
+end tell
+'''
+    try:
+        proc = subprocess.run(
+            ["osascript", "-e", script],
+            capture_output=True,
+            text=True,
+            timeout=6,
+            check=False,
+        )
+        return proc.returncode == 0
+    except Exception:
+        webbrowser.open(url)
+        return True
+
+
+def _youtube_play(query: str, open_first: bool = True) -> str:
+    query = str(query or "").strip()[:180]
+    if not query:
+        _mac_open_in_chrome_tab("https://www.youtube.com", reuse_host="youtube.com")
+        return "Opened YouTube."
+    if open_first:
+        hit = _youtube_find_top_video(query)
+        if hit:
+            vid, title = hit
+            _mac_open_in_chrome_tab(
+                f"https://www.youtube.com/watch?v={vid}",
+                reuse_host="youtube.com",
+            )
+            return f"Playing {title} on YouTube."
+    search_url = f"https://www.youtube.com/results?search_query={quote_plus(query)}"
+    _mac_open_in_chrome_tab(search_url, reuse_host="youtube.com")
+    return f"Searching YouTube for {query}."
+
+
+def _mac_chrome_run_js(
+    js_code: str, target: str = "", *, activate: bool = False
+) -> tuple[bool, str]:
+    """Run *js_code* on a matching (or active non-Moxa) Google Chrome tab."""
+    if sys.platform != "darwin":
+        return False, "macOS Chrome only"
+    hint = _SITE_HOST_HINTS.get(target.lower(), target.lower()) if target else ""
+    safe_hint = _escape_applescript(hint)
+    safe_js = _escape_applescript(js_code)
+    act_line = "set active tab index of targetWin to targetTabIdx\n  set index of targetWin to 1\n  activate" if activate else ""
+    script = f'''
+tell application "System Events"
+  if not (exists process "Google Chrome") then return "ERR:Google Chrome is not open"
+end tell
+tell application "Google Chrome"
+  if (count of windows) is 0 then return "ERR:No Chrome window is open"
+  set targetWin to missing value
+  set targetTabIdx to 0
+  set hintStr to "{safe_hint}"
+  if hintStr is not "" then
+    repeat with w in windows
+      set idx to 0
+      repeat with t in tabs of w
+        set idx to idx + 1
+        if ((URL of t) contains hintStr) or ((title of t) contains hintStr) then
+          set targetWin to w
+          set targetTabIdx to idx
+          exit repeat
+        end if
+      end repeat
+      if targetWin is not missing value then exit repeat
+    end repeat
+  end if
+  if targetWin is missing value then
+    set w1 to front window
+    set activeU to URL of active tab of w1
+    if (activeU contains "127.0.0.1:5173/moxa") or (activeU contains "localhost:5173/moxa") then
+      repeat with w in windows
+        set idx to 0
+        repeat with t in tabs of w
+          set idx to idx + 1
+          set u to URL of t
+          if (u does not contain "127.0.0.1:5173/moxa") and (u does not contain "localhost:5173/moxa") and (u starts with "http") then
+            set targetWin to w
+            set targetTabIdx to idx
+            exit repeat
+          end if
+        end repeat
+        if targetWin is not missing value then exit repeat
+      end repeat
+    else
+      set targetWin to w1
+      set targetTabIdx to active tab index of w1
+    end if
+  end if
+  if targetWin is missing value then return "ERR:No matching Chrome tab found"
+  {act_line}
+  try
+    set res to execute tab targetTabIdx of targetWin javascript "{safe_js}"
+    return "OK:" & (res as text)
+  on error errMsg
+    return "ERR:" & errMsg
+  end try
+end tell
+'''
+    try:
+        proc = subprocess.run(
+            ["osascript", "-e", script],
+            capture_output=True,
+            text=True,
+            timeout=8,
+            check=False,
+        )
+        out = (proc.stdout or "").strip()
+        if out.startswith("OK:"):
+            return True, out[3:].strip()
+        if out.startswith("ERR:"):
+            return False, out[4:].strip()
+        return False, (proc.stderr or "AppleScript error").strip()
+    except Exception as exc:
+        return False, str(exc)
+
+
+def _chrome_click_item(query: str = "", index: int = 0, target: str = "") -> str:
+    query = str(query or "").strip()[:140]
+    index = int(index or 0)
+    if query and _RISKY_CLICK_RE.search(query):
+        return (
+            f"I won't automatically click '{query}' because it looks like a purchase, "
+            "post, send, or destructive action. Please click that one yourself."
+        )
+    js_payload = json.dumps({"query": query.lower(), "index": index})
+    js = (
+        f"(() => {{ const cfg = {js_payload}; "
+        "const vis = el => { const r = el.getBoundingClientRect(); return r.width > 5 && r.height > 5; }; "
+        "const isYT = location.hostname.includes('youtube.com'); "
+        "if (isYT) { "
+        "  const badT = t => !t || t.length < 5 || /^(watch|\\d+:\\d+(:\\d+)?)$/i.test(t); "
+        "  const vids = Array.from(document.querySelectorAll('a#video-title, a[href*=\"/watch\"]')).filter(el => el.href && el.href.includes('/watch') && vis(el)); "
+        "  const dedup = []; const seen = new Set(); "
+        "  for (const v of vids) { "
+        "    const label = (v.title || v.innerText || v.getAttribute('aria-label') || '').replace(/\\s+/g, ' ').trim(); "
+        "    if (badT(label)) continue; "
+        "    const key = v.href.split('&')[0]; "
+        "    if (!seen.has(key)) { seen.add(key); dedup.push({el: v, label}); } "
+        "  } "
+        "  if (cfg.index >= 1 && dedup[cfg.index - 1]) { "
+        "    const pick = dedup[cfg.index - 1]; "
+        "    pick.el.click(); return 'Opened ' + pick.label; "
+        "  } "
+        "  if (cfg.query) { "
+        "    const words = cfg.query.split(/\\s+/).filter(w => w.length >= 2); "
+        "    let best = null, bestScore = 0; "
+        "    for (const v of dedup) { "
+        "      const t = v.label.toLowerCase(); "
+        "      const sc = words.filter(w => t.includes(w)).length; "
+        "      if (sc > bestScore) { bestScore = sc; best = v; } "
+        "    } "
+        "    if (best) { best.el.click(); return 'Opened ' + best.label; } "
+        "  } "
+        "} "
+        "if (cfg.query) { "
+        "  const els = Array.from(document.querySelectorAll('a, button, [role=\"button\"], [role=\"link\"]')).filter(vis); "
+        "  const hit = els.find(el => (el.innerText || el.getAttribute('aria-label') || el.title || '').toLowerCase().includes(cfg.query)); "
+        "  if (hit) { const label = (hit.innerText || hit.getAttribute('aria-label') || hit.title || cfg.query).trim().slice(0, 80); hit.click(); return 'Clicked ' + label; } "
+        "} "
+        "return 'NOT_FOUND'; })()"
+    )
+    ok, res = _mac_chrome_run_js(js, target=target, activate=True)
+    if ok and res and res != "NOT_FOUND":
+        return f"{res}."
+    if query and (target.lower() in ("youtube", "yt") or not target):
+        # Fallback: search YouTube directly and play the matching video
+        return _youtube_play(query, open_first=True)
+    return f"I couldn't find that item on the current page ({res})."
+
+
+def _youtube_control(action: str) -> str:
+    act = (action or "toggle").strip().lower()
+    js_map = {
+        "pause": "(() => { const v = document.querySelector('video'); if (!v) return 'NO_VIDEO'; v.pause(); return 'Paused YouTube.'; })()",
+        "play": "(() => { const v = document.querySelector('video'); if (!v) return 'NO_VIDEO'; v.play(); return 'Playing YouTube.'; })()",
+        "toggle": "(() => { const v = document.querySelector('video'); if (!v) return 'NO_VIDEO'; if (v.paused) { v.play(); return 'Resumed YouTube.'; } v.pause(); return 'Paused YouTube.'; })()",
+        "skip_ad": "(() => { const b = document.querySelector('.ytp-skip-ad-button, .ytp-ad-skip-button, .ytp-ad-skip-button-modern'); if (b) { b.click(); return 'Skipped the ad.'; } return 'No skippable ad right now.'; })()",
+        "next": "(() => { const b = document.querySelector('.ytp-next-button'); if (b) { b.click(); return 'Skipped to the next video.'; } return 'Next button not found.'; })()",
+        "mute": "(() => { const v = document.querySelector('video'); if (!v) return 'NO_VIDEO'; v.muted = !v.muted; return v.muted ? 'Muted YouTube.' : 'Unmuted YouTube.'; })()",
+        "fullscreen": "(() => { const b = document.querySelector('.ytp-fullscreen-button'); if (b) { b.click(); return 'Toggled fullscreen.'; } return 'Fullscreen button not found.'; })()",
+        "forward": "(() => { const v = document.querySelector('video'); if (!v) return 'NO_VIDEO'; v.currentTime += 10; return 'Skipped forward 10 seconds.'; })()",
+        "back": "(() => { const v = document.querySelector('video'); if (!v) return 'NO_VIDEO'; v.currentTime = Math.max(0, v.currentTime - 10); return 'Rewound 10 seconds.'; })()",
+    }
+    js = js_map.get(act, js_map["toggle"])
+    ok, res = _mac_chrome_run_js(
+        js, target="youtube", activate=(act == "fullscreen")
+    )
+    if ok and res != "NO_VIDEO":
+        return res
+    return "I couldn't find an active YouTube video playing in Chrome."
+
+
+def _chrome_read_tab(target: str = "") -> dict[str, Any]:
+    js = (
+        "(() => { "
+        "const out = { title: document.title, url: location.href }; "
+        "if (location.hostname.includes('youtube.com')) { "
+        "  const badT = t => !t || t.length < 5 || /^(watch|\\d+:\\d+(:\\d+)?)$/i.test(t); "
+        "  const seen = new Set(); const vids = []; "
+        "  for (const a of document.querySelectorAll('a#video-title, a[href*=\"/watch\"]')) { "
+        "    const t = (a.title || a.innerText || a.getAttribute('aria-label') || '').replace(/\\s+/g, ' ').trim(); "
+        "    const k = (a.href || '').split('&')[0]; "
+        "    if (!badT(t) && k && !seen.has(k)) { seen.add(k); vids.push(t); } "
+        "    if (vids.length >= 12) break; "
+        "  } "
+        "  out.videos = vids; "
+        "} "
+        "out.text = (document.body.innerText || '').replace(/\\s+/g, ' ').trim().slice(0, 2800); "
+        "return JSON.stringify(out); })()"
+    )
+    ok, res = _mac_chrome_run_js(js, target=target, activate=False)
+    if not ok:
+        return {"error": res}
+    try:
+        return json.loads(res)
+    except Exception:
+        return {"text": res[:2800]}
+
+
 def run(name: str, args: dict[str, Any], said: str) -> Any:
     """Run a tool. Returns a result, or {"confirm": text, "action": ..., "args": ...}."""
     if name == "open_app":
@@ -807,6 +1365,37 @@ def run(name: str, args: dict[str, Any], said: str) -> Any:
             _AUTO_SCROLL_THREAD = t
             t.start()
         return f"Auto-scrolling {direction} ({speed}). Say 'stop scrolling' anytime to pause."
+
+    if name == "focus_moxa_ui":
+        return _focus_moxa_ui()
+
+    if name == "switch_chrome_tab":
+        return _switch_chrome_tab(
+            action=str(args.get("action") or "switch"),
+            target=str(args.get("target") or ""),
+        )
+
+    if name == "youtube_play":
+        return _youtube_play(
+            query=str(args.get("query") or ""),
+            open_first=bool(args.get("open_first", True)),
+        )
+
+    if name == "chrome_click_item":
+        return _chrome_click_item(
+            query=str(args.get("query") or ""),
+            index=int(args.get("index") or 0),
+            target=str(args.get("target") or ""),
+        )
+
+    if name == "youtube_control":
+        return _youtube_control(str(args.get("action") or "toggle"))
+
+    if name == "chrome_read_tab":
+        data = _chrome_read_tab(str(args.get("target") or ""))
+        if data.get("error"):
+            return f"Couldn't read Chrome tab: {data['error']}"
+        return {"page": data}
 
     if name == "startup_apps":
         return {"startup_apps": _startup_entries()}

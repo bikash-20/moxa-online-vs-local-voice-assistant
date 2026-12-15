@@ -603,6 +603,105 @@ class TestMoxaConfigBrainAndPlatform:
             pc_control._scroll_once("down", 2, "facebook") == "bscroll:down:2"
         )
 
+    def test_instant_moxa_ui_focus_tabs_youtube_and_page_read(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        from moxa_persona.server import moxa_brain
+
+        calls: list[tuple[str, dict]] = []
+        monkeypatch.setattr(
+            moxa_brain,
+            "_run_tool",
+            lambda conv, name, args, said="": (
+                calls.append((name, args)) or f"ran:{name}"
+            ),
+        )
+
+        # Return to Moxa Voice UI
+        for phrase in (
+            "Go back to the Moxa UI",
+            "Go back to the Moxa voice UI",
+            "Back to Moxa",
+            "Switch to Moxa",
+        ):
+            assert moxa_brain._instant("t", phrase) == "ran:focus_moxa_ui"
+            assert calls[-1] == ("focus_moxa_ui", {})
+
+        # Switch Chrome tabs
+        assert (
+            moxa_brain._instant("t", "Switch to the YouTube tab")
+            == "ran:switch_chrome_tab"
+        )
+        assert calls[-1] == (
+            "switch_chrome_tab",
+            {"action": "switch", "target": "YouTube"},
+        )
+        assert moxa_brain._instant("t", "Next tab") == "ran:switch_chrome_tab"
+        assert calls[-1] == ("switch_chrome_tab", {"action": "next"})
+
+        # YouTube search + instant play vs search-only
+        assert (
+            moxa_brain._instant("t", "Play lofi hip hop on YouTube")
+            == "ran:youtube_play"
+        )
+        assert calls[-1] == (
+            "youtube_play",
+            {"query": "lofi hip hop", "open_first": True},
+        )
+
+        assert (
+            moxa_brain._instant("t", "Search YouTube for Python tutorial")
+            == "ran:youtube_play"
+        )
+        assert calls[-1] == (
+            "youtube_play",
+            {"query": "Python tutorial", "open_first": False},
+        )
+
+        assert (
+            moxa_brain._instant("t", "Search Next.js tutorial on YouTube and play it")
+            == "ran:youtube_play"
+        )
+        assert calls[-1] == (
+            "youtube_play",
+            {"query": "Next.js tutorial", "open_first": True},
+        )
+
+        # Pick Nth video or by title keywords
+        assert (
+            moxa_brain._instant("t", "Open the second video")
+            == "ran:chrome_click_item"
+        )
+        assert calls[-1] == (
+            "chrome_click_item",
+            {"index": 2, "target": "youtube"},
+        )
+
+        assert (
+            moxa_brain._instant("t", "Open the video about neural networks")
+            == "ran:chrome_click_item"
+        )
+        assert calls[-1] == (
+            "chrome_click_item",
+            {"query": "neural networks", "target": "youtube"},
+        )
+
+        # YouTube background playback controls
+        assert moxa_brain._instant("t", "Skip the ad") == "ran:youtube_control"
+        assert calls[-1] == ("youtube_control", {"action": "skip_ad"})
+        assert moxa_brain._instant("t", "Pause the video") == "ran:youtube_control"
+        assert calls[-1] == ("youtube_control", {"action": "pause"})
+        assert moxa_brain._instant("t", "Next video") == "ran:youtube_control"
+        assert calls[-1] == ("youtube_control", {"action": "next"})
+
+        # Read/summarize active Chrome tab via _prefetch
+        calls.clear()
+        assert (
+            moxa_brain._prefetch("c5", "What videos are on YouTube?")
+            == "ran:chrome_read_tab"
+        )
+        assert calls[-1] == ("chrome_read_tab", {"target": "youtube"})
+
     def test_moxa_brain_wake_and_instant_commands(self) -> None:
         from moxa_persona.server import moxa_brain
 

@@ -1199,32 +1199,34 @@ export function MoxaPage() {
       return Math.sqrt(s / buf.length);
     };
 
+    const stepVad = (t: number, micLevel: number) => {
+      if (phaseRef.current !== 'listening' || !recorderRef.current) return;
+      const v = vadRef.current;
+      const thr = Math.max(THRESHOLDS[settingsRef.current.sensitivity - 1] ?? 0.018, v.floor * 3);
+      if (!v.speech) v.floor = v.floor * 0.98 + Math.min(micLevel, 0.05) * 0.02;
+      if (micLevel > thr) {
+        v.belowSince = 0;
+        if (!v.aboveSince) v.aboveSince = t;
+        if (!v.speech && t - v.aboveSince > ONSET_MS) {
+          v.speech = true;
+          v.speechStart = t;
+        }
+      } else {
+        v.aboveSince = 0;
+        if (!v.belowSince) v.belowSince = t;
+      }
+      if (v.speech && ((v.belowSince && t - v.belowSince > settingsRef.current.pauseMs) || t - v.speechStart > MAX_UTTERANCE_MS)) {
+        void finishUtterance();
+      } else if (!v.speech && t - v.recStart > IDLE_RECORDER_RESET_MS) {
+        void stopRecorder().then(() => phaseRef.current === 'listening' && startRecorder());
+      }
+    };
+
     const frame = (t: number) => {
       raf = requestAnimationFrame(frame);
       const p = phaseRef.current;
       const micLevel = rms(micAnalyserRef.current);
-
-      if (p === 'listening' && recorderRef.current) {
-        const v = vadRef.current;
-        const thr = Math.max(THRESHOLDS[settingsRef.current.sensitivity - 1] ?? 0.018, v.floor * 3);
-        if (!v.speech) v.floor = v.floor * 0.98 + Math.min(micLevel, 0.05) * 0.02;
-        if (micLevel > thr) {
-          v.belowSince = 0;
-          if (!v.aboveSince) v.aboveSince = t;
-          if (!v.speech && t - v.aboveSince > ONSET_MS) {
-            v.speech = true;
-            v.speechStart = t;
-          }
-        } else {
-          v.aboveSince = 0;
-          if (!v.belowSince) v.belowSince = t;
-        }
-        if (v.speech && ((v.belowSince && t - v.belowSince > settingsRef.current.pauseMs) || t - v.speechStart > MAX_UTTERANCE_MS)) {
-          void finishUtterance();
-        } else if (!v.speech && t - v.recStart > IDLE_RECORDER_RESET_MS) {
-          void stopRecorder().then(() => phaseRef.current === 'listening' && startRecorder());
-        }
-      }
+      stepVad(t, micLevel);
 
       // Browser voices expose no audio stream, so animate a synthetic level.
       const speakingLevel = outAnalyserRef.current && sourceRef.current
@@ -1279,8 +1281,26 @@ export function MoxaPage() {
       drawSphere(g, mesh, c, size * 0.26, t, lvl, col);
     };
     raf = requestAnimationFrame(frame);
+    // Keep Whisper VAD listening even when the user switches to YouTube/Facebook/another app
+    // (Chrome pauses requestAnimationFrame on background tabs).
+    const bgVad = window.setInterval(() => {
+      if (document.hidden && phaseRef.current === 'listening' && recorderRef.current) {
+        stepVad(performance.now(), rms(micAnalyserRef.current));
+      }
+    }, 80);
+    const onVis = () => {
+      if (ctxRef.current?.state === 'suspended') {
+        void ctxRef.current.resume().catch(() => undefined);
+      }
+      if (streamRef.current && phaseRef.current === 'listening' && settingsRef.current.ears === 'browser' && !recogRef.current) {
+        startRecognitionRef.current();
+      }
+    };
+    document.addEventListener('visibilitychange', onVis);
     return () => {
       cancelAnimationFrame(raf);
+      window.clearInterval(bgVad);
+      document.removeEventListener('visibilitychange', onVis);
       orb?.dispose();
     };
   }, [finishUtterance, startRecorder, stopRecorder, settings.orb]);
