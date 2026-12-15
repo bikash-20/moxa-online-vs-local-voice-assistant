@@ -25,6 +25,8 @@ import os
 import re
 import shutil
 import subprocess
+import sys
+import tempfile
 import threading
 import time
 import webbrowser
@@ -45,7 +47,10 @@ logger = logging.getLogger(__name__)
 logging.getLogger("httpx").setLevel(logging.WARNING)
 
 LOCAL_URL = os.environ.get("OLLAMA_HOST", "http://localhost:11434").rstrip("/")
-VISION_MODEL = os.environ.get("ULTRON_VISION_MODEL", "qwen3.5:2b")
+VISION_MODEL = os.environ.get(
+    "ULTRON_VISION_MODEL",
+    os.environ.get("OMNIROUTE_LOCAL_FALLBACK", "llama3.2:3b"),
+)
 # Loading the model takes ~17-50 s; kept loaded it answers in ~5 s. It holds
 # ~2.7 GB of the GPU's 4 GB while loaded. ponytail: "-1" (always loaded) by
 # default; set ULTRON_VISION_KEEP=30m to free the GPU for games after 30 idle minutes.
@@ -317,8 +322,12 @@ def _scheduler() -> None:
 
 
 def _warm_vision() -> None:
-    """Load the local model now so the first screen read (and cloud fallback) is fast."""
+    """Load the local fallback model if installed so first local reply is fast."""
     try:
+        tags = httpx.get(f"{LOCAL_URL}/api/tags", timeout=5).json()
+        installed = {m.get("name", "") for m in tags.get("models", [])}
+        if VISION_MODEL not in installed:
+            return
         httpx.post(
             f"{LOCAL_URL}/api/generate",
             json={
@@ -332,7 +341,7 @@ def _warm_vision() -> None:
             timeout=180,
         )
     except Exception as exc:
-        logger.warning("Couldn't preload %s: %s", VISION_MODEL, exc)
+        logger.debug("Couldn't preload %s: %s", VISION_MODEL, exc)
 
 
 def start() -> None:
@@ -399,9 +408,17 @@ def calendar_events(day: str | None = "today", days: int = 1) -> list[dict[str, 
 
 
 def read_screen(question: str) -> str:
-    from PIL import ImageGrab
+    from PIL import Image, ImageGrab
 
-    img = ImageGrab.grab()
+    if sys.platform == "darwin":
+        tmp = Path(tempfile.mkstemp(suffix=".jpg")[1])
+        try:
+            subprocess.run(["screencapture", "-x", "-t", "jpg", str(tmp)], check=True)
+            img = Image.open(tmp).copy()
+        finally:
+            tmp.unlink(missing_ok=True)
+    else:
+        img = ImageGrab.grab()
     # ponytail: 896 px reads ~5 s warm on a GTX 1650 (1280 px: ~9 s); first use adds model load time.
     img.thumbnail((896, 896))
     buf = io.BytesIO()
@@ -547,6 +564,15 @@ def _show(p: Path) -> str:
 
 
 def _clipboard() -> str:
+    if sys.platform == "darwin":
+        r = subprocess.run(["pbpaste"], capture_output=True, text=True, timeout=5)
+        return (r.stdout or "").strip()
+    if sys.platform != "win32":
+        for cmd in (["wl-paste"], ["xclip", "-o", "-selection", "clipboard"]):
+            if shutil.which(cmd[0]):
+                r = subprocess.run(cmd, capture_output=True, text=True, timeout=5)
+                return (r.stdout or "").strip()
+        return ""
     r = subprocess.run(
         [
             "powershell",
@@ -561,6 +587,70 @@ def _clipboard() -> str:
         creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
     )
     return (r.stdout or "").strip()
+
+
+def _open_file_os(path: str) -> None:
+    if sys.platform == "darwin":
+        subprocess.Popen(["open", path])
+    elif sys.platform == "win32":
+        os.startfile(path)  # noqa: S606
+    else:
+        subprocess.Popen(["xdg-open", path])
+
+
+def _mac_media_control(action: str, level: int = 0) -> str:
+    if action == "set_volume":
+        subprocess.run(
+            ["osascript", "-e", f"set volume output volume {level}"],
+            capture_output=True,
+            timeout=5,
+        )
+        return f"Volume set to {level}%."
+    if action == "volume_up":
+        subprocess.run(
+            [
+                "osascript",
+                "-e",
+                "set volume output volume ((output volume of (get volume settings)) + 10)",
+            ],
+            capture_output=True,
+            timeout=5,
+        )
+        return "Volume up 10%."
+    if action == "volume_down":
+        subprocess.run(
+            [
+                "osascript",
+                "-e",
+                "set volume output volume ((output volume of (get volume settings)) - 10)",
+            ],
+            capture_output=True,
+            timeout=5,
+        )
+        return "Volume down 10%."
+    if action == "mute":
+        subprocess.run(
+            [
+                "osascript",
+                "-e",
+                "set volume output muted (not (output muted of (get volume settings)))",
+            ],
+            capture_output=True,
+            timeout=5,
+        )
+        return "Toggled mute."
+    script_map = {
+        "play_pause": 'if application "Spotify" is running then tell application "Spotify" to playpause else if application "Music" is running then tell application "Music" to playpause',
+        "next": 'if application "Spotify" is running then tell application "Spotify" to next track else if application "Music" is running then tell application "Music" to next track',
+        "previous": 'if application "Spotify" is running then tell application "Spotify" to previous track else if application "Music" is running then tell application "Music" to previous track',
+        "stop": 'if application "Spotify" is running then tell application "Spotify" to pause else if application "Music" is running then tell application "Music" to stop',
+    }
+    if action in script_map:
+        subprocess.run(
+            ["osascript", "-e", script_map[action]], capture_output=True, timeout=5
+        )
+        return f"Done: {action.replace('_', ' ')}."
+    return f"Unknown media action {action}."
 
 
 # -- dispatcher ------------------------------------------------------------------------
@@ -711,6 +801,9 @@ def run(name: str, args: dict[str, Any], said: str) -> Any:
 
     if name == "media_control":
         action = str(args.get("action", "")).lower().replace(" ", "_").replace("-", "_")
+        if sys.platform == "darwin":
+            level = max(0, min(int(args.get("level") or 0), 100))
+            return _mac_media_control(action, level)
         if action == "set_volume":
             level = max(0, min(int(args.get("level") or 0), 100))
             _tap(_VK["volume_down"], 50)  # to 0, then up in 2% steps
@@ -726,6 +819,16 @@ def run(name: str, args: dict[str, Any], said: str) -> Any:
 
     if name == "set_brightness":
         level = max(0, min(int(args.get("level") or 0), 100))
+        if sys.platform == "darwin":
+            if shutil.which("brightness"):
+                r = subprocess.run(
+                    ["brightness", f"{level / 100:.2f}"],
+                    capture_output=True,
+                    timeout=5,
+                )
+                if r.returncode == 0:
+                    return f"Brightness set to {level}%."
+            return "Brightness control on macOS requires the 'brightness' CLI or Control Center."
         r = subprocess.run(
             [
                 "powershell",
@@ -794,7 +897,7 @@ def run(name: str, args: dict[str, Any], said: str) -> Any:
                 "action": "open_file",
                 "args": {"path": str(p)},
             }
-        os.startfile(str(p))  # noqa: S606 -- a non-executable file the user searched for
+        _open_file_os(str(p))
         return f"Opened {p.name}."
 
     if name == "read_clipboard":
@@ -804,6 +907,9 @@ def run(name: str, args: dict[str, Any], said: str) -> Any:
         return _untrusted("the clipboard", text or "(the clipboard has no text)")
 
     if name == "lock_pc":
+        if sys.platform == "darwin":
+            subprocess.Popen(["pmset", "displaysleepnow"])
+            return "Mac locked."
         ctypes.windll.user32.LockWorkStation()
         return "PC locked."
 
@@ -828,7 +934,7 @@ def run(name: str, args: dict[str, Any], said: str) -> Any:
 def execute(action: str, args: dict[str, Any]) -> str:
     """Run an action the user approved."""
     if action == "open_file":
-        os.startfile(args["path"])  # noqa: S606 -- approved by the user
+        _open_file_os(args["path"])
         return f"Opened {Path(args['path']).name}."
     if action == "move_file":
         src = Path(args["path"])
@@ -838,6 +944,22 @@ def execute(action: str, args: dict[str, Any]) -> str:
         shutil.move(str(src), str(dest))
         return f"Moved {src.name} to {args['to']}."
     if action == "power":
+        if sys.platform == "darwin":
+            mac_cmd = {
+                "sleep": ["pmset", "sleepnow"],
+                "restart": ["osascript", "-e", 'tell app "System Events" to restart'],
+                "shut down": [
+                    "osascript",
+                    "-e",
+                    'tell app "System Events" to shut down',
+                ],
+            }[args["action"]]
+            subprocess.Popen(mac_cmd)
+            return (
+                f"Okay, {args['action']} now."
+                if args["action"] != "sleep"
+                else "Going to sleep."
+            )
         cmd = {
             "sleep": ["rundll32.exe", "powrprof.dll,SetSuspendState", "0,1,0"],
             "restart": ["shutdown", "/r", "/t", "5"],

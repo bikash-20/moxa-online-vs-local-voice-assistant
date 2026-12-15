@@ -87,6 +87,19 @@ def _db() -> sqlite3.Connection:
 
 def _foreground_app() -> str | None:
     """Friendly name of the foreground app, or None if idle/locked/unknown."""
+    if sys.platform == "darwin":
+        try:
+            from AppKit import NSWorkspace  # type: ignore[import-not-found]
+
+            app = NSWorkspace.sharedWorkspace().frontmostApplication()
+            name = app.localizedName() if app is not None else None
+            return str(name) if name else None
+        except Exception:
+            return None
+
+    if sys.platform != "win32":
+        return None
+
     import ctypes
     import ctypes.wintypes as w
 
@@ -135,13 +148,13 @@ def _loop() -> None:
 
 
 def start() -> None:
-    """Start the background sampler once (Windows only)."""
+    """Start the background sampler once (Windows and macOS)."""
     global _started
     with _lock:
-        if _started or sys.platform != "win32":
+        if _started or sys.platform not in ("win32", "darwin"):
             return
         _started = True
-    threading.Thread(target=_loop, name="ultron-app-tracker", daemon=True).start()
+    threading.Thread(target=_loop, name="moxa-app-tracker", daemon=True).start()
 
 
 def usage(day: str = "today", top: int = 10) -> dict[str, Any]:

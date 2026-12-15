@@ -1,11 +1,24 @@
-"""Voice input/output helpers for the interactive chat session."""
+"""Voice input/output helpers for Moxa's interactive chat session.
+
+Supports:
+- Strict male-voice local TTS on Apple Silicon MLX Qwen3-TTS (``Ryan``, ``Aiden``,
+  ``Dylan``, ``Eric``, ``Uncle_Fu``) via native gapless streaming into the 48 kHz
+  stereo ``ContinuousAudioPlayer`` (zero first-line cutoff, zero PortAudio crackle).
+- Automatic CPU-local Kokoro fallback with male voices (``bm_daniel``, ``am_michael``,
+  ``bm_george``, ``bm_lewis``, ``bm_fable``, ``am_adam``, ``am_fenrir``).
+- Automatic Markdown / code / URL speech normalization so replies sound natural.
+- TTY ``stdin`` flushing after playback so stray keypresses never auto-interrupt.
+"""
 
 from __future__ import annotations
 
 import logging
+import os
 import queue
 import re
+import sys
 import threading
+from datetime import datetime
 from typing import Any, Optional
 
 from rich.markup import escape
@@ -14,21 +27,30 @@ logger = logging.getLogger(__name__)
 
 VOICE_EXIT = object()
 
-# Replies are spoken sentence by sentence so playback can start after the
-# first chunk is synthesized instead of after the whole reply. Fragments
-# shorter than this are merged into the next one ("Sim, senhor." alone would
-# add a pause for little gain).
 _SENTENCE_BREAK = re.compile(r"(?<=[.!?…])\s+")
 _MIN_SPEECH_CHUNK_CHARS = 20
 
 # Only local backends are warmed up with a real synthesis: for API backends
 # it would be a billed request the user never asked for.
-_LOCAL_TTS_BACKENDS = frozenset({"kokoro"})
+_LOCAL_TTS_BACKENDS = frozenset({"kokoro", "mlx_tts"})
+
+# Strictly male voices permitted by Moxa's /voice selector.
+ALLOWED_MALE_VOICES: dict[str, tuple[str, ...]] = {
+    "mlx_tts": ("Ryan", "Aiden", "Dylan", "Eric", "Uncle_Fu"),
+    "kokoro": (
+        "bm_daniel",
+        "am_michael",
+        "bm_george",
+        "bm_lewis",
+        "bm_fable",
+        "am_adam",
+        "am_fenrir",
+    ),
+    "openai_tts": ("onyx", "echo", "ash"),
+}
 
 # Backend selection is shared with the API server and lives in
-# ultron.speech._tts_discovery. Importing that at module level would pull
-# the whole speech stack -- numpy included -- into every `ultron` invocation,
-# which tests/cli/test_cli.py guards against, so these aliases resolve lazily.
+# ultron.speech._tts_discovery. Keep lazy to avoid pulling numpy into bare CLI.
 _LAZY_TTS_NAMES = {
     "_TTS_BACKEND_ORDER": "TTS_BACKEND_ORDER",
     "_BACKEND_DEFAULT_VOICE": "BACKEND_DEFAULT_VOICE",
@@ -52,6 +74,78 @@ def _terminal_safe_text(value: object) -> str:
     return escape(printable)
 
 
+def _flush_tty_stdin() -> None:
+    """Discard any buffered keypresses that arrived while Moxa was speaking."""
+    try:
+        if sys.stdin is None or not sys.stdin.isatty():
+            return
+        import termios
+
+        termios.tcflush(sys.stdin.fileno(), termios.TCIFLUSH)
+    except Exception:
+        pass
+
+
+def local_time_greeting() -> str:
+    """Return a concise male-voiced Moxa startup greeting matching local time."""
+    hour = datetime.now().hour
+    if 5 <= hour < 12:
+        salutation = "Good morning"
+    elif 12 <= hour < 17:
+        salutation = "Good afternoon"
+    else:
+        salutation = "Good evening"
+    return f"{salutation}. Moxa is online and ready."
+
+
+def _normalize_if_markup(text: str) -> str:
+    """Normalize Markdown/code/URLs while preserving plain sentences verbatim."""
+    markers = ("`", "*", "#", "[", "http://", "https://", "```")
+    if not text or not any(tok in text for tok in markers):
+        return text
+    from ultron.speech._text_normalize import normalize_for_speech
+
+    return normalize_for_speech(text) or text
+
+
+def persist_speech_setting(key: str, value: str | float, config: Any = None) -> bool:
+    """Persist a ``[speech]`` setting in Moxa's active ``config.toml``."""
+    from ultron.core.paths import get_config_path
+
+    cfg_path = getattr(config, "_config_path", None) or get_config_path()
+    try:
+        if not cfg_path.exists():
+            return False
+        raw = cfg_path.read_text(encoding="utf-8")
+        formatted = f'"{value}"' if isinstance(value, str) else f"{value:g}"
+        lines = raw.splitlines()
+        in_speech = False
+        speech_idx = None
+        for idx, line in enumerate(lines):
+            stripped = line.strip()
+            if stripped.startswith("[") and stripped.endswith("]"):
+                if in_speech:
+                    lines.insert(idx, f"{key} = {formatted}")
+                    cfg_path.write_text("\n".join(lines) + "\n", encoding="utf-8")
+                    return True
+                in_speech = stripped == "[speech]"
+                if in_speech:
+                    speech_idx = idx
+                continue
+            if in_speech and stripped.split("=")[0].strip() == key:
+                lines[idx] = f"{key} = {formatted}"
+                cfg_path.write_text("\n".join(lines) + "\n", encoding="utf-8")
+                return True
+        if in_speech and speech_idx is not None:
+            lines.append(f"{key} = {formatted}")
+        else:
+            lines.extend(["", "[speech]", f"{key} = {formatted}"])
+        cfg_path.write_text("\n".join(lines) + "\n", encoding="utf-8")
+        return True
+    except OSError:
+        return False
+
+
 class VoiceSession:
     """Cache healthy speech backends for one interactive chat session."""
 
@@ -63,8 +157,6 @@ class VoiceSession:
         self._tts_attempted: set[str] = set()
         self._voice_prefs: tuple[str, str, float] | None = None
         self._voice_warned: set[str] = set()
-        # Held while a backend is resolved or warmed up, so a turn that starts
-        # mid warm-up waits for the loaded model instead of loading a second copy.
         self._stt_lock = threading.RLock()
         self._tts_lock = threading.RLock()
         self._synthesis_lock = threading.Lock()
@@ -90,29 +182,34 @@ class VoiceSession:
         finally:
             self._synthesis_lock.release()
 
-    def warm_up(self) -> None:
-        """Load the STT and TTS models in a background thread.
+    def warm_up(self, *, include_stt: bool = False) -> None:
+        """Load the local TTS (and optionally STT) model in a background thread."""
+        threading.Thread(
+            target=self._warm_up,
+            kwargs={"include_stt": include_stt},
+            name="voice-warmup",
+            daemon=True,
+        ).start()
 
-        Both load lazily on first use, which on CPU adds tens of seconds to
-        the first voice turn. Failures are only logged here; the real call
-        reports them to the user.
-        """
-        threading.Thread(target=self._warm_up, name="voice-warmup", daemon=True).start()
-
-    def _warm_up(self) -> None:
-        with self._stt_lock:
-            try:
-                ensure_model = getattr(self.get_stt_backend(), "_ensure_model", None)
-                if callable(ensure_model):
-                    ensure_model()
-            except Exception:
-                logger.debug("STT warm-up failed", exc_info=True)
+    def _warm_up(self, *, include_stt: bool = True) -> None:
+        if include_stt:
+            with self._stt_lock:
+                try:
+                    stt = self.get_stt_backend()
+                    ensure_model = getattr(stt, "_ensure_model", None)
+                    if callable(ensure_model):
+                        ensure_model()
+                except Exception:
+                    logger.debug("STT warm-up failed", exc_info=True)
         with self._tts_lock:
             try:
                 backend = self.get_tts_backend()
-                if getattr(backend, "backend_id", "") in _LOCAL_TTS_BACKENDS:
-                    # A short synthesis also loads the language pipeline and
-                    # voice tensor, not just the shared model.
+                backend_id = getattr(backend, "backend_id", "")
+                if backend_id == "mlx_tts":
+                    ensure_model = getattr(backend, "_ensure_model", None)
+                    if callable(ensure_model):
+                        ensure_model()
+                elif backend_id in _LOCAL_TTS_BACKENDS:
                     self._synthesize(backend, "Ok.", self.synth_kwargs_for(backend))
             except Exception:
                 logger.debug("TTS warm-up failed", exc_info=True)
@@ -146,7 +243,7 @@ class VoiceSession:
 
             preferred, _, _ = self.get_voice_preferences()
             self._tts_backend = get_tts_backend(
-                preferred, attempted=self._tts_attempted
+                preferred, attempted=self._tts_attempted, config=self._config
             )
             return self._tts_backend
 
@@ -168,14 +265,54 @@ class VoiceSession:
             self._voice_prefs = voice_preferences(config)
         return self._voice_prefs
 
-    def voice_for_backend(self, backend: Any, console: Any = None) -> tuple[str, float]:
-        """Return the voice ID valid for ``backend``, plus the configured speed.
+    def set_voice(
+        self,
+        voice_id: str,
+        *,
+        backend: str | None = None,
+        speed: float | None = None,
+        persist: bool = True,
+    ) -> tuple[str, str, float]:
+        """Switch Moxa's active male voice (strictly rejects female voices)."""
+        cur_backend, cur_voice, cur_speed = self.get_voice_preferences()
+        new_backend = (backend or cur_backend).strip().lower()
+        new_speed = cur_speed if speed is None else max(0.5, min(float(speed), 2.0))
+        candidate = voice_id.strip() if voice_id else cur_voice
 
-        Voice IDs are not portable across backends, so the configured
-        ``speech.voice_id`` is honored only when ``backend`` is the configured
-        ``speech.tts_backend``. Otherwise the fallback backend's own default is
-        used and the substitution is reported once per session.
-        """
+        # Auto-infer backend if caller passed a known male voice from another backend.
+        if backend is None and candidate:
+            low = candidate.lower()
+            for b_key, voices in ALLOWED_MALE_VOICES.items():
+                match = next((v for v in voices if v.lower() == low), None)
+                if match is not None:
+                    new_backend = b_key
+                    candidate = match
+                    break
+
+        allowed = ALLOWED_MALE_VOICES.get(new_backend)
+        if allowed and candidate:
+            match = next((v for v in allowed if v.lower() == candidate.lower()), None)
+            if match is None:
+                raise ValueError(
+                    f"Voice {candidate!r} is not accepted — Moxa uses male voices "
+                    f"only. Approved {new_backend} male voices: {', '.join(allowed)}."
+                )
+            candidate = match
+        elif allowed and not candidate:
+            candidate = allowed[0]
+
+        if new_backend != cur_backend:
+            self._tts_backend = None
+            self._tts_attempted.clear()
+        self._voice_prefs = (new_backend, candidate, new_speed)
+        if persist:
+            persist_speech_setting("tts_backend", new_backend, self._config)
+            persist_speech_setting("voice_id", candidate, self._config)
+            persist_speech_setting("voice_speed", new_speed, self._config)
+        return self._voice_prefs
+
+    def voice_for_backend(self, backend: Any, console: Any = None) -> tuple[str, float]:
+        """Return the voice ID valid for ``backend``, plus the configured speed."""
         want_backend, voice_id, speed = self.get_voice_preferences()
         active = getattr(backend, "backend_id", "") or ""
         if active == want_backend:
@@ -188,7 +325,7 @@ class VoiceSession:
             self._voice_warned.add(active)
             console.print(
                 f"[dim yellow]Voice: {want_backend!r} unavailable — using "
-                f"{active!r} with its default voice "
+                f"{active!r} with its male default voice "
                 f"({substitute or 'backend default'}).[/dim yellow]"
             )
         return substitute, speed
@@ -198,8 +335,101 @@ class VoiceSession:
         self._tts_backend = None
 
 
+def handle_voice_command(
+    raw: str, console: Any, session: VoiceSession | None
+) -> bool:
+    """Handle ``/voice ...`` slash commands inside ``moxa chat``."""
+    parts = raw.strip().split()
+    if not parts or parts[0].lower() != "/voice":
+        return False
+
+    if session is None:
+        console.print(
+            "[yellow]Voice mode is off. Restart with `moxa chat --voice`.[/yellow]"
+        )
+        return True
+
+    sub = parts[1].lower() if len(parts) > 1 else "status"
+    if sub in ("status", "info"):
+        backend, voice_id, speed = session.get_voice_preferences()
+        mode = os.environ.get("MOXA_VOICE_MODE", "auto")
+        console.print(
+            f"[cyan]Voice:[/cyan] backend=[bold]{backend}[/bold]  "
+            f"speaker=[bold]{voice_id}[/bold] (male-only)  "
+            f"speed=[bold]{speed:g}x[/bold]  mode=[bold]{mode}[/bold]"
+        )
+        return True
+
+    if sub in ("list", "voices"):
+        mlx_list = ", ".join(ALLOWED_MALE_VOICES["mlx_tts"])
+        kokoro_list = ", ".join(ALLOWED_MALE_VOICES["kokoro"])
+        console.print(
+            "[bold]Approved Moxa Male Voices:[/bold]\n"
+            f"  MLX Qwen3-TTS (local primary): {mlx_list}\n"
+            f"  Kokoro CPU (local fallback):   {kokoro_list}\n"
+            "  Use [cyan]/voice set Ryan[/cyan] or [cyan]/voice set bm_daniel[/cyan]."
+        )
+        return True
+
+    if sub == "set" and len(parts) >= 3:
+        target = parts[2]
+        try:
+            b, v, sp = session.set_voice(target)
+            console.print(
+                f"[green]Voice updated:[/green] {b} / [bold]{v}[/bold] ({sp:g}x)"
+            )
+        except ValueError as exc:
+            console.print(f"[red]{_terminal_safe_text(exc)}[/red]")
+        return True
+
+    if sub == "speed" and len(parts) >= 3:
+        try:
+            _, cur_voice, _ = session.get_voice_preferences()
+            b, v, sp = session.set_voice(cur_voice, speed=float(parts[2]))
+            console.print(
+                f"[green]Voice speed set to {sp:g}x[/green] ({b} / {v})"
+            )
+        except ValueError:
+            console.print("[red]Usage: /voice speed <0.5..2.0>[/red]")
+        return True
+
+    if sub == "backend" and len(parts) >= 3:
+        target_b = parts[2].lower()
+        if target_b not in ALLOWED_MALE_VOICES:
+            console.print(
+                f"[red]Unknown backend {target_b!r}. Choose mlx_tts or kokoro.[/red]"
+            )
+            return True
+        b, v, sp = session.set_voice(ALLOWED_MALE_VOICES[target_b][0], backend=target_b)
+        console.print(
+            f"[green]Voice backend switched:[/green] {b} / [bold]{v}[/bold] ({sp:g}x)"
+        )
+        return True
+
+    if sub == "mode" and len(parts) >= 3:
+        mode = parts[2].lower()
+        if mode not in ("auto", "online", "local"):
+            console.print("[red]Usage: /voice mode <auto|online|local>[/red]")
+            return True
+        os.environ["MOXA_VOICE_MODE"] = mode
+        console.print(f"[green]Moxa voice mode set to {mode}.[/green]")
+        return True
+
+    console.print(
+        "[bold]Voice commands:[/bold]\n"
+        "  /voice                  — show active male voice & backend\n"
+        "  /voice list             — list approved male voices\n"
+        "  /voice set <name>       — switch male voice (Ryan, Aiden, bm_daniel)\n"
+        "  /voice speed <0.5..2.0> — change speaking speed\n"
+        "  /voice backend <name>   — switch backend (mlx_tts or kokoro)\n"
+        "  /voice mode <mode>      — set auto, online, or local mode"
+    )
+    return True
+
+
 def read_voice_input(console: Any, session: VoiceSession) -> Optional[str] | object:
     """Accept a typed command/message, or record after an empty submission."""
+    _flush_tty_stdin()
     try:
         typed = input("You> [type, or press Enter to speak] ")
     except (EOFError, KeyboardInterrupt):
@@ -221,8 +451,7 @@ def record_voice(
         console.print(
             "[red]No speech-to-text backend available. "
             "Install the voice dependencies with: "
-            "pip install 'openjarvis[speech]', or configure a healthy "
-            "OpenAI/Deepgram backend.[/red]"
+            "uv sync --extra voice --extra desktop[/red]"
         )
         return VOICE_EXIT
 
@@ -232,10 +461,6 @@ def record_voice(
     except KeyboardInterrupt:
         return VOICE_EXIT
     except Exception as exc:
-        # PortAudio failures are regular Exceptions (and can surface as
-        # OSError), so report them without letting terminal control sequences
-        # through. SystemExit deliberately continues to propagate, while
-        # Ctrl-C maps to the chat loop's graceful-exit sentinel above.
         console.print(f"[red]Mic error: {_terminal_safe_text(exc)}[/red]")
         return VOICE_EXIT
 
@@ -255,26 +480,80 @@ def record_voice(
         return None
 
 
+def _speak_native_stream(
+    backend: Any,
+    text: str,
+    voice_id: str,
+    speed: float,
+    console: Any,
+    session: VoiceSession,
+) -> bool:
+    """Stream raw float32 PCM chunks directly into ``ContinuousAudioPlayer``."""
+    from ultron.speech.voice_io import ContinuousAudioPlayer
+
+    with session._synthesis_lock:
+        try:
+            gen = backend.synthesize_stream(text, voice_id=voice_id, speed=speed)
+            first_item = next(gen, None)
+        except Exception:
+            raise
+
+        if first_item is None:
+            return True
+
+        first_pcm, sr = first_item
+        try:
+            with ContinuousAudioPlayer(sample_rate=sr) as player:
+                player.write(first_pcm)
+                for pcm, _chunk_sr in gen:
+                    player.write(pcm)
+        except KeyboardInterrupt:
+            raise
+        except Exception as exc:
+            console.print(
+                "[dim yellow]Voice playback failed: "
+                f"{_terminal_safe_text(exc)}[/dim yellow]"
+            )
+        finally:
+            _flush_tty_stdin()
+    return True
+
+
 def speak(text: str, console: Any, session: VoiceSession | None = None) -> None:
     """Synthesize and play text, reusing a healthy backend for the session."""
     from ultron.speech.voice_io import play_wav
 
     active_session = session or VoiceSession()
 
-    # Resolved before the loop: a bad config value must surface as a config
-    # error, not be swallowed by the per-backend fallback handler below.
     try:
         active_session.get_voice_preferences()
     except Exception as exc:
         console.print(f"[red]Invalid speech config: {_terminal_safe_text(exc)}[/red]")
         return
 
-    chunks = _split_for_speech(text)
+    spoken_text = _normalize_if_markup(text)
+    chunks = _split_for_speech(spoken_text)
     while (backend := active_session.get_tts_backend()) is not None:
+        if callable(getattr(backend, "synthesize_stream", None)):
+            voice_id, speed = active_session.voice_for_backend(backend, console)
+            try:
+                _speak_native_stream(
+                    backend, spoken_text, voice_id, speed, console, active_session
+                )
+                return
+            except KeyboardInterrupt:
+                raise
+            except Exception as exc:
+                console.print(
+                    f"[dim yellow]Voice backend "
+                    f"{getattr(backend, 'backend_id', '?')!r} failed: "
+                    f"{_terminal_safe_text(exc)}[/dim yellow]"
+                )
+                active_session.discard_tts_backend()
+                continue
+
         try:
             synth_kwargs = active_session.synth_kwargs_for(backend, console)
-            # Only the first chunk decides whether this backend works; once it
-            # is playing, falling back would restart the reply from the top.
             first = active_session._synthesize(backend, chunks[0], synth_kwargs)
         except Exception as exc:
             console.print(
@@ -287,11 +566,12 @@ def speak(text: str, console: Any, session: VoiceSession | None = None) -> None:
         _play_pipelined(
             backend, first, chunks[1:], synth_kwargs, console, play_wav, active_session
         )
+        _flush_tty_stdin()
         return
 
     console.print(
-        "[dim yellow]No TTS backend available — install kokoro: "
-        "pip install kokoro[/dim yellow]"
+        "[dim yellow]No TTS backend available — install mlx-audio or kokoro"
+        "[/dim yellow]"
     )
 
 
@@ -318,11 +598,7 @@ def _play_pipelined(
     play_wav: Any,
     session: VoiceSession,
 ) -> None:
-    """Play ``first`` while prefetching at most one subsequent chunk.
-
-    Cancellation prevents further synthesis. An already-running synchronous
-    backend call may finish, so joining it on interruption is time-bounded.
-    """
+    """Play ``first`` while prefetching at most one subsequent chunk."""
     results: queue.Queue[Any] = queue.Queue(maxsize=1)
     stop = threading.Event()
     finished = threading.Event()
@@ -348,7 +624,6 @@ def _play_pipelined(
                     return
                 if stop.is_set():
                     return
-                # A slot is released only when the player consumes a result.
                 results.put(result)
         finally:
             finished.set()
@@ -395,4 +670,14 @@ def _play_pipelined(
             producer.join(timeout=0.25)
 
 
-__all__ = ["VOICE_EXIT", "VoiceSession", "read_voice_input", "record_voice", "speak"]
+__all__ = [
+    "ALLOWED_MALE_VOICES",
+    "VOICE_EXIT",
+    "VoiceSession",
+    "handle_voice_command",
+    "local_time_greeting",
+    "persist_speech_setting",
+    "read_voice_input",
+    "record_voice",
+    "speak",
+]

@@ -16,14 +16,14 @@ import { OrbParams, demoFrame, resolveOrbState, splitStatusFrames, type Effort, 
  * neural orb (WebGL, lib/neuralOrb.ts), with the classic canvas web as fallback.
  */
 
-const REPO = 'github.com/codeWithNitish01/OpenUltron';
+const REPO = 'github.com/bikash-20/moxa-online-vs-local-voice-assistant';
 
 type Phase = 'idle' | 'listening' | 'thinking' | 'speaking';
 type Look = 'orb' | 'humanoid';
 type Line = { role: 'user' | 'ultron' | 'system'; text: string; meta?: string };
 
 const ACCENTS = {
-  ultron: { label: 'Ultron red', c: '#ff2a1f' },
+  ultron: { label: 'Moxa red', c: '#ff2a1f' },
   neon: { label: 'Neon blue', c: '#2f9bff' },
   arc: { label: 'Arc cyan', c: '#3ee6ff' },
   crimson: { label: 'Crimson', c: '#ff4d5e' },
@@ -33,47 +33,58 @@ const ACCENTS = {
 } as const;
 type Accent = keyof typeof ACCENTS;
 
-const KOKORO_VOICES = [
-  ['bm_george', 'George — British male'],
-  ['bm_lewis', 'Lewis — British male'],
-  ['bf_emma', 'Emma — British female'],
-  ['bf_isabella', 'Isabella — British female'],
-  ['am_adam', 'Adam — American male'],
-  ['am_michael', 'Michael — American male'],
-  ['af_heart', 'Heart — American female'],
-  ['af_bella', 'Bella — American female'],
+// Strictly male local voices (no female voices accepted in Moxa).
+const MLX_MALE_VOICES = [
+  ['Ryan', 'Ryan — Deep natural male (Apple Silicon MLX)'],
+  ['Aiden', 'Aiden — Warm American male (Apple Silicon MLX)'],
+  ['Dylan', 'Dylan — Smooth male (Apple Silicon MLX)'],
+  ['Eric', 'Eric — Clear male (Apple Silicon MLX)'],
 ] as const;
+
+const KOKORO_VOICES = [
+  ['bm_daniel', 'Daniel — British male (Kokoro CPU)'],
+  ['am_michael', 'Michael — American male (Kokoro CPU)'],
+  ['bm_george', 'George — British male (Kokoro CPU)'],
+  ['bm_lewis', 'Lewis — British male (Kokoro CPU)'],
+  ['bm_fable', 'Fable — British male (Kokoro CPU)'],
+  ['am_adam', 'Adam — American male (Kokoro CPU)'],
+  ['am_fenrir', 'Fenrir — Deep male (Kokoro CPU)'],
+] as const;
+
+const FEMALE_VOICE_NAME = /\b(samantha|victoria|karen|moira|tessa|veena|siri.*female|zira|jenny|aria|emma|sonia|libby|hazel|susan|heera|kalpana|catherine|martha|kathy|princess|vicki|allison|ava|nicky|fiona|kate|serena|vivian|bella|nicole|sarah|sky|heart|isabella|nova|shimmer)\b/i;
 
 type Settings = {
   accent: Accent;
   ears: 'browser' | 'whisper'; // browser = Edge/Chrome cloud recognition, live + fast
   lang: 'en-IN' | 'en-GB' | 'en-US' | 'hi-IN';
-  engine: 'ultron' | 'browser' | 'kokoro';
-  browserVoice: string; // '' = best British voice available
+  engine: 'moxa-auto' | 'moxa-local' | 'kokoro' | 'browser';
+  localVoice: string; // Apple Silicon MLX male voice
+  browserVoice: string; // '' = best male voice available
   kokoroVoice: string;
   rate: number;
-  model: 'ultron-free' | 'qwen3.5:2b';
+  model: 'ultron-free' | 'llama3.2:3b';
   replyStyle: 'short' | 'detailed';
   callMe: string;
-  creator: string; // used only on this PC, never sent to the cloud model
+  creator: string; // used only on this machine, never sent to the cloud model
   wakeWord: boolean;
   sensitivity: number; // 1 (noisy room) .. 5 (quiet room)
   pauseMs: number; // silence that ends your sentence
-  bargeIn: boolean; // talking while Ultron speaks interrupts it
+  bargeIn: boolean; // talking while Moxa speaks interrupts it
   orb: 'neural' | 'classic'; // neural = v3 particle orb (WebGL), classic = filament web
 };
 
 const DEFAULTS: Settings = {
   accent: 'ultron',
   ears: 'browser',
-  lang: 'en-IN',
-  engine: 'ultron',
+  lang: 'en-US',
+  engine: 'moxa-auto',
+  localVoice: 'Ryan',
   browserVoice: '',
-  kokoroVoice: 'bm_george',
-  rate: 1.05,
+  kokoroVoice: 'bm_daniel',
+  rate: 1.0,
   model: 'ultron-free',
   replyStyle: 'short',
-  callMe: 'sir',
+  callMe: '',
   creator: '',
   wakeWord: false,
   sensitivity: 3,
@@ -82,15 +93,15 @@ const DEFAULTS: Settings = {
   orb: 'neural',
 };
 
-const LOCAL_MODEL = 'qwen3.5:2b';
+const LOCAL_MODEL = 'llama3.2:3b';
 const ONSET_MS = 120;
 const MAX_UTTERANCE_MS = 20000;
 const IDLE_RECORDER_RESET_MS = 12000;
 const HISTORY_LIMIT = 12;
 const FOLLOW_UP_MS = 30000; // wake word needed again after 30 s of quiet
-// Saying just one of these while Ultron talks stops it, with no reply.
+// Saying just one of these while Moxa talks stops it, with no reply.
 const LEARN_VOICE = /\b(learn|train on|record|set up|remember) my voice\b/i;
-const STOP_WORDS = /^\s*(ok(ay)?\s+)?((ultron|ultron)\s+)?(stop|wait|hold on|enough|shut up|quiet|ruko|bas|chup)\b[\s.!,]*(ultron|ultron|please)?[\s.!]*$/i;
+const STOP_WORDS = /^\s*(ok(ay)?\s+)?((moxa|moksha|ultron)\s+)?(stop|wait|hold on|enough|shut up|quiet|ruko|bas|chup)\b[\s.!,]*(moxa|ultron|please)?[\s.!]*$/i;
 const THRESHOLDS = [0.035, 0.026, 0.018, 0.012, 0.008];
 
 type Ring = { buf: Float32Array; pos: number; rate: number; stop: () => void };
@@ -121,11 +132,13 @@ async function isOwnerVoice(ring: Ring, from: number, to: number): Promise<boole
 
 function loadSettings(): Settings {
   try {
-    const saved = JSON.parse(localStorage.getItem('ultron.settings') || '{}');
-    // Ultron -> Ultron: move old saved settings onto Ultron's voice and colour once.
-    if (saved.ultron !== 2) Object.assign(saved, { ultron: 2, engine: 'ultron', accent: 'ultron' });
-    // An older build saved the humanoid as an orb style; it is a separate look now.
+    const saved = JSON.parse(localStorage.getItem('moxa.settings') || '{}');
+    if (saved.moxa !== 1) Object.assign(saved, { moxa: 1, engine: 'moxa-auto', accent: 'ultron' });
     if (saved.orb !== 'neural' && saved.orb !== 'classic') delete saved.orb;
+    if (saved.model !== 'ultron-free' && saved.model !== LOCAL_MODEL) saved.model = 'ultron-free';
+    if (!['moxa-auto', 'moxa-local', 'kokoro', 'browser'].includes(saved.engine)) saved.engine = 'moxa-auto';
+    if (!KOKORO_VOICES.some(([id]) => id === saved.kokoroVoice)) saved.kokoroVoice = 'bm_daniel';
+    if (!MLX_MALE_VOICES.some(([id]) => id === saved.localVoice)) saved.localVoice = 'Ryan';
     return { ...DEFAULTS, ...saved };
   } catch {
     return DEFAULTS;
@@ -142,9 +155,9 @@ function systemPrompt(s: Settings): string {
       ? 'Reply in simple spoken Hindi written in Devanagari script (keep English tech words in Latin letters).'
       : 'Always reply in English, even if the user mixes in Hindi words.';
   return (
-    'Your name is Ultron: a calm, confident, precise and highly capable personal AI assistant. You are speaking out loud. ' +
-    'Never call yourself Nemotron, Qwen, Gemma or any model name, and never mention NVIDIA, Google or who trained you. ' +
-    'If asked who you are or who made you, say exactly: I am Ultron, an Artificial Intelligence created by your creator. ' +
+    'Your name is Moxa: a calm, confident, precise and highly capable personal AI voice assistant. You are speaking out loud. ' +
+    'Never call yourself Nemotron, Qwen, Llama, Gemma or any model name, and never mention NVIDIA, Meta, Google or who trained you. ' +
+    'If asked who you are or who made you, say: I am Moxa, your personal voice assistant running in online and local offline mode. ' +
     'Speech-to-text can mishear; if a request looks garbled, briefly ask the user to repeat it. ' +
     `${language} ${length} Never use markdown, lists, code blocks or emoji. ` +
     (s.callMe ? `Address the user as "${s.callMe}" occasionally. ` : '') +
@@ -156,13 +169,10 @@ function cleanForSpeech(text: string, creator = ''): string {
   const by = creator ? `created by ${creator}` : 'created by my creator';
   return text
     .replace(/<think>[\s\S]*?(<\/think>|$)/g, '')
-    // ponytail: Nemotron ignores persona prompts (verified against NVIDIA's API
-    // directly), so rename it in the output. Swap models if this ever leaks.
-    .replace(/\b(a |an )?(large )?language model (called |named )?Nemotron\b/gi, 'Ultron')
-    .replace(/\bNemotron\b/gi, 'Ultron')
+    .replace(/\b(a |an )?(large )?language model (called |named )?Nemotron\b/gi, 'Moxa')
+    .replace(/\bNemotron\b/gi, 'Moxa')
     .replace(/\b(a |an )?(large )?language model\b/gi, 'an Artificial Intelligence')
     .replace(/\b(trained|created|made|developed|built) by (the )?(researchers |team )?(from |at )?NVIDIA( researchers| team)?/gi, by)
-    // Creator name is applied here, on this PC only; the cloud model never sees it.
     .replace(/\b(created |made |built )?by (your|my|the user's) creator\b/gi, by)
     .replace(/\bbuilt on Ultron\b/gi, by)
     .replace(/[*_#`>~]/g, '')
@@ -206,28 +216,50 @@ async function* streamTokens(url: string, body: object, signal: AbortSignal, hea
   }
 }
 
-/** Ultron's voice from the local server (deep neural voice + metallic effect). */
-async function ultronSpeech(text: string, signal?: AbortSignal): Promise<Blob> {
-  const r = await fetch('/v1/ultron/speak', {
+/** Moxa's strictly-male voice from the local server (Online Edge male -> Local MLX/Kokoro male fallback). */
+async function moxaSpeech(
+  text: string,
+  opts: { offline?: boolean; voice?: string; speed?: number; signal?: AbortSignal } = {},
+): Promise<{ blob: Blob; backend: string; voice: string }> {
+  const r = await fetch('/v1/moxa/speak', {
     method: 'POST',
     headers: authHeaders({ 'Content-Type': 'application/json' }),
-    body: JSON.stringify({ text: text.slice(0, 1500) }),
-    signal,
+    body: JSON.stringify({
+      text: text.slice(0, 1500),
+      offline: Boolean(opts.offline),
+      voice: opts.voice || '',
+      speed: opts.speed ?? 1.0,
+    }),
+    signal: opts.signal,
   });
   if (!r.ok) throw new Error(`voice ${r.status}`);
-  return r.blob();
+  return {
+    blob: await r.blob(),
+    backend: r.headers.get('X-Moxa-Voice-Backend') || '',
+    voice: r.headers.get('X-Moxa-Voice-Id') || '',
+  };
+}
+
+function maleBrowserVoices(voices: SpeechSynthesisVoice[]): SpeechSynthesisVoice[] {
+  const en = voices.filter((v) => /^en/i.test(v.lang) && !FEMALE_VOICE_NAME.test(v.name));
+  const explicitMale = en.filter((v) =>
+    /\b(daniel|alex|ryan|thomas|christopher|guy|eric|andrew|brian|george|oliver|rishi|aaron|arthur|gordon|fred|ralph|reed|rocko|eddy|grandpa|male|david|mark|james)\b/i.test(
+      v.name,
+    ),
+  );
+  return explicitMale.length ? explicitMale : en;
 }
 
 function pickBrowserVoice(name: string): SpeechSynthesisVoice | undefined {
-  const voices = speechSynthesis.getVoices();
-  if (name) return voices.find((v) => v.name === name);
-  // Edge ships natural neural voices; prefer a British male, then any en-GB.
+  const male = maleBrowserVoices(speechSynthesis.getVoices());
+  if (name) {
+    const exact = male.find((v) => v.name === name);
+    if (exact) return exact;
+  }
   return (
-    voices.find((v) => /Ryan.*Natural|Thomas.*Natural/i.test(v.name)) ||
-    voices.find((v) => /en-GB/i.test(v.lang) && /Natural/i.test(v.name)) ||
-    voices.find((v) => /George|Ryan/i.test(v.name)) ||
-    voices.find((v) => /en-GB/i.test(v.lang)) ||
-    voices.find((v) => /^en/i.test(v.lang))
+    male.find((v) => /Daniel|Ryan.*Natural|Thomas.*Natural|Christopher.*Natural|Alex/i.test(v.name)) ||
+    male.find((v) => /George|Guy|Eric|Andrew|Arthur|Oliver/i.test(v.name)) ||
+    male[0]
   );
 }
 
@@ -238,13 +270,23 @@ export function UltronPage() {
   settingsRef.current = settings;
   const [showSettings, setShowSettings] = useState(false);
   // First run: the setup tour (step VOICE records the owner's voice). null = closed.
-  const [tour, setTour] = useState<number | null>(() => (localStorage.getItem('ultron.toured') ? null : 0));
+  const [tour, setTour] = useState<number | null>(() => (localStorage.getItem('moxa.toured') ? null : 0));
   const tourRef = useRef(tour);
   const voiceSetupSeen = useRef(-1); // -1: not polled yet
   tourRef.current = tour;
   const closeTour = useCallback(() => {
-    localStorage.setItem('ultron.toured', '1');
+    localStorage.setItem('moxa.toured', '1');
     setTour(null);
+  }, []);
+  const [activeVoiceMeta, setActiveVoiceMeta] = useState<string>('');
+  const [brainStatus, setBrainStatus] = useState<'online' | 'local_fallback' | ''>('');
+  useEffect(() => {
+    fetch('/v1/moxa/status', { headers: authHeaders() })
+      .then((r) => (r.ok ? r.json() : null))
+      .then((d) => {
+        if (d?.active_brain) setBrainStatus(d.active_brain);
+      })
+      .catch(() => undefined);
   }, []);
   type Action = { ts: number; channel: string; tool: string; args: string; result: string };
   const [actions, setActions] = useState<Action[] | null>(null);
@@ -317,7 +359,7 @@ export function UltronPage() {
     setSettings((s) => {
       const next = { ...s, ...patch };
       try {
-        localStorage.setItem('ultron.settings', JSON.stringify(next));
+        localStorage.setItem('moxa.settings', JSON.stringify(next));
       } catch {
         /* private mode: settings just don't persist */
       }
@@ -645,11 +687,10 @@ export function UltronPage() {
       if (LEARN_VOICE.test(text)) setTour(VOICE);
 
       historyRef.current.push({ role: 'user', content: text });
-      // A worked example pins the persona harder than the system prompt alone:
-      // Nemotron otherwise falls back to "I'm a model trained by NVIDIA".
+      // A worked example pins the persona harder than the system prompt alone.
       const persona = [
         { role: 'user', content: 'Who are you, and are you Nemotron or made by NVIDIA?' },
-        { role: 'assistant', content: `I am Ultron, ${s.callMe || 'sir'}, an Artificial Intelligence created by your creator.` },
+        { role: 'assistant', content: `I am Moxa${s.callMe ? `, ${s.callMe}` : ''}, your personal voice assistant.` },
       ];
       const messages = [{ role: 'system', content: systemPrompt(s) }, ...persona, ...historyRef.current.slice(-HISTORY_LIMIT)];
 
@@ -661,10 +702,29 @@ export function UltronPage() {
         if (!/[a-z0-9]/i.test(clean)) return;
         const audio =
           s.engine === 'kokoro'
-            ? synthesizeSpeech(clean, { voiceId: s.kokoroVoice, speed: s.rate, signal: abort.signal }).catch(() => null)
-            : s.engine === 'ultron'
-              ? ultronSpeech(clean, abort.signal).catch(() => null)
-              : null;
+            ? moxaSpeech(clean, { offline: true, voice: s.kokoroVoice, speed: s.rate, signal: abort.signal })
+                .then((res) => {
+                  if (res.backend) setActiveVoiceMeta(`${res.backend} · ${res.voice}`);
+                  return res.blob;
+                })
+                .catch(() =>
+                  synthesizeSpeech(clean, { voiceId: s.kokoroVoice, speed: s.rate, signal: abort.signal }).catch(() => null),
+                )
+            : s.engine === 'moxa-local'
+              ? moxaSpeech(clean, { offline: true, voice: s.localVoice, speed: s.rate, signal: abort.signal })
+                  .then((res) => {
+                    if (res.backend) setActiveVoiceMeta(`${res.backend} · ${res.voice}`);
+                    return res.blob;
+                  })
+                  .catch(() => null)
+              : s.engine === 'moxa-auto'
+                ? moxaSpeech(clean, { offline: false, speed: s.rate, signal: abort.signal })
+                    .then((res) => {
+                      if (res.backend) setActiveVoiceMeta(`${res.backend} · ${res.voice}`);
+                      return res.blob;
+                    })
+                    .catch(() => null)
+                : null;
         playing = playing.then(async () => {
           if (runId !== runIdRef.current) return;
           const blob = await audio;
@@ -680,10 +740,7 @@ export function UltronPage() {
         s.model === LOCAL_MODEL
           ? [['/v1/chat/completions', body, authHeaders()]]
           : [
-              // reasoning_effort none: Nemotron otherwise "thinks" silently first
-              // (~1.7s vs 0.6s to first word); every combo model accepts it.
               ['/omni/v1/chat/completions', { ...body, reasoning_effort: 'none' }, {}],
-              // ponytail: local fallback only if the cloud fails before the first token.
               ['/v1/chat/completions', { ...body, model: LOCAL_MODEL }, authHeaders()],
             ];
 
@@ -703,42 +760,43 @@ export function UltronPage() {
           pending = pending.slice(m[0].length);
         }
       };
-      // The brain adds live data, Gmail, PC control, memory and reminders,
-      // streamed so speech starts on the first sentence. If it fails before
-      // answering, we fall back to plain streaming chat below.
-      if (s.model !== LOCAL_MODEL) {
-        try {
-          const r = await fetch('/v1/ultron/reply/stream', {
-            method: 'POST',
-            headers: authHeaders({ 'Content-Type': 'application/json' }),
-            // events: status frames (effort, tool use) for the orb, mixed into the text
-            body: JSON.stringify({ conversation_id: 'voice', messages, events: true }),
-            signal: abort.signal,
-          });
-          if (!r.ok || !r.body) throw new Error(`brain ${r.status}`);
-          const reader = r.body.getReader();
-          const dec = new TextDecoder();
-          let partial = '';
-          const onEvent = (ev: OrbEvent) => {
-            if (runId !== runIdRef.current) return;
-            const o = orbRef.current;
-            if (ev.type === 'effort') o.effort = ev.level;
-            else if (ev.type === 'tool') o.tools = Math.max(0, o.tools + (ev.phase === 'start' ? 1 : -1));
-            else if (ev.type === 'error') orbBeat('errorAt');
-          };
-          for (;;) {
-            const { done, value } = await reader.read();
-            if (done) break;
-            const { text: chunk, events, rest } = splitStatusFrames(partial + dec.decode(value, { stream: true }));
-            partial = rest;
-            events.forEach(onEvent);
-            if (chunk) feed(chunk);
-          }
-        } catch {
+      // The Moxa brain streams cloud (OmniRoute) with automatic local Ollama
+      // (llama3.2:3b) fallback, or forced local when LOCAL_MODEL is selected.
+      try {
+        const r = await fetch('/v1/moxa/reply/stream', {
+          method: 'POST',
+          headers: authHeaders({ 'Content-Type': 'application/json' }),
+          body: JSON.stringify({
+            conversation_id: 'voice',
+            messages,
+            events: true,
+            offline: s.model === LOCAL_MODEL,
+          }),
+          signal: abort.signal,
+        });
+        if (!r.ok || !r.body) throw new Error(`brain ${r.status}`);
+        const reader = r.body.getReader();
+        const dec = new TextDecoder();
+        let partial = '';
+        const onEvent = (ev: OrbEvent) => {
           if (runId !== runIdRef.current) return;
-        } finally {
-          orbRef.current.tools = 0;
+          const o = orbRef.current;
+          if (ev.type === 'effort') o.effort = ev.level;
+          else if (ev.type === 'tool') o.tools = Math.max(0, o.tools + (ev.phase === 'start' ? 1 : -1));
+          else if (ev.type === 'error') orbBeat('errorAt');
+        };
+        for (;;) {
+          const { done, value } = await reader.read();
+          if (done) break;
+          const { text: chunk, events, rest } = splitStatusFrames(partial + dec.decode(value, { stream: true }));
+          partial = rest;
+          events.forEach(onEvent);
+          if (chunk) feed(chunk);
         }
+      } catch {
+        if (runId !== runIdRef.current) return;
+      } finally {
+        orbRef.current.tools = 0;
       }
       for (const [url, req, headers] of full ? [] : routes) {
         try {
@@ -785,10 +843,12 @@ export function UltronPage() {
       for (const part of shown.match(/[^.!?…।]+[.!?…।]*\s*/g) || [shown]) {
         if (runId !== runIdRef.current) return;
         if (s.engine !== 'browser') {
-          const blob = await (s.engine === 'ultron'
-            ? ultronSpeech(part)
-            : synthesizeSpeech(part, { voiceId: s.kokoroVoice, speed: s.rate })).catch(() => null);
-          if (blob) await playKokoro(blob, runId);
+          const res = await moxaSpeech(part, {
+            offline: s.engine !== 'moxa-auto',
+            voice: s.engine === 'kokoro' ? s.kokoroVoice : s.engine === 'moxa-local' ? s.localVoice : '',
+            speed: s.rate,
+          }).catch(() => null);
+          if (res?.blob) await playKokoro(res.blob, runId);
           else await playBrowser(part, runId);
         } else await playBrowser(part, runId);
       }
@@ -844,12 +904,9 @@ export function UltronPage() {
       // Whisper hallucinates short filler on near-silence; ignore it.
       if (said.length < 2 || /^(thank you\.?|you\.?|bye\.?|\.+)$/i.test(said)) return ignore('sounded like noise');
       if (settingsRef.current.wakeWord) {
-        // ponytail: fuzzy list of how speech-to-text tends to mishear "Ultron".
-        const WAKE = /\b(ultron|ultrons|ultran|altron|alltron|all tron|ul tron|ultra on)\b/i;
-        // Only the first question needs the wake word; follow-ups within
-        // FOLLOW_UP_MS of Ultron finishing a reply are heard directly.
+        const WAKE = /\b(moxa|moksha|moxie|moka|mocha|ultron|ultrons|ultran|altron|alltron)\b/i;
         const awake = Date.now() < awakeRef.current;
-        if (!awake && !WAKE.test(said)) return ignore('no “Ultron” wake word — turn it off in Settings to talk freely');
+        if (!awake && !WAKE.test(said)) return ignore('no “Moxa” wake word — turn it off in Settings to talk freely');
         if (!awake) orbBeat('wakeAt');
         said = said.replace(new RegExp(`^.*?${WAKE.source}[,.!?]?\\s*`, 'i'), '') || 'Yes?';
       }
@@ -1122,7 +1179,7 @@ export function UltronPage() {
     idle: 'Standby',
     listening:
       settings.wakeWord && now.getTime() >= awakeUntil
-        ? 'Listening for “Ultron”'
+        ? 'Listening for “Moxa”'
         : settings.wakeWord
           ? `Listening · follow-up ${Math.max(0, Math.ceil((awakeUntil - now.getTime()) / 1000))}s`
           : 'Listening',
@@ -1134,26 +1191,26 @@ export function UltronPage() {
     <div className={`jv jv-${phase} jv-look-${look}`} style={{ '--acc': accent } as React.CSSProperties}>
       {look === 'humanoid' && (
         <div className="jv-humanoid" aria-hidden>
-          <iframe ref={humanoidRef} src={`${humanoidOrigin}/sentinel/index.html`} title="Ultron humanoid" tabIndex={-1}
-            // its own opaque origin: code it loads from the CDN can never call Ultron's API
+          <iframe ref={humanoidRef} src={`${humanoidOrigin}/sentinel/index.html`} title="Moxa humanoid" tabIndex={-1}
             sandbox="allow-scripts" />
         </div>
       )}
       <style>{CSS}</style>
       <div className="jv-grid" aria-hidden />
-      {/* Credit on every launch and in every screen recording */}
       <div className="jv-splash" aria-hidden>
-        <div className="jv-brand">U·L·T·R·O·N</div>
-        <div className="jv-sub">Open Ultron · by Nitish</div>
+        <div className="jv-brand">M·O·X·A</div>
+        <div className="jv-sub">Online Cloud · Local Offline Fallback</div>
         <div className="jv-sub jv-url">{REPO}</div>
       </div>
 
       <header className="jv-top">
         <div>
-          <div className="jv-brand">U·L·T·R·O·N</div>
-          <div className="jv-sub">Neural interface · online</div>
+          <div className="jv-brand">M·O·X·A</div>
+          <div className="jv-sub">
+            Voice interface · {brainStatus === 'online' ? 'Online + Local Backup' : 'Local Offline Ready'}
+          </div>
           <a className="jv-credit" href={`https://${REPO}`} target="_blank" rel="noopener noreferrer">
-            Open Ultron · {REPO}
+            Moxa · {REPO}
           </a>
         </div>
         <div className="jv-top-right">
@@ -1161,7 +1218,7 @@ export function UltronPage() {
             <span>{now.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</span>
             <small>{now.toLocaleDateString([], { weekday: 'short', day: 'numeric', month: 'short' })}</small>
           </div>
-          <button className="jv-icon" onClick={openActions} aria-label="Activity log" title="Everything Ultron did">
+          <button className="jv-icon" onClick={openActions} aria-label="Activity log" title="Everything Moxa did">
             <History size={18} />
           </button>
           <button className="jv-icon" onClick={() => setShowSettings(true)} aria-label="Settings">
@@ -1189,7 +1246,7 @@ export function UltronPage() {
             {!log.some((l) => l.role !== 'system') && <p className="jv-hint">Press Space or tap the core, then speak. You can also type below.</p>}
             {log.map((l, i) => l.role !== 'system' && (
               <p key={i} className={`jv-line jv-${l.role}`}>
-                <b>{l.role === 'user' ? 'You' : l.role === 'ultron' ? 'Ultron' : 'System'}</b>
+                <b>{l.role === 'user' ? 'You' : l.role === 'ultron' ? 'Moxa' : 'System'}</b>
                 {l.text || <span className="jv-dots" aria-label="thinking">···</span>}
               </p>
             ))}
@@ -1225,11 +1282,26 @@ export function UltronPage() {
           <div hidden={folded.sys}>
           <dl>
             <dt>Brain</dt>
-            <dd>{settings.model === 'ultron-free' ? 'Cloud · auto-fallback' : 'Local only'}</dd>
+            <dd>
+              {settings.model === 'ultron-free'
+                ? brainStatus === 'online'
+                  ? 'Online · local backup'
+                  : `Local · ${LOCAL_MODEL}`
+                : `Local · ${LOCAL_MODEL}`}
+            </dd>
             <dt>Ears</dt>
             <dd>{settings.ears === 'browser' ? `Browser · ${settings.lang}` : 'Whisper · local'}</dd>
             <dt>Voice</dt>
-            <dd>{settings.engine === 'ultron' ? 'Ultron' : settings.engine === 'browser' ? pickBrowserVoice(settings.browserVoice)?.name.replace(/^Microsoft /, '') || 'Browser' : `Kokoro · ${settings.kokoroVoice}`}</dd>
+            <dd>
+              {activeVoiceMeta ||
+                (settings.engine === 'moxa-auto'
+                  ? `Male · Online / ${settings.localVoice}`
+                  : settings.engine === 'moxa-local'
+                    ? `MLX · ${settings.localVoice}`
+                    : settings.engine === 'browser'
+                      ? pickBrowserVoice(settings.browserVoice)?.name.replace(/^Microsoft /, '') || 'Browser Male'
+                      : `Kokoro · ${settings.kokoroVoice}`)}
+            </dd>
           </dl>
           {bounty.active && (
             <>
@@ -1261,8 +1333,8 @@ export function UltronPage() {
         <button type="button" className={`jv-mic ${listening ? 'on' : ''}`} onClick={onCore} aria-label={listening ? 'Stop listening' : 'Start listening'}>
           {phase === 'speaking' || phase === 'thinking' ? <Square size={18} /> : listening ? <Mic size={20} /> : <MicOff size={20} />}
         </button>
-        <label className="sr-only" htmlFor="jv-input">Message Ultron</label>
-        <input id="jv-input" value={draft} onChange={(e) => setDraft(e.target.value)} placeholder="Type a command…" autoComplete="off" />
+        <label className="sr-only" htmlFor="jv-input">Message Moxa</label>
+        <input id="jv-input" value={draft} onChange={(e) => setDraft(e.target.value)} placeholder="Type a command for Moxa…" autoComplete="off" />
         <button type="submit" className="jv-icon" aria-label="Send" disabled={!draft.trim()}>
           <Send size={18} />
         </button>
@@ -1277,7 +1349,7 @@ export function UltronPage() {
                 <X size={18} />
               </button>
             </div>
-            <p className="jv-hint">Every tool Ultron used, newest first. Secrets and codes are hidden.</p>
+            <p className="jv-hint">Every tool Moxa used, newest first. Secrets and codes are hidden.</p>
             {actions.length === 0 && <p className="jv-hint">Nothing yet.</p>}
             <ol>
               {actions.map((a, i) => (
@@ -1300,7 +1372,7 @@ export function UltronPage() {
       {tour !== null && <UltronTour key={tour} start={tour} onClose={closeTour} />}
       {showSettings && (
         <div className="jv-scrim" onClick={() => setShowSettings(false)}>
-          <aside className="jv-drawer" role="dialog" aria-label="Ultron settings" onClick={(e) => e.stopPropagation()}>
+          <aside className="jv-drawer" role="dialog" aria-label="Moxa settings" onClick={(e) => e.stopPropagation()}>
             <div className="jv-drawer-head">
               <h2>Settings</h2>
               <button className="jv-icon" onClick={() => setShowSettings(false)} aria-label="Close settings">
@@ -1343,57 +1415,67 @@ export function UltronPage() {
             <label>
               Brain
               <select value={settings.model} onChange={(e) => update({ model: e.target.value as Settings['model'] })}>
-                <option value="ultron-free">Cloud first (fast, free, auto-fallback)</option>
-                <option value="qwen3.5:2b">Local only (private, slower)</option>
+                <option value="ultron-free">Online first (OmniRoute → local llama3.2:3b fallback)</option>
+                <option value={LOCAL_MODEL}>Local offline only (Ollama llama3.2:3b)</option>
               </select>
             </label>
 
             <label>
               Speech recognition
               <select value={settings.ears} onChange={(e) => update({ ears: e.target.value as Settings['ears'] })}>
-                <option value="browser">Instant (browser, live captions; audio goes to Microsoft/Google)</option>
-                <option value="whisper">Private (local Whisper, ~2–4 s slower)</option>
+                <option value="browser">Instant (browser live captions)</option>
+                <option value="whisper">Private (local Faster-Whisper small.en)</option>
               </select>
             </label>
 
             <label>
               Language you speak
               <select value={settings.lang} onChange={(e) => update({ lang: e.target.value as Settings['lang'] })}>
-                <option value="en-IN">English (India)</option>
-                <option value="en-GB">English (UK)</option>
                 <option value="en-US">English (US)</option>
-                <option value="hi-IN">Hindi (Ultron replies in Hindi)</option>
+                <option value="en-GB">English (UK)</option>
+                <option value="en-IN">English (India)</option>
+                <option value="hi-IN">Hindi (Moxa replies in Hindi)</option>
               </select>
             </label>
 
             <label>
-              Voice engine
+              Voice engine (Male only)
               <select value={settings.engine} onChange={(e) => update({ engine: e.target.value as Settings['engine'] })}>
-                <option value="ultron">Ultron (deep, metallic)</option>
-                <option value="browser">Instant (browser neural voices)</option>
-                <option value="kokoro">Kokoro (local, ~3 s per sentence)</option>
+                <option value="moxa-auto">Online Edge Male → Local MLX Male fallback</option>
+                <option value="moxa-local">Local Apple Silicon MLX Male (offline)</option>
+                <option value="kokoro">Local Kokoro CPU Male (offline)</option>
+                <option value="browser">Browser Male Voice (instant)</option>
               </select>
             </label>
 
             {settings.engine === 'browser' ? (
               <label>
-                Voice
+                Male Voice
                 <select value={settings.browserVoice} onChange={(e) => update({ browserVoice: e.target.value })}>
-                  <option value="">Auto (best British voice)</option>
-                  {voices
-                    .filter((v) => /^en/i.test(v.lang))
-                    .map((v) => (
-                      <option key={v.name} value={v.name}>
-                        {v.name.replace(/^Microsoft /, '')} · {v.lang}
-                      </option>
-                    ))}
+                  <option value="">Auto (best male voice)</option>
+                  {maleBrowserVoices(voices).map((v) => (
+                    <option key={v.name} value={v.name}>
+                      {v.name.replace(/^Microsoft /, '')} · {v.lang}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            ) : settings.engine === 'kokoro' ? (
+              <label>
+                Kokoro Male Voice
+                <select value={settings.kokoroVoice} onChange={(e) => update({ kokoroVoice: e.target.value })}>
+                  {KOKORO_VOICES.map(([id, name]) => (
+                    <option key={id} value={id}>
+                      {name}
+                    </option>
+                  ))}
                 </select>
               </label>
             ) : (
               <label>
-                Voice
-                <select value={settings.kokoroVoice} onChange={(e) => update({ kokoroVoice: e.target.value })}>
-                  {KOKORO_VOICES.map(([id, name]) => (
+                Local MLX Male Voice (Offline / Fallback)
+                <select value={settings.localVoice} onChange={(e) => update({ localVoice: e.target.value })}>
+                  {MLX_MALE_VOICES.map(([id, name]) => (
                     <option key={id} value={id}>
                       {name}
                     </option>
@@ -1416,23 +1498,23 @@ export function UltronPage() {
             </label>
 
             <label>
-              Ultron calls you
-              <input value={settings.callMe} onChange={(e) => update({ callMe: e.target.value })} placeholder="sir" />
+              Moxa calls you
+              <input value={settings.callMe} onChange={(e) => update({ callMe: e.target.value })} placeholder="Boss / Sir / Name" />
             </label>
 
             <label>
-              Created by (stays on this PC)
+              Created by (stays on this machine)
               <input value={settings.creator} onChange={(e) => update({ creator: e.target.value })} placeholder="Your name" />
             </label>
 
             <label>
-              Pause before Ultron answers <output>{(settings.pauseMs / 1000).toFixed(1)} s</output>
+              Pause before Moxa answers <output>{(settings.pauseMs / 1000).toFixed(1)} s</output>
               <input type="range" min="800" max="3000" step="100" value={settings.pauseMs} onChange={(e) => update({ pauseMs: Number(e.target.value) })} />
             </label>
 
             <label className="jv-check">
               <input type="checkbox" checked={settings.bargeIn} onChange={(e) => update({ bargeIn: e.target.checked })} />
-              Interrupt Ultron by talking over it (best with headphones)
+              Interrupt Moxa by talking over it (best with headphones)
             </label>
 
             <label>
@@ -1442,7 +1524,7 @@ export function UltronPage() {
 
             <label className="jv-check">
               <input type="checkbox" checked={settings.wakeWord} onChange={(e) => update({ wakeWord: e.target.checked })} />
-              Say “Ultron” to start (follow-ups within 30 s don’t need it)
+              Say “Moxa” to start (follow-ups within 30 s don’t need it)
             </label>
 
             <fieldset>

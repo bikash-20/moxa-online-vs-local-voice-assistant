@@ -211,6 +211,10 @@ def _w() -> _Worker:
 
 def _ultron_edge_hwnd() -> int | None:
     """Top-level window of the Ultron Edge (the msedge process using PROFILE_DIR)."""
+    import sys
+
+    if sys.platform != "win32":
+        return None
     import ctypes
     import ctypes.wintypes as w
 

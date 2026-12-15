@@ -1624,21 +1624,28 @@ class OperatorsConfig:
 
 @dataclass(slots=True)
 class SpeechConfig:
-    """Speech-to-text settings."""
+    """Speech-to-text and text-to-speech settings."""
 
-    backend: str = "auto"  # "auto", "faster-whisper", "openai", "deepgram"
-    model: str = "base"  # Whisper model size: tiny, base, small, medium, large-v3
+    backend: str = "auto"  # "auto", "faster-whisper", "vosk", "openai", "deepgram"
+    model: str = "base"  # Whisper model size or local snapshot directory path
+    vosk_model_path: str = ""  # Optional local Vosk model directory
     language: str = ""  # Empty = auto-detect
     device: str = "auto"  # "auto", "cpu", "cuda"
     compute_type: str = "float16"  # "float16", "int8", "float32"
     # Text-to-speech. ``voice_id`` is interpreted by ``tts_backend`` only --
     # voice IDs are not portable between backends, so if voice output falls
-    # back to a different backend that backend's own default voice is used.
-    # Kokoro IDs: bm_george / bm_lewis (British male), bf_emma / bf_isabella
-    # (British female), af_* / am_* (American).
-    tts_backend: str = "kokoro"  # "kokoro", "openai_tts", "cartesia", "elevenlabs"
+    # back to a different backend that backend's own male default voice is used.
+    # Moxa uses male voices only:
+    # - mlx_tts (Apple Silicon Qwen3-TTS): Ryan (default), Aiden, Dylan, Eric, Uncle_Fu
+    # - kokoro (CPU fallback): bm_daniel, am_michael, bm_george, bm_lewis, bm_fable
+    tts_backend: str = "kokoro"  # mlx_tts, kokoro, openai_tts, cartesia, elevenlabs
+    tts_model: str = ""  # Override model ID for mlx_tts
     voice_id: str = "bm_george"
+    fallback_voice_id: str = "bm_daniel"  # Secondary local Kokoro male voice
     voice_speed: float = 1.0
+    voice_instruct: str = ""  # Optional Qwen3-TTS style instruction
+    voice_ref_audio: str = ""  # Optional reference WAV for male voice cloning
+    voice_ref_text: str = ""  # Transcript of voice_ref_audio
 
 
 @dataclass(slots=True)

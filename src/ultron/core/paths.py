@@ -80,13 +80,13 @@ def _reject_source_tree(path: Path) -> Path:
 
 
 def get_config_dir() -> Path:
-    """Resolve Ultron' single root directory, honoring env overrides.
+    """Resolve Moxa/Ultron's single root directory, honoring env overrides.
 
-    Precedence: ``$OPENJARVIS_HOME`` > ``$XDG_DATA_HOME/openjarvis`` >
-    ``~/.openjarvis``. The result is always absolute and is rejected if it
-    falls inside the Ultron source tree.
+    Precedence: ``$MOXA_HOME`` > ``$OPENJARVIS_HOME`` >
+    ``$XDG_DATA_HOME/openjarvis`` > ``~/.openjarvis``. The result is always
+    absolute and is rejected if it falls inside the source tree.
     """
-    env_home = os.environ.get("OPENJARVIS_HOME")
+    env_home = os.environ.get("MOXA_HOME") or os.environ.get("OPENJARVIS_HOME")
     if env_home:
         resolved = Path(env_home).expanduser().resolve()
         return _reject_source_tree(resolved)

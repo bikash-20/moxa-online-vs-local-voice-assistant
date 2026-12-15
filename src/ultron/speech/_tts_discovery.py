@@ -16,14 +16,19 @@ if TYPE_CHECKING:
 logger = logging.getLogger(__name__)
 
 # Priority order: local first, then cloud.
-TTS_BACKEND_ORDER = ("kokoro", "openai_tts", "cartesia", "elevenlabs")
+# NOTE: "kokoro" precedes "mlx_tts" in the automatic fallback chain so callers
+# expecting the standard CPU-local fallback keep deterministic behavior; an
+# explicit ``preferred="mlx_tts"`` (Moxa's Apple Silicon default) is always
+# tried first.
+TTS_BACKEND_ORDER = ("kokoro", "mlx_tts", "openai_tts", "cartesia", "elevenlabs")
 
 # Voice IDs are backend-specific and NOT portable. ``speech.voice_id`` applies
 # only to ``speech.tts_backend``; if synthesis falls back to another backend we
-# use that backend's own default rather than passing an unrecognized ID through.
+# use that backend's own male default rather than passing an unrecognized ID through.
 BACKEND_DEFAULT_VOICE = {
+    "mlx_tts": "Ryan",  # Native English male (Qwen3-TTS CustomVoice)
     "kokoro": "bm_george",  # British male
-    "openai_tts": "onyx",  # deepest OpenAI preset
+    "openai_tts": "onyx",  # deepest OpenAI male preset
     "cartesia": "",  # no safe static default; let Cartesia choose
     "elevenlabs": "JBFqnCBsd6RMkjVDRZzb",  # "George", British male
 }
@@ -34,10 +39,35 @@ def default_voice_for(backend_id: str) -> str:
     return BACKEND_DEFAULT_VOICE.get(backend_id, "")
 
 
+def _instantiate_tts_backend(
+    key: str,
+    backend_cls: Any,
+    config: Optional["UltronConfig"] = None,
+) -> Any:
+    """Instantiate a TTS backend, forwarding speech config for backends that need it."""
+    if key == "mlx_tts" and config is not None:
+        speech = getattr(config, "speech", None)
+        kwargs: dict[str, Any] = {}
+        if speech is not None:
+            if getattr(speech, "tts_model", ""):
+                kwargs["model_id"] = speech.tts_model
+            if getattr(speech, "voice_instruct", ""):
+                kwargs["instruct"] = speech.voice_instruct
+            if getattr(speech, "voice_ref_audio", ""):
+                kwargs["ref_audio"] = speech.voice_ref_audio
+            if getattr(speech, "voice_ref_text", ""):
+                kwargs["ref_text"] = speech.voice_ref_text
+            if getattr(speech, "language", ""):
+                kwargs["language"] = speech.language
+        return backend_cls(**kwargs)
+    return backend_cls()
+
+
 def get_tts_backend(
     preferred: str = "",
     *,
     attempted: Optional[set[str]] = None,
+    config: Optional["UltronConfig"] = None,
 ) -> Optional[Any]:
     """Return the first healthy TTS backend, preferring *preferred*.
 
@@ -58,7 +88,7 @@ def get_tts_backend(
         if not TTSRegistry.contains(key):
             continue
         try:
-            candidate = TTSRegistry.get(key)()
+            candidate = _instantiate_tts_backend(key, TTSRegistry.get(key), config)
             if candidate.health():
                 return candidate
         except Exception:

@@ -5,7 +5,7 @@ build-backend = "hatchling.build"
 [project]
 name = "OpenJarvis"
 dynamic = ["version"]
-description = "Ultron — personal AI assistant backend with composable intelligence primitives"
+description = "Moxa — personal voice & AI assistant (built on OpenUltron / OpenJarvis)"
 readme = "README.md"
 # Upper bound: numpy 2.2.x (pinned transitively via datasets/pandas) ships no
 # cp314 Windows wheel, so under Python 3.14 uv would compile numpy from source
@@ -123,6 +123,13 @@ voice = [
     "sounddevice>=0.5",  # play_wav / record_until_silence in speech/voice_io.py
     "numpy>=1.24",
 ]
+# Local Apple Silicon neural TTS (Qwen3-TTS, Chatterbox, etc.) via MLX.
+voice-mlx = [
+    "mlx-audio>=0.6; sys_platform == 'darwin' and platform_machine == 'arm64'",
+    "soundfile>=0.12",
+    "sounddevice>=0.5",
+    "numpy>=1.24",
+]
 openhands = ["openhands-sdk>=1.0; python_version >= '3.12'"]
 # Apple Foundation Models (on-device AFM 3). Needs an Apple Silicon Mac on
 # macOS 26+ with Apple Intelligence enabled. The SDK compiles Swift bindings
@@ -174,15 +181,34 @@ browser = [
     # desktop app (and the browser's own prompts), not just inside web pages.
     "uiautomation>=2.0.20; sys_platform == 'win32'",
 ]
-# Background Ultron desktop app: tray icon, offline "hey Ultron" wake word,
-# screenshots for local screen reading, calendar feed, natural voice.
+# Background Moxa/Ultron desktop app: tray icon, local wake word,
+# screenshots for local screen reading, calendar feed, natural online + offline voice.
 ultron-desktop = [
     "pystray>=0.19",
     "pillow>=10.0",
-    "openwakeword>=0.6",
+    "openwakeword>=0.6; sys_platform == 'win32'",
     "edge-tts>=7.0",
     "icalendar>=6.0",
     "recurring-ical-events>=3.0",
+]
+moxa-macos = [
+    "fastapi>=0.110",
+    "uvicorn>=0.30",
+    "pydantic>=2.0",
+    "python-multipart>=0.0.9",
+    "faster-whisper>=1.0",
+    "av>=11,<19",
+    "numpy>=1.24",
+    "sounddevice>=0.5",
+    "soundfile>=0.12",
+    "kokoro>=0.9",
+    "mlx-audio>=0.6; sys_platform == 'darwin' and platform_machine == 'arm64'",
+    "edge-tts>=7.0",
+    "pillow>=10.0",
+    "pystray>=0.19",
+    "icalendar>=6.0",
+    "recurring-ical-events>=3.0",
+    "vosk==0.3.44; sys_platform == 'darwin'",
 ]
 media =["openai>=1.30"]
 mining-pearl-vllm = ["docker>=7.0", "httpx>=0.27"]
@@ -203,6 +229,11 @@ speech = [
     "numpy>=1.24",
     "sounddevice>=0.5",
     "soundfile>=0.12",
+]
+speech-vosk = [
+    # 0.3.44 is the newest PyPI release with an Apple Silicon universal2 wheel.
+    "vosk==0.3.44; sys_platform == 'darwin'",
+    "vosk>=0.3.45; sys_platform != 'darwin'",
 ]
 speech-deepgram = ["deepgram-sdk>=3.0"]
 eval-wandb = ["wandb>=0.17"]
@@ -228,6 +259,7 @@ docs = [
 
 
 [project.scripts]
+moxa = "ultron.cli:main"
 ultron = "ultron.cli:main"
 openjarvis-eval = "ultron.evals.cli:main"
 

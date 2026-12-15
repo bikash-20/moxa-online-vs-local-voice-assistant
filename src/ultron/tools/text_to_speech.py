@@ -42,7 +42,8 @@ class TextToSpeechTool(BaseTool):
                     "backend": {
                         "type": "string",
                         "description": (
-                            "TTS backend (cartesia, elevenlabs, kokoro, openai_tts)."
+                            "TTS backend (mlx_tts, kokoro, cartesia, "
+                            "elevenlabs, openai_tts)."
                         ),
                     },
                     "output_dir": {
@@ -67,11 +68,13 @@ class TextToSpeechTool(BaseTool):
         # Fall back to the configured speech voice so the agent-facing tool
         # speaks in the same voice as `ultron chat --voice` instead of the
         # backend default. Explicit params always win.
-        if not voice_id or not backend_key:
+        config = None
+        if not voice_id or not backend_key or backend_key == "mlx_tts":
             try:
                 from ultron.core.config import load_config
 
-                speech = getattr(load_config(), "speech", None)
+                config = load_config()
+                speech = getattr(config, "speech", None)
                 if not backend_key:
                     backend_key = getattr(speech, "tts_backend", "") or ""
                 if not voice_id and backend_key == getattr(speech, "tts_backend", None):
@@ -79,7 +82,7 @@ class TextToSpeechTool(BaseTool):
             except Exception:
                 pass
         backend_key = backend_key or "cartesia"
-        _ALIASES = {"openai": "openai_tts"}
+        _ALIASES = {"openai": "openai_tts", "mlx": "mlx_tts"}
         backend_key = _ALIASES.get(backend_key, backend_key)
         output_dir = params.get("output_dir", "")
         # Read speed without a falsy default so "the caller did not set speed"
@@ -102,8 +105,10 @@ class TextToSpeechTool(BaseTool):
                 success=False,
             )
 
+        from ultron.speech._tts_discovery import _instantiate_tts_backend
+
         backend_cls = TTSRegistry.get(backend_key)
-        backend = backend_cls()
+        backend = _instantiate_tts_backend(backend_key, backend_cls, config)
 
         # Only forward parameters the caller (or config) actually set. Passing
         # voice_id="" or speed=1.0 unconditionally overrides each backend's own

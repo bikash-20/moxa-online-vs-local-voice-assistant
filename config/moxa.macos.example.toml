@@ -1,0 +1,54 @@
+# Moxa macOS example configuration
+# Copy to ~/.moxa/config.toml and adjust local model cache paths if needed.
+# Online stack (OmniRoute + Edge Neural male voice) is used when available and
+# automatically falls back offline to this local configuration.
+
+[engine]
+default = "ollama"
+
+[engine.ollama]
+host = "http://localhost:11434"
+
+[intelligence]
+default_model = "llama3.2:3b"
+fallback_model = "llama3.2:3b"
+temperature = 0.7
+max_tokens = 1024
+
+[agent]
+default_agent = "simple"
+max_turns = 10
+context_from_memory = true
+
+[speech]
+backend = "faster-whisper"
+# Use "small.en" or point to a local Faster-Whisper snapshot directory for 100% offline STT
+model = "small.en"
+# Optional local Vosk model directory fallback
+vosk_model_path = ""
+language = "en"
+device = "cpu"
+compute_type = "int8"
+
+# Strictly male local voice policy (no female voices accepted)
+# Primary (Apple Silicon MLX Qwen3-TTS): Ryan, Aiden, Dylan, Eric, Uncle_Fu
+tts_backend = "mlx_tts"
+tts_model = "mlx-community/Qwen3-TTS-12Hz-0.6B-CustomVoice-8bit"
+voice_id = "Ryan"
+# Secondary CPU fallback (Kokoro-82M): bm_daniel, am_michael, bm_george, bm_lewis, bm_fable, am_adam, am_fenrir
+fallback_voice_id = "bm_daniel"
+voice_speed = 1.0
+
+[memory_files]
+persona_name = "moxa"
+
+[system_prompt]
+include_current_time = true
+
+[server]
+host = "127.0.0.1"
+port = 8000
+agent = "orchestrator"
+
+[security]
+profile = "personal"

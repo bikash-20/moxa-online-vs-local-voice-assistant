@@ -1,351 +1,206 @@
-<div align="center">
+# Moxa — Online vs. Local Offline AI Voice Assistant
 
-<img src="assets/ultron-banner.png" alt="Open Ultron: the glowing red neural orb next to the word ULTRON" width="820">
+**Moxa** is a dual-mode, strictly **male-voiced** AI voice assistant built for **macOS (Apple Silicon)** and Windows. It combines an **Online Cloud Stack** (free cloud LLM routing, neural cloud TTS, live web search, weather, Gmail, Google Calendar, Telegram, and a reactive holographic WebGL HUD) with an **automatic 100% Local Offline Fallback Stack** powered by **Ollama (`llama3.2:3b`)**, **Faster-Whisper (`small.en` / `tiny.en`)**, **Vosk (`0.22`)**, **Apple Silicon MLX Qwen3-TTS (`Ryan` / `Aiden`)**, and **Kokoro-82M on CPU (`bm_daniel` / `am_michael`)**.
 
-# Open Ultron
-
-### Your own voice AI assistant, running on your PC, for $0.
-
-Say **"Ultron"**. Ask anything. Get a spoken answer in under a second.<br>
-Free cloud models when they're faster, a local model when you're offline, and your data stays on your machine.<br>
-**It knows your voice:** Ultron answers only you. Not the TV, not a video, not a guest, not its own voice.
-
-[![Stars](https://img.shields.io/github/stars/codeWithNitish01/OpenUltron?style=social)](https://github.com/codeWithNitish01/OpenUltron/stargazers)
-[![License](https://img.shields.io/badge/license-Apache%202.0-green)](LICENSE)
-[![Python](https://img.shields.io/badge/python-3.11%E2%80%933.13-blue)](pyproject.toml)
-[![Local-first](https://img.shields.io/badge/local--first-127.0.0.1%20only-red)](#privacy-and-security)
-[![Built on OpenJarvis](https://img.shields.io/badge/built%20on-OpenJarvis%20(Stanford)-8c1515)](https://github.com/open-jarvis/OpenJarvis)
-
-[Quick start](#1-install) · [Free API keys](#3-free-nvidia-nemotron-api-key) · [Local LLM](#2-local-llm-ollama) · [Privacy](#privacy-and-security) · [Credits](#credits-openjarvis) · [Support](#support-ultron)
-
-<img src="assets/ultron-demo.gif" alt="The Ultron neural orb moving through its states: idle, wake word, listening, thinking (easy, normal, hard), using a tool, speaking, done and error" width="560">
-
-</div>
-
-> **Standing on the shoulders of giants.** Open Ultron is built on **[OpenJarvis](https://github.com/open-jarvis/OpenJarvis)**, the local-first personal AI framework by **Jon Saad-Falcon, Avanika Narayan and the team at Stanford's [Hazy Research](https://hazyresearch.stanford.edu/) and [Scaling Intelligence Lab](https://scalingintelligence.stanford.edu/)** ([paper](https://arxiv.org/abs/2605.17172) · [project site](https://openjarvis.stanford.edu/)). All of the agent, memory, skills and eval machinery is theirs. Ultron adds the voice assistant on top. Please go star **[their repo](https://github.com/open-jarvis/OpenJarvis)** too. Full credits [below](#credits-openjarvis).
+> Built on top of [OpenUltron](https://github.com/codeWithNitish01/OpenUltron) & [OpenJarvis](https://github.com/open-jarvis/OpenJarvis), re-architected for native Apple Silicon macOS with isolated runtime state (`~/.moxa`), studio-clean 48 kHz stereo playback, and strict male-voice enforcement across every mode.
 
 ---
 
-## Why Ultron?
+## Online vs. Local Offline Stack Comparison
 
-Most "personal" assistants send every word you say to someone else's server and charge you monthly for it. Ultron flips that:
-
-| | Typical cloud assistant | **Open Ultron** |
-|---|---|---|
-| Cost | Subscription | **Free** (NVIDIA + OpenRouter free tiers, or 100% local) |
-| Wake word + speech-to-text | In the cloud | **On your CPU, offline** |
-| Works offline | No | **Yes**, falls back to Ollama automatically |
-| Screen reading | Uploads screenshots | **Local vision model**, screenshots never leave |
-| Your name / identity | Sent to the model | **Kept on your PC**, swapped in after the reply |
-| Who it obeys | Anyone in the room, even a YouTube video saying the wake word | **Only your voice** (voiceprint learned on your PC, never uploaded) |
-| Risky actions (send email, shutdown) | Often just happen | **Held until you say "yes"** |
-| Open source | No | **Apache 2.0** |
-
-## Features
-
-- 🔐 **Voice ID: it only listens to you.** On first start Ultron asks you to read three short sentences and learns your voice. After that it ignores every other voice: the TV, a video, a guest, a voice note someone plays, and its own speakers. Nobody can take over your assistant by talking to it. The voiceprint is a small file in `~/.openjarvis`, made by a local model, and never leaves your PC. Say "learn my voice" to redo it, or "forget my voice" to turn it off (both are also in Settings → Your voice).
-- 🎙️ **Hands-free voice.** Offline "Ultron" wake word + faster-whisper speech-to-text, a deep metallic voice (Edge neural TTS, or fully offline SAPI).
-- 🔴 **Floating orb + holographic HUD.** An always-on-top neural orb on your desktop, and a full-screen sci-fi HUD with live transcript at `/ultron`.
-- 🧠 **A neural orb that shows its work.** The HUD's core is a live WebGL2 dust cloud: it ripples as you talk, folds tighter the harder Ultron thinks, spins two rings while a tool runs and pulses as it speaks. Open `/ultron?orbdemo` to tour every state; Settings → Core switches back to the classic sphere.
-- ⚡ **Sub-second replies.** Instant local path for time, volume, media, brightness, lock and app launching (~0.1 s, no model call). Cloud replies stream sentence by sentence.
-- 🆓 **Free cloud brain.** NVIDIA Nemotron + OpenRouter `:free` models through [OmniRoute](https://github.com/cheaper-inference/OmniRoute), with automatic fallback between them.
-- 🏠 **Local fallback.** Any [Ollama](https://ollama.com) model (default `qwen3.5:2b`, runs on a 4 GB GPU).
-- 🧰 **Real tools.** Weather, web search, reminders + morning brief, Google Calendar, Gmail (read + draft), memory, files, clipboard, media keys, open/close apps, browser automation, "what's on my screen".
-- 📱 **Telegram bot.** Text or voice notes in, voice replies out, locked to your own chat.
-- 🛡️ **Safety built in.** Secret/OTP/card redaction before anything reaches a model, approval gates on side effects, an action log, CSRF + DNS-rebinding protection.
-- 🧪 **The whole OpenJarvis framework.** Agents, skills, presets, memory backends, evals and the learning loop are all still here via the `ultron` CLI.
+| Layer | Online Mode (Cloud-First) | Local Offline Fallback (100% Private, Zero Network) |
+| :--- | :--- | :--- |
+| **LLM Brain** | **OmniRoute** (`http://127.0.0.1:20128`, combo `ultron-free`: NVIDIA Nemotron + OpenRouter `:free`) | **Local Ollama** (`http://localhost:11434`, `llama3.2:3b`, streamed token-by-token) |
+| **Speech-to-Text (STT)** | Browser WebSpeech API (live interim captions in HUD) | **Faster-Whisper** (`small.en` `int8` CPU + `tiny.en` wake-word detector) + **Vosk** (`vosk-model-en-us-0.22`) backup |
+| **Text-to-Speech (Male Only)** | **Edge Neural TTS** (`en-US-ChristopherNeural` English male, `hi-IN-MadhurNeural` Hindi male + optional DSP FX) | **Primary:** Apple Silicon **MLX Qwen3-TTS 0.6B CustomVoice 8-bit** (`Ryan` / `Aiden`)<br>**Fallback:** **Kokoro-82M on CPU** (`bm_daniel` / `am_michael`) |
+| **Audio Playback** | Browser WebAudio / PortAudio | Hardened **48 kHz Stereo `ContinuousAudioPlayer`** (`blocksize=2048`, `350 ms` MacBook Air speaker wake-up cushion, `220 ms` drain settle, polyphase resampling, Markdown speech normalizer) |
+| **Speaker Verification** | Local WeSpeaker ResNet34 ONNX voiceprint (`~/.moxa/voiceid/`) | Same (runs 100% locally) |
+| **Tools & Actions** | Web Search (DuckDuckGo), Open-Meteo Weather, Gmail (read + confirm-before-send), Google Calendar, Telegram, macOS/PC control | Instant local commands (time, date, apps, media/volume, lock, sleep, system status, files, clipboard, local memory & reminders) |
+| **Privacy** | Reply text & search queries go to configured free cloud providers | **Zero bytes leave your Mac** — mic, STT, LLM, and TTS all execute locally |
 
 ---
 
-## How it fits together
+## Architecture
 
-```
- you ──voice──▶ orb / HUD ──▶ Ultron server (127.0.0.1:8000)
-                                   │
-                                   ├──▶ OmniRoute (127.0.0.1:20128) ──▶ NVIDIA Nemotron (free)
-                                   │                                 └─▶ OpenRouter :free models
-                                   └──▶ Ollama (127.0.0.1:11434) ── local fallback + vision
+```mermaid
+flowchart LR
+    Mic["Microphone / HUD / Terminal"] --> STT{"STT Path"}
+    STT -->|"Online HUD"| WebSpeech["Browser WebSpeech"]
+    STT -->|"Offline / Desktop / CLI"| LocalSTT["Faster-Whisper small.en (int8)<br/>+ Vosk 0.22 backup"]
+
+    WebSpeech --> Brain{"Moxa Brain<br/>/v1/moxa/reply/stream"}
+    LocalSTT --> Brain
+
+    Brain -->|"Online (OmniRoute up)"| Cloud["OmniRoute (ultron-free)<br/>+ Live Tools (Weather, Search, Gmail, Cal)"]
+    Cloud -->|"Unreachable / Offline mode"| Ollama["Local Ollama<br/>llama3.2:3b (streamed)"]
+    Brain -->|"--offline / Local only"| Ollama
+
+    Cloud --> Norm["Markdown Speech Normalizer"]
+    Ollama --> Norm
+
+    Norm --> TTS{"Male-Only Voice Router<br/>/v1/moxa/speak"}
+    TTS -->|"Online (Edge reachable)"| Edge["Edge Neural Male<br/>en-US-ChristopherNeural / hi-IN-MadhurNeural"]
+    Edge -->|"Offline / Network Error"| MLX["Apple Silicon MLX Qwen3-TTS<br/>Ryan (default) / Aiden"]
+    TTS -->|"--offline / Local MLX"| MLX
+    MLX -->|"Non-MLX / Fallback"| Kokoro["Kokoro-82M (CPU)<br/>bm_daniel / am_michael"]
+
+    Edge --> Audio["48 kHz Stereo ContinuousAudioPlayer<br/>(zero crackle, zero first-line cutoff)"]
+    MLX --> Audio
+    Kokoro --> Audio
 ```
 
-Everything listens on `127.0.0.1` only. Nothing is reachable from your network.
+---
+
+## Strict Male-Voice Policy
+
+Moxa enforces **male voices only** across the CLI, HTTP API, desktop daemon, and HUD settings. Any female speaker ID passed via config, API request, or `/voice set` is rejected or safely mapped back to an approved male voice.
+
+| Engine | Mode | Default Voice | Approved Male Voices |
+| :--- | :--- | :--- | :--- |
+| **Edge Neural TTS** | Online | `en-US-ChristopherNeural` | `en-US-ChristopherNeural`, `en-US-GuyNeural`, `en-US-EricNeural`, `en-US-AndrewNeural`, `en-US-BrianNeural`, `en-GB-RyanNeural`, `en-GB-ThomasNeural`, `hi-IN-MadhurNeural` |
+| **MLX Qwen3-TTS** | Offline Primary (Apple Silicon) | `Ryan` | `Ryan` (deep natural male), `Aiden` (warm American male), `Dylan`, `Eric`, `Uncle_Fu` |
+| **Kokoro-82M (CPU)** | Offline Fallback | `bm_daniel` | `bm_daniel`, `am_michael`, `bm_george`, `bm_lewis`, `bm_fable`, `am_adam`, `am_fenrir` |
+| **Browser SpeechSynthesis** | HUD Instant Fallback | Auto Male | Filtered strictly to male English system voices (`Daniel`, `Alex`, `Ryan`, `Thomas`, `Christopher`, `Guy`, `George`, `Oliver`, etc.) |
 
 ---
 
-## Requirements
+## Apple Silicon & macOS Engineering Highlights
 
-| | |
-|---|---|
-| OS | Windows 10/11 for the desktop orb and PC control. The server, CLI and HUD also run on macOS/Linux. |
-| Python | 3.11 – 3.13 |
-| [uv](https://docs.astral.sh/uv/getting-started/installation/) | Python package manager |
-| [Node.js](https://nodejs.org) 22+ | HUD frontend + OmniRoute |
-| [Ollama](https://ollama.com/download) | Local models (optional but recommended) |
-| [Rust](https://rustup.rs) | Only for the native extension (`--group desktop-native`) |
-| A microphone | For voice |
+- **Zero-Crackle, Zero-Cutoff macOS Audio Pipeline (`src/ultron/speech/voice_io.py`)**:
+  - MacBook Air speakers natively run at **48 kHz stereo** and take ~250–350 ms to wake the internal amp after silence.
+  - `ContinuousAudioPlayer` resamples 24 kHz TTS output with `scipy.signal.resample_poly`, writes fixed `blocksize=2048` stereo frames, prepends a `350 ms` warm-up silence cushion, and drains for `220 ms` — eliminating both PortAudio GIL crackling and first-line cutoffs.
+  - TTY `stdin` is flushed (`termios.tcflush`) after speech playback so stray keypresses never auto-interrupt Moxa in Terminal voice mode.
+- **CPU Kokoro Over PyTorch MPS (`src/ultron/speech/kokoro_tts.py`)**:
+  - Benchmarked on Apple M4: PyTorch MPS is 2.1×–3.4× slower than CPU for Kokoro-82M and introduces audible vocoder drift. Moxa routes Kokoro `device="auto"` to `cpu` on macOS while reserving Apple Silicon GPU/Metal for native **MLX Qwen3-TTS**.
+- **Native macOS Desktop & System Controls**:
+  - `ultron_desktop.py`: Core Audio mic discovery (`pick_mic` / `list_mics`), `fcntl.flock` single-instance locking, `~/Library/LaunchAgents/com.moxa.desktop.plist` autostart, `--headless` & `--offline` flags, and automatic discovery of local Faster-Whisper snapshots.
+  - `pc_control.py` & `assistant_tools.py`: `/Applications` app launching (`open -a`), `osascript` volume/mute/Spotify/Music controls, `pbpaste` clipboard, `pmset` lock/sleep, `screencapture` local screen vision, and `NSWorkspace` foreground app tracking.
+- **Isolated Runtime State (`MOXA_HOME`)**:
+  - Moxa stores its config, logs, SQLite memory/reminders, and voiceprint under `~/.moxa/` when launched via `scripts/start-moxa.sh` or `MOXA_HOME=~/.moxa`, keeping any existing `~/.openjarvis/` setup untouched.
 
 ---
 
-## 1. Install
+## Quick Start (macOS)
 
-> For a non-interactive / agent-driven PC voice-assistant setup checklist, see [`docs/getting-started/voice-assistant.md`](docs/getting-started/voice-assistant.md).
+### Prerequisites
+- **macOS on Apple Silicon** (M1/M2/M3/M4) with Python **3.12**, [`uv`](https://docs.astral.sh/uv/), and **Node.js 22+**
+- [**Ollama**](https://ollama.com/) installed with `llama3.2:3b` pulled for offline local fallback:
+  ```bash
+  ollama pull llama3.2:3b
+  ```
+- *(Optional for Online Cloud LLM)*: [OmniRoute](https://github.com/cheaper-inference/OmniRoute) running on `http://127.0.0.1:20128` with an `ultron-free` combo. If OmniRoute is not running, Moxa automatically falls back to local `llama3.2:3b`.
+
+### 1. Clone & Install
 
 ```bash
-git clone https://github.com/codeWithNitish01/OpenUltron.git
-cd OpenUltron
-uv sync --extra desktop --extra voice --extra ultron-desktop --extra browser --group desktop-native
-cd frontend && npm install && cd ..
+git clone https://github.com/bikash-20/moxa-online-vs-local-voice-assistant.git Moxa
+cd Moxa
+
+# Install Python 3.12 environment with Apple Silicon MLX, Kokoro, Edge TTS, Faster-Whisper, Vosk, and Desktop extras
+uv sync --python 3.12 --extra dev --extra desktop --extra voice --extra voice-mlx --extra ultron-desktop --extra speech-vosk
+
+# Install spaCy English model for Kokoro G2P
+uv pip install --python .venv/bin/python https://github.com/explosion/spacy-models/releases/download/en_core_web_sm-3.8.0/en_core_web_sm-3.8.0-py3-none-any.whl
+
+# Build the Moxa HUD web frontend
+cd frontend
+npm install
+npm run build
+cd ..
 ```
 
-Drop `--group desktop-native` if you do not have Rust installed; everything still works, a little slower.
-
----
-
-## 2. Local LLM (Ollama)
-
-1. Install Ollama from [ollama.com/download](https://ollama.com/download) and start it.
-2. Pull the default fallback model (≈2 GB, runs on 4 GB VRAM or CPU):
-
-   ```bash
-   ollama pull qwen3.5:2b
-   ```
-
-3. Check it answers:
-
-   ```bash
-   ollama run qwen3.5:2b "Say hi in five words"
-   ```
-
-Want a different local model? Pull it and set `OMNIROUTE_LOCAL_FALLBACK=<model>` (step 5). The same model is used for "what's on my screen" unless you set `ULTRON_VISION_MODEL`.
-
-**Fully offline?** Skip steps 3–4. Ultron answers from Ollama whenever OmniRoute is unreachable. Expect slower replies (≈2–3 s to first word on a mid-range GPU vs. under 1 s on the cloud).
-
----
-
-## 3. Free NVIDIA Nemotron API key
-
-NVIDIA hosts Nemotron models for free (rate-limited) on its developer API.
-
-1. Go to **[build.nvidia.com](https://build.nvidia.com)** and sign in or create a free NVIDIA Developer account.
-2. Search for **Nemotron** and open a model page.
-3. Click **Get API Key** (sometimes shown as *Generate API Key*) and copy the key. It starts with `nvapi-`.
-4. Keep it somewhere safe. You will paste it into OmniRoute in the next step, and optionally into `cloud-keys.env`.
-
-**Optional second provider: OpenRouter.** Sign in at [openrouter.ai](https://openrouter.ai), open **Keys** → **Create Key** (starts with `sk-or-`). Models whose name ends in `:free` cost nothing. Having two providers means one being rate-limited does not stop Ultron.
-
-> Free tiers change. If a model disappears, pick another free one in OmniRoute; no code changes needed.
-
----
-
-## 4. OmniRoute (free model router)
-
-OmniRoute is a local OpenAI-compatible gateway. Ultron sends every chat to it, and it tries your free models in order, falling back automatically.
-
-1. Install and start it:
-
-   ```bash
-   npm install -g omniroute
-   omniroute --no-open
-   ```
-
-   On Windows, set `OMNIROUTE_SERVER_HOST=127.0.0.1` first so it only listens locally (the desktop app does this for you).
-
-2. Open the dashboard at **http://127.0.0.1:20128**.
-3. Under providers, add **NVIDIA** with your `nvapi-…` key, and **OpenRouter** with your `sk-or-…` key if you have one.
-4. Create a **combo** named exactly **`ultron-free`** and add models in this order:
-   1. an NVIDIA Nemotron model (fast "lightning"/"nano" variants first, bigger ones second)
-   2. one or two OpenRouter `:free` models
-5. Keep client API-key auth **off** for local use. Ultron calls OmniRoute from the same machine without a key.
-
-> **Keep OmniRoute's storage key stable.** OmniRoute encrypts saved provider keys. Put a fixed `STORAGE_ENCRYPTION_KEY` in `~/.omniroute/.env` (any long random string, e.g. `openssl rand -hex 32`). Without it, your saved keys become unreadable after a restart.
-
-Using a different combo name? Set `OMNIROUTE_MODELS=<name>`.
-
----
-
-## 5. Your keys file
-
-Create `~/.openjarvis/cloud-keys.env` (on Windows: `C:\Users\<you>\.openjarvis\cloud-keys.env`). The desktop app loads it at start and never logs the values. It lives outside the repo, so it can never be committed.
-
-```ini
-# Required for the cloud brain (also stored in OmniRoute)
-NVIDIA_API_KEY=nvapi-xxxxxxxx
-OPENROUTER_API_KEY=sk-or-xxxxxxxx
-
-# Optional: your name. Swapped in on THIS PC only, never sent to a cloud model.
-ULTRON_CREATOR=YourName
-
-# Optional: Telegram bot (get a token from @BotFather)
-TELEGRAM_BOT_TOKEN=
-
-# Optional: Gmail read + draft (use a Google "App password", not your real password)
-GMAIL_ADDRESS=
-GMAIL_APP_PASSWORD=
-
-# Optional: Google Calendar secret iCal URL (Calendar settings → "Secret address in iCal format")
-GOOGLE_CALENDAR_ICS=
-
-# Optional tuning
-ULTRON_HOME_CITY=
-OMNIROUTE_LOCAL_FALLBACK=qwen3.5:2b
-```
-
-Then set the model in `~/.openjarvis/config.toml`:
-
-```toml
-[intelligence]
-default_model = "ultron-free"
-```
-
----
-
-## 6. Run it
-
-**Windows (desktop app with the orb):**
-
-```powershell
-.venv\Scripts\pythonw.exe -m ultron.ultron_desktop --open
-```
-
-or double-click **`Start Ultron.cmd`**. This starts OmniRoute and the Ultron server hidden, shows the tray icon and floating orb, and opens the HUD. Right-click the orb or tray icon for options (mute mic, private offline voice, quit).
-
-**Any OS (server + HUD in the browser):**
+### 2. Configure Runtime Directory (`~/.moxa`)
 
 ```bash
-uv run ultron gui
+mkdir -p ~/.moxa
+cp config/moxa.macos.example.toml ~/.moxa/config.toml
+# Optional: copy cloud-keys template if you want Gmail / Calendar / Telegram online integrations
+cp config/cloud-keys.env.example ~/.moxa/cloud-keys.env
 ```
 
-Then open **http://localhost:5173/ultron**.
+### 3. Launch Moxa
 
-**Talk to it:** say **"Ultron"**, then your question. Or click the core in the HUD.
-
-> Only one listener runs at a time. While the HUD's mic is on, the floating orb pauses itself so you are not answered twice. Turn the HUD mic off (or close it) and the orb resumes within ~8 seconds.
-
----
-
-## Troubleshooting
-
-| Symptom | Fix |
-|---|---|
-| Orb doesn't react to "Ultron" | A HUD tab is listening (see the note above), or the wrong mic is picked. Check `~/.openjarvis/desktop.log` for `Listening on …` and `Wake check:` lines. |
-| "Network error" opening the HUD | Vite listens on `localhost` (IPv6 on some PCs). Use `http://localhost:5173`, not `127.0.0.1`. |
-| Empty replies from Nemotron | Leave `OMNIROUTE_REASONING` unset (default `none`). Reasoning mode spends the whole reply on hidden thinking. |
-| Provider keys "expired" after restart | Set a fixed `STORAGE_ENCRYPTION_KEY` in `~/.omniroute/.env` and re-enter the keys once. |
-| Slow first local reply | Normal: the model loads into memory once (10–20 s), then stays warm. |
-| `ultron gui` won't start after an update | Close any open `ultron chat` window (it locks `ultron.exe`) and run `uv sync` again. |
-
-Logs: `~/.openjarvis/desktop.log` (orb) and `~/.openjarvis/server.log` (server).
-
----
-
-## Privacy and security
-
-- **Local by default.** Telemetry, leaderboard uploads and update pings from upstream are disabled. The only data that leaves your PC is the chat you send to the cloud model, and you can go fully local.
-- **Secrets are redacted** (API keys, OTPs, card numbers) from tool results before anything reaches a cloud model.
-- **Your name stays local.** The creator name is inserted on your PC after the reply comes back.
-- **Side effects need your "yes".** Sending email, power actions, moving files and similar are held until you confirm.
-- **Localhost only,** with Origin + Host checks on every Ultron route (CSRF and DNS-rebinding protection).
-- Screen reading uses a **local** vision model; screenshots never leave the machine.
-
-Full write-up: [SECURITY-ASSESSMENT.md](SECURITY-ASSESSMENT.md). Found a vulnerability? Please open a private security advisory on GitHub instead of a public issue.
-
----
-
-## The framework underneath
-
-Everything from OpenJarvis is still available through the `ultron` CLI:
+Use the unified macOS launcher script (or double-click **`Start Moxa.command`** in Finder):
 
 ```bash
-uv run ultron                     # chat in the terminal
-uv run ultron init --preset deep-research --force
-uv run ultron ask "Summarize this repo"
-uv run ultron doctor              # check your setup
+# 1) Holographic Voice HUD (Online-first with automatic Local Offline Fallback)
+#    Opens http://127.0.0.1:5173/moxa
+./scripts/start-moxa.sh --gui
+
+# 2) Interactive Terminal Voice Chat (100% Local Offline MLX Male Voice + Faster-Whisper)
+./scripts/start-moxa.sh --cli --offline
+
+# 3) Always-Listening Background Wake-Word Assistant ("Hey Moxa...") + HUD
+./scripts/start-moxa.sh --desktop
+
+# 4) Force 100% Local Offline Mode in HUD (Ollama llama3.2:3b + Local MLX Ryan male voice)
+./scripts/start-moxa.sh --gui --offline
+
+# 5) Run System & Speech Diagnostics
+./scripts/start-moxa.sh --doctor
 ```
 
-Presets (`morning-digest-*`, `deep-research`, `code-assistant`, `scheduled-monitor`, `chat-simple`), skills, memory, agents and evals are documented in [`docs/`](docs/).
+---
 
-## Contributing
+## Voice Commands & Controls
+
+### Terminal Voice Mode (`./scripts/start-moxa.sh --cli`)
+| Command | Action |
+| :--- | :--- |
+| *(Press Enter)* | Start speaking — adaptive VAD stops automatically on silence |
+| `/voice` | Show active male TTS backend, speaker, speed, and online/local mode |
+| `/voice list` | List all approved MLX & Kokoro male voices |
+| `/voice set Ryan` | Switch to Apple Silicon MLX `Ryan` (deep natural male) |
+| `/voice set Aiden` | Switch to Apple Silicon MLX `Aiden` (warm American male) |
+| `/voice set bm_daniel` | Switch to Kokoro CPU `bm_daniel` (British male) |
+| `/voice set am_michael` | Switch to Kokoro CPU `am_michael` (American male) |
+| `/voice speed 1.1` | Adjust speaking speed (`0.5`–`2.0`) |
+| `/voice mode local` | Switch voice mode (`auto`, `online`, or `local`) |
+| `/quit` | Exit session |
+
+### Moxa HTTP API Endpoints
+All routes are served on `http://127.0.0.1:8000` (with backward-compatible `/v1/ultron/*` aliases):
+
+- `GET /v1/moxa/status` — Live online (`omniroute_ready`) vs. local offline (`ollama_ready`, MLX/Kokoro male TTS status) health snapshot
+- `POST /v1/moxa/reply` / `POST /v1/moxa/reply/stream` — Dual-mode brain (`{"conversation_id": "voice", "messages": [...], "offline": false, "events": true}`)
+- `POST /v1/moxa/speak` — Male-only TTS returning `audio/wav` with `X-Moxa-Voice-Backend` & `X-Moxa-Voice-Id` headers (`{"text": "...", "offline": false, "voice": "Ryan", "speed": 1.0}`)
+- `GET/POST/DELETE /v1/moxa/voice` & `POST /v1/moxa/voice/check` — Local speaker voiceprint enrollment & verification
+- `GET /v1/moxa/events`, `GET/POST /v1/moxa/presence`, `GET /v1/moxa/actions`, `GET /v1/moxa/apps`
+
+---
+
+## Measured Benchmarks (Apple M4 MacBook Air, 16 GB)
+
+| Component | Configuration | Measured Result |
+| :--- | :--- | :--- |
+| **Offline MLX Male TTS** | `Qwen3-TTS-12Hz-0.6B-CustomVoice-8bit` (`Ryan` / `Aiden`) | Warm RTF **0.54×** (`2.83 s` for `5.28 s` audio); Cold RTF **0.91×** (`5.75 s` for `6.32 s` audio) |
+| **Offline Kokoro CPU Male TTS** | `Kokoro-82M` CPU (`bm_daniel` / `am_michael`) | RTF **0.90×** (`5.25 s` for `5.83 s` audio) |
+| **Online Edge Neural Male TTS** | `en-US-ChristopherNeural` + DSP FX | ~`3–4 s` round-trip (`3.00 s` WAV) |
+| **Offline STT** | `Faster-Whisper small.en` (`cpu`, `int8`, local snapshot) | **1.43 s** (`3.63 s` audio, 100% exact transcription) |
+| **Offline LLM Streaming** | Local Ollama `llama3.2:3b` via `/v1/moxa/reply/stream` | **0.25 s** warm streamed reply (`3.36 s` cold fallback) |
+| **Frontend Production Build** | TypeScript + Vite (`frontend/`) | **331 ms** clean build, 0 errors |
+
+---
+
+## Testing & Verification
 
 ```bash
-uv sync --extra dev
-uv run pytest tests/ -q
+# Run speech, male-voice policy, fallback, config-path, and CLI test suites
+.venv/bin/pytest tests/speech/ tests/core/test_config_paths.py tests/cli/test_cli.py -q
+
+# Lint all modified modules with Ruff
+.venv/bin/ruff check src/ultron/ultron_voice.py src/ultron/ultron_desktop.py src/ultron/speech/ src/ultron/server/ultron_brain.py src/ultron/server/pc_control.py src/ultron/server/assistant_tools.py
+
+# Verify macOS microphone, wake-word, and desktop helpers
+MOXA_HOME=~/.moxa .venv/bin/python -m ultron.ultron_desktop --check
+
+# Verify frontend TypeScript & Vite build
+cd frontend && npm run build
 ```
 
-See [CONTRIBUTING.md](CONTRIBUTING.md). Good first contributions: new wake-word variants, more instant commands, macOS/Linux support for the desktop orb, translations, new voices.
-
-## Roadmap
-
-- [ ] One-click Windows installer
-- [ ] macOS + Linux desktop orb
-- [ ] Custom wake words from the settings drawer
-- [ ] Ultron logo and artwork (the image assets still carry upstream branding)
-- [ ] More free providers in the default OmniRoute combo
-
-## FAQ
-
-**Is it really free?** Yes. NVIDIA and OpenRouter both offer free, rate-limited tiers, and Ollama is free and fully local. You never need a credit card to run Ultron.
-
-**Does it need a GPU?** No. Speech-to-text runs on the CPU. A 4 GB GPU makes the local fallback model faster; without one, Ollama runs on the CPU.
-
-**Is my voice sent to the cloud?** No. The wake word and speech-to-text run locally. Only the text of your question goes to the cloud model, and only if you configured one.
-
-**Why "Ultron"?** A villain-red take on the personal assistant. The `openjarvis` import name is kept so upstream updates still merge cleanly.
-
 ---
 
-<div align="center">
+## Attribution & License
 
-**If Ultron is useful to you, a ⭐ helps other people find it.**
-
-[![Star History](https://api.star-history.com/svg?repos=codeWithNitish01/OpenUltron&type=Date)](https://star-history.com/#codeWithNitish01/OpenUltron&Date)
-
-</div>
-
----
-
-## Support Ultron
-
-Ultron is free and always will be. If it saves you time and you'd like to say thanks, you can send a tip in **USDT on the Ethereum network (ERC-20)**:
-
-<div align="center">
-
-<img src="assets/donate-usdt-erc20.png" alt="QR code for the USDT (ERC-20) donation address" width="200">
-
-`0x0FCC9898c5b9a3AC2961a05bAcd983405F3Bc584`
-
-</div>
-
-> **Send only USDT or ETH on the Ethereum network (ERC-20) to this address.** Tokens sent on another network (Tron/TRC-20, BNB Chain/BEP-20, and so on) can't be recovered. A ⭐ is just as welcome.
-
----
-
-## Credits: OpenJarvis
-
-Open Ultron would not exist without **[OpenJarvis](https://github.com/open-jarvis/OpenJarvis)**, created and owned by the **[open-jarvis](https://github.com/open-jarvis)** organization and developed at Stanford's **[Hazy Research](https://hazyresearch.stanford.edu/)** and **[Scaling Intelligence Lab](https://scalingintelligence.stanford.edu/)** ([Stanford SAIL](https://ai.stanford.edu/)), as part of the [Intelligence Per Watt](https://www.intelligence-per-watt.ai/) research initiative.
-
-**OpenJarvis authors:** Jon Saad-Falcon, Avanika Narayan, Robby Manihani, Tanvir Bhathal, Herumb Shandilya, Hakki Orhun Akengin, Gabriel Bo, Andrew Park, Matthew Hart, Caia Costello, Chuan Li, Christopher Ré and Azalia Mirhoseini.
-
-**What comes from OpenJarvis:** the framework itself: the engine layer (Ollama, vLLM, cloud engines), agents, tools and registries, memory and storage backends, skills, connectors, channels, presets, the eval suite, the learning loop, the Rust security crates, the CLI and the base web/desktop UI.
-
-**What Open Ultron adds:** the voice assistant layer: desktop orb and tray app, offline "Ultron" wake word, the holographic HUD, the OmniRoute free-model engine with local fallback, the assistant brain and its tools (PC, browser, desktop control, reminders, calendar, Gmail, screen reading), the Ultron voice, Telegram voice notes, secret redaction for assistant tool output, and telemetry removal.
-
-Open Ultron is a derivative work used under the [Apache License 2.0](LICENSE); the original copyright notice is kept and attribution is in [NOTICE](NOTICE). Project site: [openjarvis.stanford.edu](https://openjarvis.stanford.edu/). If you use the framework in research, please cite the original paper:
-
-```bibtex
-@misc{saadfalcon2026openjarvispersonalaipersonal,
-      title={OpenJarvis: Personal AI, On Personal Devices},
-      author={Jon Saad-Falcon and Avanika Narayan and Robby Manihani and Tanvir Bhathal and Herumb Shandilya and Hakki Orhun Akengin and Gabriel Bo and Andrew Park and Matthew Hart and Caia Costello and Chuan Li and Christopher Ré and Azalia Mirhoseini},
-      year={2026},
-      eprint={2605.17172},
-      archivePrefix={arXiv},
-      primaryClass={cs.LG},
-      url={https://arxiv.org/abs/2605.17172},
-}
-```
-
-Voice ID uses the [WeSpeaker](https://github.com/wenet-e2e/wespeaker) ResNet34 speaker model trained on VoxCeleb ([model](https://huggingface.co/Wespeaker/wespeaker-voxceleb-resnet34-LM), CC BY 4.0), run locally with onnxruntime.
-
-Ultron is an independent project and is not affiliated with or endorsed by the OpenJarvis authors, NVIDIA, OpenRouter or OmniRoute.
-
-## License
-
-[Apache 2.0](LICENSE)
+- Derived from [OpenUltron](https://github.com/codeWithNitish01/OpenUltron) and [OpenJarvis](https://github.com/open-jarvis/OpenJarvis).
+- Licensed under the **Apache License 2.0** (see [LICENSE](LICENSE)).

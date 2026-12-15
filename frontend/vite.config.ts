@@ -25,9 +25,9 @@ export default defineConfig({
     VitePWA({
       registerType: 'autoUpdate',
       manifest: {
-        name: 'Ultron',
-        short_name: 'Ultron',
-        description: 'On-device AI assistant',
+        name: 'Moxa',
+        short_name: 'Moxa',
+        description: 'Moxa — Online & Local Offline AI Voice Assistant',
         theme_color: '#161618',
         background_color: '#161618',
         display: 'standalone',

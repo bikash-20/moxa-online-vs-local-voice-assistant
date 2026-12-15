@@ -12,6 +12,7 @@ from ultron.agents._stubs import AgentContext, AgentResult, BaseAgent
 from ultron.core.registry import AgentRegistry
 
 
+@AgentRegistry.register("moxa")
 @AgentRegistry.register("ultron")
 class UltronAgent(BaseAgent):
     agent_id = "ultron"

@@ -9,22 +9,22 @@ const MAX_MS = 10000;
 type Clip = { blob: Blob; secs: number };
 type Voice = { lines: string[]; enrolled: boolean } | null;
 
-// What Ultron can do, grouped, with something to say for each (matches its tools).
+// What Moxa can do, grouped, with something to say for each (matches its tools).
 const SKILLS: Array<[string, string, string]> = [
-  ['Everyday', 'Weather, web search, news, reminders, your Google Calendar, a morning brief', '“Ultron, remind me at 6 to call mom”'],
-  ['Mail', 'Reads your unread Gmail and drafts replies; nothing is sent until you say yes', '“Ultron, any new email?”'],
-  ['Your PC', 'Opens and closes apps and sites, finds and moves files, music and volume, brightness, lock, sleep, startup apps, clean temp files', '“Ultron, open Spotify and turn the volume up”'],
-  ['Screen and browser', 'Reads what is on your screen, drives a browser (open, click, type, read pages)', '“Ultron, what is on my screen?”'],
-  ['Memory', 'Remembers facts you tell it, recalls or forgets them', '“Ultron, remember I live in Pune”'],
-  ['Security', 'Bug-bounty recon on programs you are authorized for, with findings and a report', '“Ultron, start a bug bounty on example.com”'],
-  ['Your voice', 'Answers only your voice once it has learned it. Reset it any time in Settings', '“Ultron, learn my voice” · “forget my voice”'],
+  ['Everyday', 'Weather, web search, news, reminders, your Google Calendar, a morning brief', '“Moxa, remind me at 6 to call mom”'],
+  ['Mail', 'Reads your unread Gmail and drafts replies; nothing is sent until you say yes', '“Moxa, any new email?”'],
+  ['Your Mac / PC', 'Opens and closes apps and sites, finds and moves files, music and volume, lock, sleep, system status', '“Moxa, open Spotify and turn the volume up”'],
+  ['Online + Local', 'Uses cloud models online, and falls back seamlessly offline to local Ollama llama3.2:3b + Apple Silicon MLX male voice', '“Moxa, switch to local offline mode”'],
+  ['Memory', 'Remembers facts you tell it, recalls or forgets them', '“Moxa, remember I prefer concise answers”'],
+  ['Security', 'Bug-bounty recon on programs you are authorized for, with findings and a report', '“Moxa, start a bug bounty on example.com”'],
+  ['Your voice', 'Answers only your voice once it has learned it. Reset it any time in Settings', '“Moxa, learn my voice” · “forget my voice”'],
 ];
 
 export function UltronTour({ start, onClose }: { start: number; onClose: () => void }) {
   const [step, setStep] = useState(start);
   const [voice, setVoice] = useState<Voice>(null);
   useEffect(() => {
-    fetch('/v1/ultron/voice', { headers: authHeaders() })
+    fetch('/v1/moxa/voice', { headers: authHeaders() })
       .then((r) => (r.ok ? r.json() : null))
       .then((d) => d && setVoice(d))
       .catch(() => undefined);
@@ -43,16 +43,16 @@ export function UltronTour({ start, onClose }: { start: number; onClose: () => v
         <small className="jv-tour-count">Step {step + 1} of {steps.length} · {steps[step]}</small>
         {step === 0 && (
           <>
-            <h2>I'm Ultron</h2>
-            <p>Your assistant on this PC. I answer questions, run your PC, read your mail, set reminders and check on your system, all by voice.</p>
-            <p>This quick setup shows you around and learns your voice, so I only take orders from you. It takes about a minute.</p>
+            <h2>I'm Moxa</h2>
+            <p>Your personal voice assistant on macOS and Windows. I run online with cloud tools and automatically fall back offline to your local Ollama brain and Apple Silicon male voice.</p>
+            <p>This quick setup shows you around and can learn your voice, so I only take orders from you.</p>
           </>
         )}
         {step === 1 && (
           <>
             <h2>Talking to me</h2>
             <ul>
-              <li>Start with <b>“Ultron”</b>, then ask. For a minute after I answer, just keep talking.</li>
+              <li>Start with <b>“Moxa”</b>, then ask. For a minute after I answer, just keep talking.</li>
               <li>Press <kbd>Space</kbd> or click the orb to turn listening on and off.</li>
               <li>Talk over me, or say <b>“stop”</b>, to cut me off.</li>
               <li>Prefer typing? Use the box at the bottom.</li>
@@ -90,9 +90,9 @@ export function UltronTour({ start, onClose }: { start: number; onClose: () => v
             <h2>You're set</h2>
             <p>Try saying:</p>
             <ul>
-              <li>“Ultron, what's the weather?”</li>
-              <li>“Ultron, what's on my screen?”</li>
-              <li>“Ultron, remind me in ten minutes to stretch.”</li>
+              <li>“Moxa, what's the weather?”</li>
+              <li>“Moxa, check system status.”</li>
+              <li>“Moxa, remind me in ten minutes to stretch.”</li>
             </ul>
             <p>Press <kbd>Space</kbd> to start listening.</p>
           </>
@@ -161,7 +161,7 @@ function VoiceSetup({ voice, setVoice }: { voice: Voice; setVoice: (v: Voice) =>
     clips.forEach((c, i) => c && form.append(`clip${i}`, c.blob, `clip${i}.webm`));
     setStatus('Learning your voice…');
     try {
-      const r = await fetch('/v1/ultron/voice', { method: 'POST', headers: authHeaders(), body: form });
+      const r = await fetch('/v1/moxa/voice', { method: 'POST', headers: authHeaders(), body: form });
       const d = await r.json().catch(() => ({}));
       if (!r.ok) throw new Error(d.detail || `error ${r.status}`);
       setEnrolled(true);
@@ -173,7 +173,7 @@ function VoiceSetup({ voice, setVoice }: { voice: Voice; setVoice: (v: Voice) =>
   };
 
   const forget = async () => {
-    await fetch('/v1/ultron/voice', { method: 'DELETE', headers: authHeaders() }).catch(() => undefined);
+    await fetch('/v1/moxa/voice', { method: 'DELETE', headers: authHeaders() }).catch(() => undefined);
     setEnrolled(false);
     setStatus('Forgotten. I answer any voice until you record again.');
   };

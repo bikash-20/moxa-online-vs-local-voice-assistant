@@ -202,7 +202,8 @@ export default function App() {
           <Route path="agents" element={<AgentsPage />} />
           <Route path="logs" element={<LogsPage />} />
         </Route>
-        {/* Full-screen, outside the sidebar layout. */}
+        {/* Full-screen Moxa voice HUD, outside the sidebar layout. */}
+        <Route path="moxa" element={<UltronPage />} />
         <Route path="ultron" element={<UltronPage />} />
       </Routes>
       <Toaster position="bottom-right" />

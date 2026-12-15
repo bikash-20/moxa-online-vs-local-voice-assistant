@@ -9,11 +9,12 @@ if TYPE_CHECKING:
     from ultron.core.config import UltronConfig
     from ultron.speech._stubs import SpeechBackend
 
-# Priority order: local first, then cloud
+# Priority order: local Whisper first, then cloud, with Vosk as offline fallback.
 DISCOVERY_ORDER = [
     "faster-whisper",
     "openai",
     "deepgram",
+    "vosk",
 ]
 
 
@@ -36,6 +37,9 @@ def _create_backend(
                 device=config.speech.device,
                 compute_type=config.speech.compute_type,
             )
+        elif key == "vosk":
+            model_path = getattr(config.speech, "vosk_model_path", "") or ""
+            return backend_cls(model_path=model_path)
         elif key == "openai":
             api_key = os.environ.get("OPENAI_API_KEY", "")
             if not api_key:

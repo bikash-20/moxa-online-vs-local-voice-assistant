@@ -16,6 +16,7 @@ import logging
 import os
 import re
 import smtplib
+import sys
 import time
 from datetime import datetime
 from email.header import decode_header, make_header
@@ -33,13 +34,15 @@ from ultron.server.ultron_safety import log_action, recent_actions, redact
 logger = logging.getLogger(__name__)
 
 OMNIROUTE = os.environ.get("OMNIROUTE_URL", "http://127.0.0.1:20128").rstrip("/")
-CLOUD_MODEL = "ultron-free"
+CLOUD_MODEL = os.environ.get("MOXA_CLOUD_MODEL", "ultron-free")
 LOCAL_URL = os.environ.get("OLLAMA_HOST", "http://localhost:11434").rstrip("/")
-LOCAL_MODEL = os.environ.get("OMNIROUTE_LOCAL_FALLBACK", "qwen3.5:2b")
+LOCAL_MODEL = os.environ.get(
+    "OMNIROUTE_LOCAL_FALLBACK", os.environ.get("MOXA_LOCAL_MODEL", "llama3.2:3b")
+)
 
 _YES = re.compile(
     r"^\s*(yes|yeah|yep|yup|ok(ay)?|sure|send( it| now)?|go ahead|confirm(ed)?|do it|"
-    r"haan?|ha|ji|bhej( do|o)?|haan bhej( do)?)\b[\s.!,]*(please|sir|ultron)?[\s.!]*$",
+    r"haan?|ha|ji|bhej( do|o)?|haan bhej( do)?)\b[\s.!,]*(please|sir|moxa|ultron)?[\s.!]*$",
     re.I,
 )
 _NO = re.compile(r"^\s*(no|nope|nah|cancel|stop|don'?t|mat|nahi|rehne do)\b", re.I)
@@ -322,9 +325,10 @@ def web_search(query: str) -> list[dict[str, str]]:
 
 
 _GUARD_INTRO = (
+    "You are Moxa, a capable personal voice assistant running in dual online/offline mode. "
     "You have tools for live data (get_weather, web_search), Gmail (check_email, draft_email) and "
-    "the user's PC app usage (app_usage), and PC control (open_app, open_website, system_status, close_app, "
-    "clean_temp_files, startup_apps, set_startup_app), and Ultron's own browser (browser_open, browser_read, "
+    "the user's computer app usage (app_usage), and system control (open_app, open_website, system_status, close_app, "
+    "clean_temp_files, startup_apps, set_startup_app), and Moxa's own browser (browser_open, browser_read, "
     "browser_click, browser_type, browser_key, browser_devtools) for clicking and typing on websites. "
 )
 _GUARD_DESKTOP = (
@@ -361,7 +365,9 @@ def _env_disabled(name: str) -> bool:
 
 
 def desktop_control_enabled() -> bool:
-    return not _env_disabled("ULTRON_DISABLE_DESKTOP_CONTROL")
+    return sys.platform == "win32" and not _env_disabled(
+        "ULTRON_DISABLE_DESKTOP_CONTROL"
+    )
 
 
 def _bugbounty_enabled() -> bool:
@@ -425,8 +431,49 @@ def _local(messages: list[dict[str, Any]]) -> dict[str, Any]:
     return r.json()["choices"][0]["message"]
 
 
-def _chat(messages: list[dict[str, Any]], tools: bool) -> dict[str, Any]:
+def _local_stream(messages: list[dict[str, Any]]):
+    """Stream tokens from local Ollama fallback so offline voice starts speaking early."""
+    content = ""
+    try:
+        with httpx.stream(
+            "POST",
+            f"{LOCAL_URL}/v1/chat/completions",
+            json={
+                "model": LOCAL_MODEL,
+                "messages": [m for m in messages if m.get("role") != "tool"],
+                "max_tokens": 700,
+                "stream": True,
+            },
+            timeout=120,
+        ) as r:
+            r.raise_for_status()
+            for line in r.iter_lines():
+                if not line.startswith("data:"):
+                    continue
+                data = line[5:].strip()
+                if data == "[DONE]":
+                    break
+                choice = (json.loads(data).get("choices") or [{}])[0]
+                delta = choice.get("delta") or choice.get("message") or {}
+                if delta.get("content"):
+                    content += delta["content"]
+                    yield delta["content"]
+        return {"role": "assistant", "content": content, "tool_calls": None}
+    except Exception:
+        if content:
+            return {"role": "assistant", "content": content, "tool_calls": None}
+        msg = _local(messages)
+        if msg.get("content"):
+            yield msg["content"]
+        return msg
+
+
+def _chat(
+    messages: list[dict[str, Any]], tools: bool, *, offline: bool = False
+) -> dict[str, Any]:
     """One non-streamed completion: cloud combo first, local model as backup."""
+    if offline or os.environ.get("MOXA_BRAIN_MODE", "").strip().lower() == "local":
+        return _local(messages)
     body: dict[str, Any] = {
         "model": CLOUD_MODEL,
         "messages": messages,
@@ -446,9 +493,15 @@ def _chat(messages: list[dict[str, Any]], tools: bool) -> dict[str, Any]:
         return _local(messages)
 
 
-def _chat_stream(messages: list[dict[str, Any]]):  # -> Generator[str, None, dict]
+def _chat_stream(
+    messages: list[dict[str, Any]], *, offline: bool = False
+):  # -> Generator[str, None, dict]
     """Streamed completion with tools: yields text deltas, returns the full
-    message (content + tool_calls). Local model if the cloud fails first."""
+    message (content + tool_calls). Local Ollama streams automatically when
+    offline or when OmniRoute is unreachable."""
+    if offline or os.environ.get("MOXA_BRAIN_MODE", "").strip().lower() == "local":
+        return (yield from _local_stream(messages))
+
     body = {
         "model": CLOUD_MODEL,
         "messages": messages,
@@ -493,14 +546,11 @@ def _chat_stream(messages: list[dict[str, Any]]):  # -> Generator[str, None, dic
         if content or calls:
             raise
         logger.warning(
-            "Cloud brain stream failed (%s); using local %s without tools",
+            "Cloud brain stream failed (%s); falling back to local %s",
             exc,
             LOCAL_MODEL,
         )
-        msg = _local(messages)
-        if msg.get("content"):
-            yield msg["content"]
-        return msg
+        return (yield from _local_stream(messages))
     return {
         "role": "assistant",
         "content": content,
@@ -697,7 +747,7 @@ _TEXT_CALL_START = re.compile(r"<(tool_call|function=)")
 # word on a GTX 1650), so plain pattern matching is the fast path. Patterns are
 # anchored to the whole sentence: anything longer or compound goes to the cloud.
 _FILLER = re.compile(
-    r"^\W*((hey|ok|okay)\s+)?(ultron\W+)?(please\s+|can you\s+|could you\s+)?|\W*(please|ultron|sir)?\W*$",
+    r"^\W*((hey|ok|okay)\s+)?((moxa|moksha|ultron)\W+)?(please\s+|can you\s+|could you\s+)?|\W*(please|moxa|ultron|sir)?\W*$",
     re.I,
 )
 _N = r"(\d{1,3})\s*(%|percent)?"
@@ -888,7 +938,7 @@ _LIVE_Q = re.compile(
     re.I,
 )
 _ASK = re.compile(
-    r"^\W*((hey|ok|okay)\s+)?((ultron|ultron)\W+)?((can|could|would|will) you\s+|please\s+)*"
+    r"^\W*((hey|ok|okay)\s+)?((moxa|moksha|ultron)\W+)?((can|could|would|will) you\s+|please\s+)*"
     r"((tell|show|give) me|let me know|find( out)?|check|look up|search( for| the web for)?)?\s*",
     re.I,
 )
@@ -919,14 +969,18 @@ def _prefetch(conv: str, said: str) -> str | None:
     return None
 
 
-def reply_stream(conv: str, messages: list[dict[str, Any]]):
+def reply_stream(
+    conv: str, messages: list[dict[str, Any]], *, offline: bool = False
+):
     """Answer the conversation, yielding text as it is generated."""
-    for item in reply_events(conv, messages):
+    for item in reply_events(conv, messages, offline=offline):
         if isinstance(item, str):
             yield item
 
 
-def reply_events(conv: str, messages: list[dict[str, Any]]):
+def reply_events(
+    conv: str, messages: list[dict[str, Any]], *, offline: bool = False
+):
     """Like reply_stream, but also yields small status dicts for the HUD orb.
 
     Text comes as str. Status comes as dicts:
@@ -974,14 +1028,16 @@ def reply_events(conv: str, messages: list[dict[str, Any]]):
     }
     convo = [guard, *messages]
     yield {"type": "effort", "level": "easy", "round": 0}
-    try:
-        live = _prefetch(conv, last)
-    except Exception:  # live data is a bonus; never block the answer
-        logger.exception("ultron prefetch failed")
-        live = None
+    live = None
+    if not offline:
+        try:
+            live = _prefetch(conv, last)
+        except Exception:  # live data is a bonus; never block the answer
+            logger.exception("moxa prefetch failed")
+            live = None
     if live and not re.search(r'Tool failed|"error"|:\n\[\]$', live):
         yield {"type": "effort", "level": "normal", "round": 0}
-        logger.warning("ultron prefetch -> %s", live[:160].replace("\n", " "))
+        logger.warning("moxa prefetch -> %s", live[:160].replace("\n", " "))
         convo.append(
             {
                 "role": "system",
@@ -995,7 +1051,7 @@ def reply_events(conv: str, messages: list[dict[str, Any]]):
     for _ in range(
         12
     ):  # bounded tool rounds (the model often does one click per round)
-        gen = _chat_stream(convo)
+        gen = _chat_stream(convo, offline=offline)
         buf, live, muted = "", False, False
         while True:
             try:
@@ -1084,7 +1140,7 @@ def reply_events(conv: str, messages: list[dict[str, Any]]):
         if conv in _FINAL:
             yield (" " if shown else "") + _FINAL.pop(conv)
             return
-    msg = _chat(convo, tools=False)
+    msg = _chat(convo, tools=False, offline=offline)
     # Out of rounds: never show raw "<tool_call>" text to the user.
     text = re.sub(
         r"<tool_call>.*?(</tool_call>|$)", "", msg.get("content") or "", flags=re.S
@@ -1094,9 +1150,11 @@ def reply_events(conv: str, messages: list[dict[str, Any]]):
     )
 
 
-def reply(conv: str, messages: list[dict[str, Any]]) -> tuple[str, bool]:
+def reply(
+    conv: str, messages: list[dict[str, Any]], *, offline: bool = False
+) -> tuple[str, bool]:
     """Answer the conversation. Returns (text, draft_pending)."""
-    text = "".join(reply_stream(conv, messages)).strip()
+    text = "".join(reply_stream(conv, messages, offline=offline)).strip()
     return text, conv in _DRAFTS
 
 
@@ -1108,6 +1166,8 @@ class _ReplyRequest(BaseModel):
     messages: list[dict[str, Any]]
     # The HUD asks for status frames (effort, tool use) mixed into the stream.
     events: bool = False
+    # Force local offline Ollama fallback even if OmniRoute is reachable.
+    offline: bool = False
 
 
 # A status frame in the reply stream: ASCII record separator, one JSON line.
@@ -1166,6 +1226,42 @@ def _check(request: Request, json_body: bool = False) -> None:
         raise HTTPException(status_code=415, detail="JSON required")
 
 
+@ultron_router.get("/v1/moxa/status")
+@ultron_router.get("/v1/ultron/status")
+def moxa_status(request: Request) -> dict[str, Any]:
+    """Report live online OmniRoute vs local offline Ollama/MLX/Kokoro health."""
+    _check(request)
+    from ultron import ultron_voice
+
+    omniroute_ok = False
+    try:
+        omniroute_ok = httpx.get(f"{OMNIROUTE}/", timeout=1.2).status_code < 500
+    except Exception:
+        pass
+    ollama_ok = False
+    try:
+        ollama_ok = httpx.get(f"{LOCAL_URL}/api/tags", timeout=1.2).status_code < 500
+    except Exception:
+        pass
+    return {
+        "name": "Moxa",
+        "online": {
+            "omniroute_url": OMNIROUTE,
+            "omniroute_ready": omniroute_ok,
+            "cloud_model": CLOUD_MODEL,
+            "edge_voice": ultron_voice.resolve_male_online_voice(None),
+        },
+        "offline": {
+            "ollama_url": LOCAL_URL,
+            "ollama_ready": ollama_ok,
+            "local_model": LOCAL_MODEL,
+            **ultron_voice.offline_status(),
+        },
+        "active_brain": "online" if omniroute_ok else "local_fallback",
+    }
+
+
+@ultron_router.get("/v1/moxa/apps")
 @ultron_router.get("/v1/ultron/apps")
 def ultron_apps(request: Request, day: str = "today") -> dict[str, Any]:
     _check(request)
@@ -1174,13 +1270,15 @@ def ultron_apps(request: Request, day: str = "today") -> dict[str, Any]:
     return app_tracker.usage(day, 5)
 
 
+@ultron_router.post("/v1/moxa/reply")
 @ultron_router.post("/v1/ultron/reply")
 def ultron_reply(req: _ReplyRequest, request: Request) -> dict[str, Any]:
     _check(request, json_body=True)
-    text, pending = reply(req.conversation_id, req.messages)
+    text, pending = reply(req.conversation_id, req.messages, offline=req.offline)
     return {"text": text, "draft_pending": pending}
 
 
+@ultron_router.post("/v1/moxa/reply/stream")
 @ultron_router.post("/v1/ultron/reply/stream")
 def ultron_reply_stream(req: _ReplyRequest, request: Request) -> StreamingResponse:
     """Plain-text stream of the answer, so speech can start on the first sentence.
@@ -1192,13 +1290,15 @@ def ultron_reply_stream(req: _ReplyRequest, request: Request) -> StreamingRespon
 
     def body():
         try:
-            for item in reply_events(req.conversation_id, req.messages):
+            for item in reply_events(
+                req.conversation_id, req.messages, offline=req.offline
+            ):
                 if isinstance(item, str):
                     yield item
                 elif req.events:
                     yield event_frame(item)
         except Exception as exc:
-            logger.warning("Ultron stream failed: %s", exc)
+            logger.warning("Moxa stream failed: %s", exc)
             if req.events:
                 yield event_frame({"type": "error"})
             yield " Sorry, something went wrong there."
@@ -1212,32 +1312,47 @@ def ultron_reply_stream(req: _ReplyRequest, request: Request) -> StreamingRespon
 
 class _SpeakRequest(BaseModel):
     text: str = Field(max_length=1500)
+    offline: bool = False
+    voice: str = ""
+    speed: float = 1.0
 
 
+@ultron_router.post("/v1/moxa/speak")
 @ultron_router.post("/v1/ultron/speak")
 def ultron_speak(req: _SpeakRequest, request: Request) -> Response:
-    """Ultron's voice for the HUD: Edge neural voice + metallic effect, as WAV."""
+    """Moxa's strictly-male voice for the HUD: online Edge TTS with automatic local MLX/Kokoro fallback."""
     _check(request, json_body=True)
     from ultron import ultron_voice
 
     try:
-        audio, sr = ultron_voice.synth(req.text)
+        audio, sr, backend_id, voice_used = ultron_voice.synth_with_meta(
+            req.text,
+            voice=req.voice or None,
+            offline=req.offline,
+            speed=req.speed,
+        )
     except Exception as exc:
-        logger.warning("Ultron voice failed: %s", type(exc).__name__)
+        logger.warning("Moxa voice failed: %s", type(exc).__name__)
         raise HTTPException(status_code=503, detail="voice unavailable") from exc
     return Response(
         ultron_voice.wav_bytes(audio, sr),
         media_type="audio/wav",
-        headers={"Cache-Control": "no-store"},
+        headers={
+            "Cache-Control": "no-store",
+            "X-Moxa-Voice-Backend": backend_id,
+            "X-Moxa-Voice-Id": voice_used,
+        },
     )
 
 
+@ultron_router.get("/v1/moxa/actions")
 @ultron_router.get("/v1/ultron/actions")
 def ultron_actions(request: Request, limit: int = 100) -> dict[str, Any]:
     _check(request)
     return {"actions": recent_actions(limit)}
 
 
+@ultron_router.get("/v1/moxa/bugbounty")
 @ultron_router.get("/v1/ultron/bugbounty")
 def ultron_bugbounty(request: Request) -> dict[str, Any]:
     """Active bug-bounty session and its findings, for the HUD panel. Read-only."""
@@ -1249,6 +1364,7 @@ def ultron_bugbounty(request: Request) -> dict[str, Any]:
     return bugbounty.summary()
 
 
+@ultron_router.post("/v1/moxa/sentinel")
 @ultron_router.post("/v1/ultron/sentinel")
 def ultron_sentinel(request: Request, on: bool = True) -> dict[str, Any]:
     """Settings switch between the orb and the humanoid Sentinel look."""
@@ -1259,6 +1375,7 @@ def ultron_sentinel(request: Request, on: bool = True) -> dict[str, Any]:
     return sentinel_mode.presence()
 
 
+@ultron_router.get("/v1/moxa/voice")
 @ultron_router.get("/v1/ultron/voice")
 def ultron_voice(request: Request) -> dict[str, Any]:
     """Voice ID state for the setup screen: learned yet, and the lines to read."""
@@ -1268,6 +1385,7 @@ def ultron_voice(request: Request) -> dict[str, Any]:
     return {"enrolled": voice_id.PRINT.exists(), "lines": voice_id.LINES}
 
 
+@ultron_router.post("/v1/moxa/voice")
 @ultron_router.post("/v1/ultron/voice")
 async def ultron_voice_learn(request: Request) -> dict[str, Any]:
     """Learn the owner's voice from the recorded lines (multipart, one file each)."""
@@ -1298,6 +1416,7 @@ async def ultron_voice_learn(request: Request) -> dict[str, Any]:
     return {"enrolled": True}
 
 
+@ultron_router.post("/v1/moxa/voice/check")
 @ultron_router.post("/v1/ultron/voice/check")
 async def ultron_voice_check(request: Request, rate: int = 16000) -> dict[str, Any]:
     """Is this the owner talking? Body: raw 16-bit mono PCM at `rate` Hz (no decoding,
@@ -1341,13 +1460,14 @@ async def ultron_voice_check(request: Request, rate: int = 16000) -> dict[str, A
     ).astype(np.float32)
     try:
         score = await asyncio.to_thread(voice_id.score, clip)
-    except Exception:  # a broken model must never make Ultron deaf
+    except Exception:  # a broken model must never make Moxa deaf
         logger.warning("Voice check failed", exc_info=True)
         score = None
     owner = score is None or score >= voice_id.THRESHOLD
     return {"owner": owner, "score": score}
 
 
+@ultron_router.delete("/v1/moxa/voice")
 @ultron_router.delete("/v1/ultron/voice")
 def ultron_voice_forget(request: Request) -> dict[str, Any]:
     _check(request)
@@ -1356,15 +1476,17 @@ def ultron_voice_forget(request: Request) -> dict[str, Any]:
     return {"forgot": voice_id.forget()}
 
 
+@ultron_router.get("/v1/moxa/presence")
 @ultron_router.get("/v1/ultron/presence")
 def ultron_presence(request: Request) -> dict[str, Any]:
-    """The saved look and the desktop app's voice state, for the Ultron window."""
+    """The saved look and the desktop app's voice state, for the Moxa window."""
     _check(request)
     from ultron.server import sentinel_mode
 
     return sentinel_mode.presence()
 
 
+@ultron_router.post("/v1/moxa/presence")
 @ultron_router.post("/v1/ultron/presence")
 def ultron_presence_set(request: Request, body: dict[str, Any]) -> dict[str, Any]:
     """The desktop app reports its voice state (idle, hearing, thinking, speaking...)."""
@@ -1375,6 +1497,7 @@ def ultron_presence_set(request: Request, body: dict[str, Any]) -> dict[str, Any
     return {"ok": True}
 
 
+@ultron_router.get("/v1/moxa/events")
 @ultron_router.get("/v1/ultron/events")
 def ultron_events(
     request: Request, client: str = "hud", listening: bool = False

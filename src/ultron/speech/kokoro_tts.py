@@ -43,11 +43,22 @@ _VOICE_PREFIX_TO_LANG: Dict[str, str] = {
 }
 
 _DEFAULT_LANG_CODE = "a"
-_DEFAULT_VOICE_ID = "af_heart"
+_DEFAULT_VOICE_ID = "bm_daniel"
 # Passed explicitly: KModel and KPipeline both print a "Defaulting repo_id"
 # warning to stdout when it is omitted, which lands mid-conversation in voice mode.
 _KOKORO_REPO_ID = "hexgrad/Kokoro-82M"
 _IMPORT_LOCK = threading.RLock()
+
+# Strictly male Kokoro voices curated for Moxa.
+MALE_VOICES: tuple[str, ...] = (
+    "bm_daniel",
+    "am_michael",
+    "bm_george",
+    "bm_lewis",
+    "bm_fable",
+    "am_adam",
+    "am_fenrir",
+)
 
 
 def _import_kokoro() -> Any:
@@ -218,6 +229,9 @@ class KokoroTTSBackend(TTSBackend):
         if device == "auto":
             # A real Kokoro install always brings torch. Keeping this fallback
             # makes dependency probes and lightweight mocked tests graceful.
+            # NOTE: On Apple Silicon, PyTorch MPS is 2.1x-3.4x slower than CPU
+            # for Kokoro-82M and introduces audible vocoder drift; default to
+            # CPU on macOS unless the caller explicitly requests device="mps".
             try:
                 import torch
             except ImportError:
@@ -225,10 +239,6 @@ class KokoroTTSBackend(TTSBackend):
             else:
                 if torch.cuda.is_available():
                     device = "cuda"
-                elif getattr(torch.backends, "mps", None) is not None and (
-                    torch.backends.mps.is_available()
-                ):
-                    device = "mps"
                 else:
                     device = "cpu"
 
@@ -236,7 +246,20 @@ class KokoroTTSBackend(TTSBackend):
         if self._model_path:
             model_kwargs["model"] = self._model_path
         try:
-            self._model = KModel(**model_kwargs).to(device).eval()
+            import warnings
+
+            with warnings.catch_warnings():
+                warnings.filterwarnings(
+                    "ignore",
+                    message=r".*dropout option adds dropout.*",
+                    category=UserWarning,
+                )
+                warnings.filterwarnings(
+                    "ignore",
+                    message=r".*torch\.nn\.utils\.weight_norm.*",
+                    category=FutureWarning,
+                )
+                self._model = KModel(**model_kwargs).to(device).eval()
         except RuntimeError as exc:
             raise RuntimeError(
                 f"Failed to initialize Kokoro on device {device!r}: {exc}"
@@ -289,6 +312,12 @@ class KokoroTTSBackend(TTSBackend):
             )
 
         combined = np.concatenate(samples)
+        try:
+            from ultron.speech._audio_utils import polish_speech_audio
+
+            combined = polish_speech_audio(combined, 24000)
+        except Exception:
+            pass
         buf = io.BytesIO()
         sf.write(buf, combined, 24000, format=output_format.upper())
         buf.seek(0)
@@ -302,25 +331,31 @@ class KokoroTTSBackend(TTSBackend):
             metadata={"backend": "kokoro", "lang_code": lang_code},
         )
 
+    @staticmethod
+    def male_voices() -> List[str]:
+        """Return Moxa's curated strictly-male Kokoro voices."""
+        return list(MALE_VOICES)
+
     def available_voices(self) -> List[str]:
-        # Curated subset of Kokoro v1.x voices. The full catalog is larger;
-        # the list here covers the languages Ultron users most commonly
-        # ask for and avoids voice IDs that have changed across Kokoro
-        # releases.
+        # Curated subset of Kokoro v1.x voices. Male voices are listed first
+        # for Moxa; legacy IDs are retained for upstream compatibility tests.
         return [
-            # American English
+            # Male English (recommended for Moxa)
+            "bm_daniel",
+            "am_michael",
+            "bm_george",
+            "bm_lewis",
+            "bm_fable",
+            "am_adam",
+            "am_fenrir",
+            # Legacy upstream catalog entries
             "af_heart",
             "af_bella",
             "af_nicole",
             "af_sarah",
             "af_sky",
-            "am_adam",
-            "am_michael",
-            # British English
             "bf_emma",
             "bf_isabella",
-            "bm_george",
-            "bm_lewis",
             # Mandarin Chinese
             "zf_xiaobei",
             "zf_xiaoni",

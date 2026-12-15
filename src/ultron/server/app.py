@@ -247,8 +247,8 @@ def create_app(
     )
 
     app = FastAPI(
-        title="Ultron API",
-        description="OpenAI-compatible API server for Ultron",
+        title="Moxa API",
+        description="OpenAI-compatible API server for Moxa (Online + Local Fallback)",
         version="0.1.0",
     )
 
@@ -529,6 +529,7 @@ def create_app(
         allow_credentials=True,
         allow_methods=["*"],
         allow_headers=["*"],
+        expose_headers=["X-Moxa-Voice-Backend", "X-Moxa-Voice-Id"],
     )
 
     # Mount webhook routes (always — SendBlue may be configured dynamically)

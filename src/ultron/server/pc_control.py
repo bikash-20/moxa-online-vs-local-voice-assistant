@@ -13,6 +13,9 @@ from __future__ import annotations
 
 import os
 import shutil
+import subprocess
+import sys
+import tempfile
 import time
 import webbrowser
 from pathlib import Path
@@ -131,7 +134,50 @@ _PROTECTED = {
     "ollama app",
     "llama-server",
     "ultron",
+    "moxa",
     "msmpeng",
+    "launchd",
+    "windowserver",
+    "finder",
+    "dock",
+    "loginwindow",
+    "systemuiserver",
+    "coreaudiod",
+}
+
+_MAC_ALIASES = {
+    "chrome": "Google Chrome",
+    "google chrome": "Google Chrome",
+    "safari": "Safari",
+    "edge": "Microsoft Edge",
+    "microsoft edge": "Microsoft Edge",
+    "firefox": "Firefox",
+    "notes": "Notes",
+    "notepad": "TextEdit",
+    "textedit": "TextEdit",
+    "calculator": "Calculator",
+    "calc": "Calculator",
+    "finder": "Finder",
+    "file explorer": "Finder",
+    "explorer": "Finder",
+    "files": "Finder",
+    "settings": "System Settings",
+    "system settings": "System Settings",
+    "activity monitor": "Activity Monitor",
+    "task manager": "Activity Monitor",
+    "terminal": "Terminal",
+    "iterm": "iTerm",
+    "vs code": "Visual Studio Code",
+    "vscode": "Visual Studio Code",
+    "visual studio code": "Visual Studio Code",
+    "spotify": "Spotify",
+    "music": "Music",
+    "messages": "Messages",
+    "mail": "Mail",
+    "calendar": "Calendar",
+    "slack": "Slack",
+    "discord": "Discord",
+    "telegram": "Telegram",
 }
 
 _ALIASES = {
@@ -163,12 +209,23 @@ _ALIASES = {
 
 
 def _start_menu_shortcuts() -> dict[str, Path]:
+    if sys.platform == "darwin":
+        found: dict[str, Path] = {}
+        for root in (
+            Path("/Applications"),
+            Path("/System/Applications"),
+            Path.home() / "Applications",
+        ):
+            if root.exists():
+                for app in root.glob("*.app"):
+                    found.setdefault(app.stem.lower(), app)
+        return found
     roots = [
         Path(os.environ.get("ProgramData", r"C:\ProgramData"))
         / r"Microsoft\Windows\Start Menu\Programs",
         Path(os.environ.get("APPDATA", "")) / r"Microsoft\Windows\Start Menu\Programs",
     ]
-    found: dict[str, Path] = {}
+    found = {}
     for root in roots:
         if root.exists():
             for lnk in root.rglob("*.lnk"):
@@ -208,6 +265,9 @@ def _dir_size(path: Path, older_than: float) -> tuple[int, int]:
 
 
 def _temp_dirs() -> list[Path]:
+    if sys.platform == "darwin":
+        dirs = [Path(tempfile.gettempdir())]
+        return [d for d in dict.fromkeys(dirs) if str(d) and d.exists()]
     dirs = [Path(os.environ.get("TEMP", "")), Path(r"C:\Windows\Temp")]
     return [d for d in dict.fromkeys(dirs) if str(d) and d.exists()]
 
@@ -220,6 +280,21 @@ _APPROVED = r"Software\Microsoft\Windows\CurrentVersion\Explorer\StartupApproved
 
 
 def _startup_entries() -> list[dict[str, Any]]:
+    if sys.platform == "darwin":
+        agents_dir = Path.home() / "Library" / "LaunchAgents"
+        out: list[dict[str, Any]] = []
+        if agents_dir.exists():
+            for plist in sorted(agents_dir.glob("*.plist")):
+                out.append(
+                    {
+                        "name": plist.stem,
+                        "enabled": not plist.name.endswith(".disabled"),
+                        "scope": "LaunchAgents",
+                    }
+                )
+        return out
+    if sys.platform != "win32":
+        return []
     import winreg
 
     out = []
@@ -250,6 +325,15 @@ def _startup_entries() -> list[dict[str, Any]]:
     return out
 
 
+def _open_local_path(target: str) -> None:
+    if sys.platform == "darwin":
+        subprocess.Popen(["open", target])
+    elif sys.platform == "win32":
+        os.startfile(target)  # noqa: S606
+    else:
+        subprocess.Popen(["xdg-open", target])
+
+
 # -- tools (called by the brain) ------------------------------------------------
 
 
@@ -258,13 +342,28 @@ def run(name: str, args: dict[str, Any], said: str) -> Any:
     if name == "open_app":
         target = str(args.get("name", "")).strip()
         key = target.lower()
+        if sys.platform == "darwin":
+            app_name = _MAC_ALIASES.get(key)
+            if app_name:
+                r = subprocess.run(["open", "-a", app_name], capture_output=True)
+                if r.returncode == 0:
+                    return f"Opened {app_name}."
+            apps = _start_menu_shortcuts()
+            hit = apps.get(key) or next((p for n, p in apps.items() if key in n), None)
+            if hit:
+                subprocess.Popen(["open", str(hit)])
+                return f"Opened {hit.stem}."
+            r = subprocess.run(["open", "-a", target], capture_output=True)
+            if r.returncode == 0:
+                return f"Opened {target}."
+            return f"I couldn't find an app called {target} in Applications."
         if key in _ALIASES:
-            os.startfile(_ALIASES[key])  # noqa: S606 -- fixed allow-list target
+            _open_local_path(_ALIASES[key])
             return f"Opened {target}."
         lnks = _start_menu_shortcuts()
         hit = lnks.get(key) or next((p for n, p in lnks.items() if key in n), None)
         if hit:
-            os.startfile(str(hit))  # noqa: S606 -- a Start Menu shortcut
+            _open_local_path(str(hit))
             return f"Opened {hit.stem}."
         return f"I couldn't find an app called {target} in the Start Menu."
 
@@ -292,7 +391,7 @@ def run(name: str, args: dict[str, Any], said: str) -> Any:
         }
 
     if name == "system_status":
-        disk = shutil.disk_usage("C:\\")
+        disk = shutil.disk_usage("C:\\" if sys.platform == "win32" else "/")
         mem = psutil.virtual_memory()
         # ponytail: rank by memory only; timing CPU per process took ~10 s on
         # this laptop. Overall CPU % is still reported.
@@ -308,6 +407,8 @@ def run(name: str, args: dict[str, Any], said: str) -> Any:
             "cpu_pct": psutil.cpu_percent(0.3),
             "ram_used_pct": mem.percent,
             "ram_free_gb": round(mem.available / 2**30, 1),
+            "disk_free_gb": round(disk.free / 2**30, 1),
+            "disk_used_pct": round(disk.used / disk.total * 100),
             "disk_c_free_gb": round(disk.free / 2**30, 1),
             "disk_c_used_pct": round(disk.used / disk.total * 100),
             "top_apps_by_memory": [{"app": n, "ram_mb": round(m)} for n, m in top],
@@ -403,6 +504,8 @@ def execute(action: str, args: dict[str, Any]) -> str:
         return f"Done. Deleted {deleted} temp files and freed about {freed / 2**20:.0f} MB. Files in use were skipped."
 
     if action == "set_startup":
+        if sys.platform == "darwin":
+            return "Manage macOS Login Items in System Settings > General > Login Items."
         import winreg
 
         flag = (b"\x02" if args["enabled"] else b"\x03") + b"\x00" * 11

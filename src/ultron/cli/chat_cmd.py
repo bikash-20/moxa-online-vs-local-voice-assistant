@@ -13,7 +13,14 @@ from rich.markup import escape
 
 from ultron.cli._runtime_panel import runtime_cli_options
 from ultron.cli._tool_names import resolve_tool_names
-from ultron.cli._voice_chat import VOICE_EXIT, VoiceSession, read_voice_input, speak
+from ultron.cli._voice_chat import (
+    VOICE_EXIT,
+    VoiceSession,
+    handle_voice_command,
+    local_time_greeting,
+    read_voice_input,
+    speak,
+)
 from ultron.core.config import load_config
 from ultron.core.events import EventBus
 from ultron.core.types import Message, Role
@@ -344,19 +351,18 @@ def chat(
     # be layered independently. Loaded speech models live for this session.
     voice_session = VoiceSession(config) if voice_mode else None
     if voice_session is not None and sys.stdin.isatty():
-        # Overlap model loading with the user's first utterance instead of
-        # paying for it inside the first turn.
-        voice_session.warm_up()
+        # Warm local TTS in background; defer STT until the user actually uses the mic.
+        voice_session.warm_up(include_stt=False)
 
     # Print banner
     voice_hint = (
-        "  [magenta]Voice mode ON[/magenta] — type normally, or press Enter "
-        "to speak; silence stops recording.\n"
+        "  [magenta]Voice mode ON (Male Voice)[/magenta] — type normally, press Enter "
+        "to speak, or use /voice.\n"
         if voice_mode
         else ""
     )
     console.print(
-        f"[green bold]Ultron Chat[/green bold]\n"
+        f"[green bold]Moxa Chat[/green bold]\n"
         f"  Engine: [cyan]{_safe_rich_label(engine_name)}[/cyan]  "
         f"Model: [cyan]{_safe_rich_label(model)}[/cyan]"
         f"  Agent: [cyan]{_safe_rich_label(agent_key or 'direct')}[/cyan]\n"
@@ -364,6 +370,10 @@ def chat(
         f"{voice_hint}"
         f"  Type /help for commands, /quit to exit.\n",
     )
+    if voice_session is not None and sys.stdin.isatty():
+        greeting = local_time_greeting()
+        console.print(f"[dim green]{greeting}[/dim green]")
+        speak(greeting, console, voice_session)
 
     # Background-work status banner (disappears after first user message)
     from ultron.cli._bg_state import get_status
@@ -441,6 +451,8 @@ def chat(
 
         # Handle slash commands
         cmd = user_input.lower()
+        if handle_voice_command(user_input, console, voice_session):
+            continue
         if cmd in ("/quit", "/exit", "/q"):
             console.print("[dim]Goodbye![/dim]")
             break
@@ -470,6 +482,7 @@ def chat(
                 "  /clear        — clear conversation\n"
                 "  /model        — show model info\n"
                 "  /runtime      — Ollama context + GPU offload for this session\n"
+                "  /voice        — inspect or switch Moxa's male voice (/voice list)\n"
                 "  /history      — show conversation\n"
                 "  /help         — this message"
             )
