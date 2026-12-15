@@ -325,6 +325,7 @@ export function MoxaPage() {
   const [activeVoiceMeta, setActiveVoiceMeta] = useState<string>('');
   const [brainStatus, setBrainStatus] = useState<'omniroute' | 'openrouter' | 'local_fallback' | ''>('');
   const [openRouterModel, setOpenRouterModel] = useState<string>('');
+  const [localModelName, setLocalModelName] = useState<string>(LOCAL_MODEL);
   const [elevenLabsReady, setElevenLabsReady] = useState<boolean>(false);
   useEffect(() => {
     fetch('/v1/moxa/status', { headers: authHeaders() })
@@ -332,6 +333,7 @@ export function MoxaPage() {
       .then((d) => {
         if (d?.active_brain) setBrainStatus(d.active_brain);
         if (d?.online?.openrouter_model) setOpenRouterModel(d.online.openrouter_model);
+        if (d?.offline?.local_model) setLocalModelName(d.offline.local_model);
         if (typeof d?.online?.elevenlabs_ready === 'boolean') setElevenLabsReady(d.online.elevenlabs_ready);
       })
       .catch(() => undefined);
@@ -1421,8 +1423,8 @@ export function MoxaPage() {
                   ? 'OmniRoute · cloud'
                   : brainStatus === 'openrouter'
                     ? `OpenRouter · ${openRouterModel.split('/').pop() || 'cloud'}`
-                    : `Local · ${LOCAL_MODEL}`
-                : `Local · ${LOCAL_MODEL}`}
+                    : `Local · ${localModelName}`
+                : `Local · ${localModelName}`}
             </dd>
             <dt>Ears</dt>
             <dd>{settings.ears === 'browser' ? `Browser · ${settings.lang}` : 'Whisper · local'}</dd>
@@ -1556,8 +1558,8 @@ export function MoxaPage() {
             <label>
               Brain
               <select value={settings.model} onChange={(e) => update({ model: e.target.value as Settings['model'] })}>
-                <option value="ultron-free">Online first (OmniRoute / OpenRouter → local llama3.2:3b)</option>
-                <option value={LOCAL_MODEL}>Local offline only (Ollama llama3.2:3b)</option>
+                <option value="ultron-free">Online first (OmniRoute / OpenRouter → local {localModelName})</option>
+                <option value={LOCAL_MODEL}>Local offline only (Ollama {localModelName})</option>
               </select>
             </label>
 

@@ -780,6 +780,7 @@ def _merge_system_messages(
 
 
 _LEADING_ROLE_RE = re.compile(r"^\s*(?:assistant|moxa)\s*[:\-]?\s+", re.I)
+_THINK_BLOCK_RE = re.compile(r"<think>[\s\S]*?(?:</think>|$)", re.I)
 _FAKE_TOOL_RE = re.compile(
     r"\s*[\(\[]\s*(?:web[\s_]?search|search|get_weather|weather|tool_call)[^\)\]]*[\)\]]\s*",
     re.I,
@@ -787,6 +788,7 @@ _FAKE_TOOL_RE = re.compile(
 
 
 def _clean_local_text(text: str) -> str:
+    text = _THINK_BLOCK_RE.sub("", text)
     text = _LEADING_ROLE_RE.sub("", text)
     text = _FAKE_TOOL_RE.sub(" ", text)
     return re.sub(r"[ \t]{2,}", " ", text)
@@ -800,6 +802,8 @@ def _local(messages: list[dict[str, Any]]) -> dict[str, Any]:
             "model": LOCAL_MODEL,
             "messages": clean_msgs,
             "max_tokens": 500,
+            "think": False,
+            "reasoning_effort": "none",
         },
         timeout=120,
     )
@@ -826,6 +830,8 @@ def _local_stream(messages: list[dict[str, Any]]):
                 "messages": clean_msgs,
                 "max_tokens": 500,
                 "stream": True,
+                "think": False,
+                "reasoning_effort": "none",
             },
             timeout=120,
         ) as r:

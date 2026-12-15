@@ -48,15 +48,21 @@ logging.getLogger("httpx").setLevel(logging.WARNING)
 
 LOCAL_URL = os.environ.get("OLLAMA_HOST", "http://localhost:11434").rstrip("/")
 VISION_MODEL = os.environ.get(
-    "ULTRON_VISION_MODEL",
-    os.environ.get("OMNIROUTE_LOCAL_FALLBACK", "llama3.2:3b"),
+    "MOXA_VISION_MODEL",
+    os.environ.get(
+        "ULTRON_VISION_MODEL",
+        os.environ.get("OMNIROUTE_LOCAL_FALLBACK", "llama3.2:3b"),
+    ),
 )
-# Loading the model takes ~17-50 s; kept loaded it answers in ~5 s. It holds
-# ~2.7 GB of the GPU's 4 GB while loaded. ponytail: "-1" (always loaded) by
-# default; set ULTRON_VISION_KEEP=30m to free the GPU for games after 30 idle minutes.
-VISION_KEEP: Any = os.environ.get("ULTRON_VISION_KEEP", "-1")
+# Keep vision model warm briefly (10m default on macOS to protect 16 GB unified RAM;
+# set MOXA_VISION_KEEP=-1 to pin permanently).
+_DEFAULT_VISION_KEEP = "10m" if sys.platform == "darwin" else "-1"
+VISION_KEEP: Any = os.environ.get(
+    "MOXA_VISION_KEEP",
+    os.environ.get("ULTRON_VISION_KEEP", _DEFAULT_VISION_KEEP),
+)
 VISION_KEEP = (
-    int(VISION_KEEP) if VISION_KEEP.lstrip("-").isdigit() else VISION_KEEP
+    int(VISION_KEEP) if str(VISION_KEEP).lstrip("-").isdigit() else VISION_KEEP
 )  # Ollama wants -1 as a number
 
 
