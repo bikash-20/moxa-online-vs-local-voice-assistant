@@ -1271,6 +1271,53 @@ def _forget_voice() -> str:
     return "I haven't learned your voice yet, so there's nothing to forget."
 
 
+_QUICK_SITES: dict[str, str] = {
+    "youtube": "youtube.com",
+    "gmail": "mail.google.com",
+    "google": "google.com",
+    "github": "github.com",
+    "linkedin": "linkedin.com",
+    "facebook": "facebook.com",
+    "instagram": "instagram.com",
+    "twitter": "twitter.com",
+    "x": "x.com",
+    "reddit": "reddit.com",
+    "wikipedia": "wikipedia.org",
+    "whatsapp": "web.whatsapp.com",
+    "whatsapp web": "web.whatsapp.com",
+    "netflix": "netflix.com",
+    "amazon": "amazon.com",
+    "google calendar": "calendar.google.com",
+    "google drive": "drive.google.com",
+    "chatgpt": "chatgpt.com",
+    "openrouter": "openrouter.ai",
+}
+
+
+def _open_url_or_app_instant(target: str) -> tuple[str, dict[str, Any]]:
+    raw = target.strip().rstrip(".!,?")
+    # Strip trailing filler like "in chrome" / "in my browser" / "website" / "browser" / "app"
+    cleaned = re.sub(
+        r"\s+(?:in\s+)?(?:google\s+chrome|chrome|safari|edge|browser)$",
+        "",
+        raw,
+        flags=re.I,
+    ).strip()
+    cleaned = re.sub(r"^(?:the\s+)?", "", cleaned, flags=re.I).strip()
+    cleaned = re.sub(r"\s+(?:website|site|app|application)$", "", cleaned, flags=re.I).strip()
+    low = cleaned.lower()
+    if low in _QUICK_SITES:
+        return ("open_website", {"url_or_search": _QUICK_SITES[low]})
+    # Explicit domain or URL (e.g. www.metropolitanuniversity.com, https://example.org, bbc.co.uk/news)
+    if re.fullmatch(
+        r"(?:https?://)?(?:www\.)?[a-z0-9-]+(?:\.[a-z0-9-]+)+(?:/\S*)?",
+        cleaned,
+        re.I,
+    ):
+        return ("open_website", {"url_or_search": cleaned})
+    return ("open_app", {"name": cleaned})
+
+
 _INSTANT: list[tuple[re.Pattern[str], Any]] = [
     (
         re.compile(r"(please )?(forget|delete|reset) my voice( please)?[.!]?", re.I),
@@ -1373,8 +1420,40 @@ _INSTANT: list[tuple[re.Pattern[str], Any]] = [
         ),
     ),
     (
-        re.compile(r"(open|launch|start) ([a-z][a-z ]{1,30})", re.I),
-        lambda m: ("open_app", {"name": m.group(2).strip()}),
+        re.compile(r"remember(?: that)?\s+(.{3,200})", re.I),
+        lambda m: ("remember", {"fact": m.group(1).strip().rstrip(".")}),
+    ),
+    (
+        re.compile(
+            r"remind me in (\d{1,4})\s*(minutes?|mins?|hours?|hrs?)\s+(?:to\s+)?(.{2,200})",
+            re.I,
+        ),
+        lambda m: (
+            "set_reminder",
+            {
+                "in_minutes": int(m.group(1))
+                * (60 if m.group(2).lower().startswith("h") else 1),
+                "text": m.group(3).strip().rstrip("."),
+            },
+        ),
+    ),
+    (
+        re.compile(
+            r"(?:what'?s on|read|check|show)\s+(?:my\s+)?clipboard",
+            re.I,
+        ),
+        lambda m: ("read_clipboard", {}),
+    ),
+    (
+        re.compile(
+            r"(?:search(?:\s+google)?|google)\s+(?:for\s+)?(.{2,160})",
+            re.I,
+        ),
+        lambda m: ("open_website", {"url_or_search": m.group(1).strip()}),
+    ),
+    (
+        re.compile(r"(?:open|launch|start|go to|visit)\s+(.{2,120})", re.I),
+        lambda m: _open_url_or_app_instant(m.group(1)),
     ),
 ]
 
@@ -1396,6 +1475,7 @@ def _instant(conv: str, said: str) -> str | None:
             # Only well-known apps; anything else ("open wikipedia and press F12") needs the model.
             if (
                 key not in pc_control._ALIASES
+                and key not in pc_control._MAC_ALIASES
                 and key not in pc_control._start_menu_shortcuts()
             ):
                 return None

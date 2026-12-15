@@ -380,7 +380,12 @@ def run(name: str, args: dict[str, Any], said: str) -> Any:
         if urlparse(url).scheme not in ("http", "https") or not host:
             return "That isn't a web address I can open."
         base = host.removeprefix("www.")
-        if base.split(".")[0] in said.lower() or base in said.lower():
+        host_parts = [p for p in base.split(".")[:-1] if len(p) >= 2]
+        if (
+            base in said.lower()
+            or base.split(".")[0] in said.lower()
+            or any(p in said.lower() for p in host_parts)
+        ):
             webbrowser.open(url)
             return f"Opened {host}."
         # Not named by the user: could be injected (data exfiltration via URL).

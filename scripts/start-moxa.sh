@@ -15,12 +15,19 @@ export MOXA_LOCAL_VOICE="${MOXA_LOCAL_VOICE:-Ryan}"
 export MOXA_FALLBACK_VOICE="${MOXA_FALLBACK_VOICE:-bm_daniel}"
 export UV_NO_SYNC=1
 
-# Load optional cloud keys if present (never echoed)
+# Load optional cloud keys safely (handles spaces in values like Gmail App Passwords; never echoed)
 if [[ -f "$MOXA_HOME/cloud-keys.env" ]]; then
-  set -a
-  # shellcheck disable=SC1090
-  source "$MOXA_HOME/cloud-keys.env"
-  set +a
+  while IFS= read -r _moxa_line || [[ -n "$_moxa_line" ]]; do
+    _moxa_line="${_moxa_line%$'\r'}"
+    [[ -z "$_moxa_line" || "$_moxa_line" =~ ^[[:space:]]*# ]] && continue
+    if [[ "$_moxa_line" =~ ^[[:space:]]*([A-Za-z_][A-Za-z0-9_]*)=(.*)$ ]]; then
+      _moxa_k="${BASH_REMATCH[1]}"
+      _moxa_v="${BASH_REMATCH[2]}"
+      _moxa_v="${_moxa_v#\"}" ; _moxa_v="${_moxa_v%\"}"
+      _moxa_v="${_moxa_v#\'}" ; _moxa_v="${_moxa_v%\'}"
+      export "$_moxa_k=$_moxa_v"
+    fi
+  done < "$MOXA_HOME/cloud-keys.env"
 fi
 
 MODE="gui"

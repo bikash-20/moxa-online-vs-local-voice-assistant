@@ -444,6 +444,55 @@ class TestMoxaConfigBrainAndPlatform:
             == "ok:system_status"
         )
 
+    def test_instant_website_app_reminder_and_memory_actions(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        from moxa_persona.server import ultron_brain
+
+        calls: list[tuple[str, dict]] = []
+        monkeypatch.setattr(
+            ultron_brain,
+            "_run_tool",
+            lambda conv, name, args, said="": (
+                calls.append((name, args)) or f"ran:{name}"
+            ),
+        )
+
+        assert (
+            ultron_brain._instant("t", "Okay open www.metropolitanuniversity.com")
+            == "ran:open_website"
+        )
+        assert calls[-1] == (
+            "open_website",
+            {"url_or_search": "www.metropolitanuniversity.com"},
+        )
+
+        assert ultron_brain._instant("t", "Open the Chrome website") == "ran:open_app"
+        assert calls[-1] == ("open_app", {"name": "Chrome"})
+
+        assert ultron_brain._instant("t", "Open YouTube") == "ran:open_website"
+        assert calls[-1] == ("open_website", {"url_or_search": "youtube.com"})
+
+        assert (
+            ultron_brain._instant("t", "Remind me in 15 minutes to check email")
+            == "ran:set_reminder"
+        )
+        assert calls[-1] == (
+            "set_reminder",
+            {"in_minutes": 15, "text": "check email"},
+        )
+
+        assert (
+            ultron_brain._instant(
+                "t", "Remember that I study at Metropolitan University"
+            )
+            == "ran:remember"
+        )
+        assert calls[-1] == (
+            "remember",
+            {"fact": "I study at Metropolitan University"},
+        )
+
     def test_moxa_brain_wake_and_instant_commands(self) -> None:
         from moxa_persona.server import ultron_brain
 
