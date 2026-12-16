@@ -781,13 +781,14 @@ _THINKING_MODEL_RE = re.compile(
     r"(qwen3|deepseek-r1|nemotron|qwq|gpt-oss|cogito|openthinker|r1)", re.I
 )
 _LOCAL_TOOL_INTENT_RE = re.compile(
-    r"\b(open|launch|close|quit|create|make|new|delete|remove|write|edit|update|modify|"
-    r"code|program|script|run|compile|scroll|click|search|google|find|fetch|check|show|list|"
-    r"send|draft|compose|reply|e-?mail|gmail|inbox|classroom|assignment|teacher|calendar|"
-    r"schedule|meeting|event|remind\w*|remember|forget|recall|weather|temperature|forecast|"
-    r"news|headline|screen|tab|chrome|youtube|facebook|linkedin|instagram|vs\s*code|folder|"
-    r"directory|file|cpp|python|java|volume|brightness|mute|lock|sleep|restart|play|pause|"
-    r"skip|clipboard|battery|cpu|ram|disk|memory|storage|brief)\b",
+    r"\b(open|launch|close|quit|create|make|delete|remove|write|edit|update|modify|"
+    r"run|compile|scroll|click|search\s+(?:for|on|in|google|youtube|chrome|the\s+web)|"
+    r"google|find|fetch|check|show\s+me|list|send|draft|compose|reply|e-?mail|gmail|inbox|"
+    r"classroom|assignment|teacher|calendar|schedule|meeting|event|remind\w*|remember|"
+    r"forget|recall|weather|temperature|forecast|news|headline|my\s+screen|on\s+screen|"
+    r"tab|chrome|youtube|facebook|linkedin|instagram|vs\s*code|folder|directory|"
+    r"volume|brightness|mute|lock|sleep|restart|play|pause|skip|clipboard|battery|"
+    r"cpu\s+usage|ram\s+usage|disk\s+space|morning\s+brief)\b",
     re.I,
 )
 
