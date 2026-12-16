@@ -47,7 +47,27 @@ from moxa_persona.server import moxa_brain, pc_control
         (
             "google react hooks",
             "chrome_search",
-            {"query": "react hooks", "new_tab": True},
+            {"query": "react hooks", "new_tab": True, "force_google": True},
+        ),
+        (
+            "search python tutorial",
+            "chrome_search",
+            {"query": "python tutorial", "force_google": False},
+        ),
+        (
+            "open youtube and search python tutorial",
+            "youtube_play",
+            {"query": "python tutorial", "open_first": False},
+        ),
+        (
+            "open youtube and play lo-fi beats",
+            "youtube_play",
+            {"query": "lo-fi beats", "open_first": True},
+        ),
+        (
+            "can you please scroll down a little bit on this google page",
+            "scroll_screen",
+            {"direction": "down", "target": ""},
         ),
         (
             "search youtube for lo-fi beats",
@@ -220,6 +240,95 @@ def test_scroll_and_click_compound(monkeypatch):
     assert calls[0][0] == "scroll_screen"
     assert calls[1][0] == "chrome_click_item"
     assert calls[1][1]["index"] == 1
+
+
+def test_context_aware_search_uses_active_youtube_tab(monkeypatch):
+    monkeypatch.setattr(
+        pc_control,
+        "get_live_browser_context",
+        lambda: {
+            "focus_url": "https://www.youtube.com/",
+            "focus_title": "YouTube",
+            "tabs": [],
+        },
+    )
+    yt_calls: list[tuple[str, bool]] = []
+    monkeypatch.setattr(
+        pc_control,
+        "_youtube_play",
+        lambda q, open_first=True: (
+            yt_calls.append((q, open_first)) or f"Searching YouTube for {q}."
+        ),
+    )
+    res = pc_control._chrome_search("python tutorial", force_google=False)
+    assert res == "Searching YouTube for python tutorial."
+    assert yt_calls == [("python tutorial", False)]
+
+    opened: list[str] = []
+    monkeypatch.setattr(
+        pc_control,
+        "_mac_open_in_chrome_tab",
+        lambda url, *a, **kw: opened.append(url) or True,
+    )
+    res_g = pc_control._chrome_search("python tutorial", force_google=True)
+    assert "Google" in res_g
+    assert opened and "google.com/search" in opened[0]
+
+
+def test_open_gmail_and_check_recent_email_runs_both(monkeypatch):
+    calls: list[tuple[str, dict]] = []
+    monkeypatch.setattr(moxa_brain, "gmail_configured", lambda: True)
+
+    def fake_run(conv, name, args, said=""):
+        calls.append((name, args))
+        return f"OK:{name}"
+
+    monkeypatch.setattr(moxa_brain, "_run_tool", fake_run)
+    out = moxa_brain._prefetch("t", "open my gmail and check recent emails")
+    assert out == "OK:check_email"
+    assert [c[0] for c in calls] == ["open_website", "check_email"]
+    assert calls[0][1]["url_or_search"] == "mail.google.com"
+
+
+def test_dynamic_local_tool_selection_and_live_context():
+    coding_tools = {
+        t["function"]["name"]
+        for t in moxa_brain._select_local_tools(
+            [{"role": "user", "content": "create a file called demo.cpp"}]
+        )
+    }
+    assert "vscode_create_file" in coding_tools
+    assert "get_weather" not in coding_tools
+
+    browser_tools = {
+        t["function"]["name"]
+        for t in moxa_brain._select_local_tools(
+            [{"role": "user", "content": "scroll down this youtube page"}]
+        )
+    }
+    assert "scroll_screen" in browser_tools
+    assert "vscode_delete_folder" not in browser_tools
+
+    assert (
+        moxa_brain._should_attach_local_tools(
+            [{"role": "user", "content": "what is binary search?"}], True
+        )
+        is False
+    )
+
+    merged = moxa_brain._merge_system_messages(
+        [
+            {"role": "system", "content": "You have tools for live data (...)"},
+            {
+                "role": "system",
+                "content": "LIVE WORKSPACE CONTEXT: Active browser tab: YouTube",
+            },
+            {"role": "user", "content": "search python"},
+        ],
+        local_only=True,
+        keep_tool_history=True,
+    )
+    assert "LIVE WORKSPACE CONTEXT: Active browser tab: YouTube" in merged[0]["content"]
 
 
 def test_universal_scroll_js_is_valid_javascript():

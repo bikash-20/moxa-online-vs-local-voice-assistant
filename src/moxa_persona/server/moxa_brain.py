@@ -747,36 +747,92 @@ def persona(text: str) -> str:
     return OmniRouteEngine._persona(text)
 
 
-_LOCAL_TOOL_NAMES: frozenset[str] = frozenset(
-    {
-        "get_weather",
-        "get_news",
-        "web_search",
-        "check_email",
-        "check_classroom",
-        "draft_email",
-        "calendar_events",
-        "set_reminder",
-        "list_reminders",
-        "remember",
-        "recall",
-        "open_app",
-        "open_website",
-        "chrome_new_tab",
-        "chrome_search",
-        "scroll_screen",
-        "chrome_click_item",
-        "youtube_play",
-        "youtube_control",
-        "read_screen",
-        "vscode_open",
-        "vscode_create_folder",
-        "vscode_create_file",
-        "vscode_write_code",
-        "vscode_delete_file",
-        "vscode_delete_folder",
-        "vscode_run_file",
-    }
+_LOCAL_TOOL_GROUPS: dict[str, tuple[re.Pattern[str], frozenset[str]]] = {
+    "browser": (
+        re.compile(
+            r"\b(open|launch|visit|go\s+to|switch|tab|chrome|browser|google|youtube|yt|"
+            r"facebook|fb|instagram|insta|ig|linkedin|twitter|reddit|wikipedia|github|"
+            r"scroll|click|link|result|search|video|reel|reels|short|shorts|pause|play|"
+            r"resume|replay|restart|mute|unmute|fullscreen|skip\s+ad|forward|rewind|moxa\s+ui)\b",
+            re.I,
+        ),
+        frozenset(
+            {
+                "open_website",
+                "chrome_search",
+                "youtube_play",
+                "youtube_control",
+                "scroll_screen",
+                "chrome_click_item",
+                "switch_chrome_tab",
+                "chrome_new_tab",
+                "focus_moxa_ui",
+            }
+        ),
+    ),
+    "coding": (
+        re.compile(
+            r"\b(vs\s*code|vscode|visual\s+studio|folder|directory|project|file|\.cpp|\.py|"
+            r"\.java|dot\s+cpp|dot\s+py|dot\s+java|compile|run\s+(?:this|the|it)|"
+            r"create\s+(?:a\s+)?(?:folder|file)|delete\s+(?:this|the|a)?\s*(?:folder|file)|"
+            r"remove\s+(?:this|the|a)?\s*(?:folder|file)|write\s+(?:a\s+)?(?:cpp|c\+\+|python|java|code|program))\b",
+            re.I,
+        ),
+        frozenset(
+            {
+                "vscode_open",
+                "vscode_create_folder",
+                "vscode_create_file",
+                "vscode_write_code",
+                "vscode_run_file",
+                "vscode_list_files",
+                "vscode_delete_file",
+                "vscode_delete_folder",
+            }
+        ),
+    ),
+    "personal": (
+        re.compile(
+            r"\b(e-?mail|gmail|mail|inbox|draft|send|classroom|teacher|assignment|homework|"
+            r"calendar|schedule|meeting|appointment|event|remind\w*|remember|forget|recall|brief)\b",
+            re.I,
+        ),
+        frozenset(
+            {
+                "check_email",
+                "draft_email",
+                "check_classroom",
+                "calendar_events",
+                "set_reminder",
+                "list_reminders",
+                "remember",
+                "recall",
+                "open_website",
+            }
+        ),
+    ),
+    "system_live": (
+        re.compile(
+            r"\b(weather|temperature|forecast|rain|humidity|news|headline|breaking|"
+            r"my\s+screen|on\s+screen|see\s+my\s+screen|volume|brightness|lock|sleep|"
+            r"cpu\s+usage|ram\s+usage|disk\s+space|system\s+status|clipboard|app|calculator|spotify|notes|terminal)\b",
+            re.I,
+        ),
+        frozenset(
+            {
+                "get_weather",
+                "get_news",
+                "web_search",
+                "read_screen",
+                "open_app",
+                "system_status",
+                "media_control",
+            }
+        ),
+    ),
+}
+_LOCAL_TOOL_NAMES: frozenset[str] = frozenset().union(
+    *(names for _pat, names in _LOCAL_TOOL_GROUPS.values())
 )
 _THINKING_MODEL_RE = re.compile(
     r"(qwen3|deepseek-r1|nemotron|qwq|gpt-oss|cogito|openthinker|r1)", re.I
@@ -788,8 +844,8 @@ _LOCAL_TOOL_INTENT_RE = re.compile(
     r"classroom|assignment|teacher|calendar|schedule|meeting|event|remind\w*|remember|"
     r"forget|recall|weather|temperature|forecast|news|headline|my\s+screen|on\s+screen|"
     r"tab|chrome|youtube|facebook|linkedin|instagram|vs\s*code|folder|directory|"
-    r"volume|brightness|mute|lock|sleep|restart|play|pause|skip|clipboard|battery|"
-    r"cpu\s+usage|ram\s+usage|disk\s+space|morning\s+brief)\b",
+    r"volume|brightness|mute|unmute|lock|sleep|restart|play|pause|resume|replay|"
+    r"skip|clipboard|battery|cpu\s+usage|ram\s+usage|disk\s+space|morning\s+brief)\b",
     re.I,
 )
 
@@ -803,11 +859,33 @@ def _local_tools_enabled() -> bool:
     )
 
 
-def _should_attach_local_tools(messages: list[dict[str, Any]], requested: bool) -> bool:
-    """Attach local tool schemas only when the turn looks action/data-oriented (or mid-tool-loop).
+def _select_local_tools(messages: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """Select only the compact relevant tool subset (4-10 tools) for fast, high-accuracy local tool calling."""
+    last_user = next(
+        (str(m.get("content") or "") for m in reversed(messages) if m.get("role") == "user"),
+        "",
+    )
+    wanted: set[str] = set()
+    for _group, (pat, names) in _LOCAL_TOOL_GROUPS.items():
+        if pat.search(last_user):
+            wanted.update(names)
+    if not wanted:
+        # Mid-tool-loop fallback: keep the tools used in recent assistant tool_calls
+        for m in reversed(messages):
+            for tc in m.get("tool_calls") or []:
+                fn = (tc.get("function") or {}).get("name")
+                if fn:
+                    wanted.add(fn)
+    if not wanted:
+        return []
+    return [t for t in _tools() if t["function"]["name"] in wanted]
 
-    Skips sending ~2.8k tokens of JSON tool schemas on pure Q&A / chat turns so local
-    models like nemotron-3.5-bolt:e4b respond at ~0.3s TTFT instead of ~9s.
+
+def _should_attach_local_tools(messages: list[dict[str, Any]], requested: bool) -> bool:
+    """Attach compact local tool schemas only when the turn is action/data-oriented (or mid-tool-loop).
+
+    Skips sending tool schemas on pure Q&A / chat turns so local models respond at ~0.3-0.7s TTFT,
+    while attaching only the relevant 4-10 tools on action turns for fast & accurate execution.
     """
     if not requested or not _local_tools_enabled():
         return False
@@ -817,7 +895,57 @@ def _should_attach_local_tools(messages: list[dict[str, Any]], requested: bool) 
         (str(m.get("content") or "") for m in reversed(messages) if m.get("role") == "user"),
         "",
     )
+    # Pure conceptual questions ("what is binary search?", "explain recursion") stay fast & tool-free
+    # unless they mention personal/live/action words.
+    if re.match(r"^\s*(?:what\s+is|what\s+are|explain|define|why\s+is|how\s+does)\b", last_user, re.I):
+        if not re.search(
+            r"\b(my|today|now|weather|news|e-?mail|gmail|classroom|calendar|screen|tab|video|time|date)\b",
+            last_user,
+            re.I,
+        ):
+            return False
     return bool(_LOCAL_TOOL_INTENT_RE.search(last_user))
+
+
+def _build_live_context_note() -> str:
+    """Short real-time context snapshot (active browser tab + active VS Code workspace)."""
+    parts: list[str] = []
+    try:
+        from moxa_persona.server import pc_control
+
+        ctx = pc_control.get_live_browser_context()
+        focus_u = str(ctx.get("focus_url") or "").strip()
+        focus_t = str(ctx.get("focus_title") or "").strip()
+        if focus_u:
+            label = f'"{focus_t}" ({focus_u})' if focus_t else focus_u
+            parts.append(f"Active browser tab: {label}")
+        tabs = ctx.get("tabs") or []
+        if len(tabs) > 1:
+            short_tabs = [t.split(" [", 1)[0][:35] for t in tabs[:6]]
+            parts.append("Other open tabs: " + ", ".join(short_tabs))
+    except Exception:
+        pass
+    try:
+        from moxa_persona.server import vscode_coder
+
+        af = vscode_coder._kv("vscode_active_folder")
+        if af:
+            parts.append(f"Active VS Code folder: {af}")
+        afile = vscode_coder._kv("vscode_active_file")
+        if afile:
+            parts.append(f"Active VS Code file: {afile}")
+    except Exception:
+        pass
+    if not parts:
+        return ""
+    return (
+        "LIVE WORKSPACE CONTEXT: "
+        + " | ".join(parts)
+        + ". Use this context to understand short or indirect requests (e.g. if the user is on YouTube "
+        "and says 'search X', search YouTube via youtube_play; if they ask for multiple actions like "
+        "'open my gmail and check recent emails', call ALL needed tools; NEVER claim you performed an action "
+        "without actually calling the tool)."
+    )
 
 
 def _local_tools() -> list[dict[str, Any]]:
@@ -862,8 +990,11 @@ def _merge_system_messages(
     if local_only:
         tool_hint = (
             "For normal chat or general questions, answer directly without calling tools. "
-            "Call your real tools only when the user asks for an action, live/personal data, "
-            "browser control, or VS Code coding/file operations. "
+            "When the user asks you to perform ANY action (open, search, scroll, pause, play, "
+            "check email/classroom/calendar/weather/news, create/write/run/delete code), "
+            "ACT IMMEDIATELY by calling the tool(s) right now — NEVER ask clarifying questions "
+            "like 'would you like me to...' and NEVER claim you did it without calling the tool! "
+            "For YouTube: default open_first=false when asked to search/look up, and open_first=true when asked to play/watch. "
             if keep_tool_history
             else "Never write '(websearch)' or pretend to call tools. "
         )
@@ -905,6 +1036,8 @@ def _local(
     messages: list[dict[str, Any]], *, tools: bool = False
 ) -> dict[str, Any]:
     want_tools = _should_attach_local_tools(messages, tools)
+    selected_tools = _select_local_tools(messages) if want_tools else []
+    want_tools = bool(selected_tools)
     clean_msgs = _merge_system_messages(
         messages, local_only=True, keep_tool_history=want_tools
     )
@@ -915,7 +1048,7 @@ def _local(
         **_local_think_kwargs(LOCAL_MODEL),
     }
     if want_tools:
-        body["tools"] = _local_tools()
+        body["tools"] = selected_tools
     r = httpx.post(f"{LOCAL_URL}/v1/chat/completions", json=body, timeout=120)
     if r.status_code == 400 and ("tools" in body or "think" in body):
         body.pop("tools", None)
@@ -930,12 +1063,15 @@ def _local(
     if isinstance(msg.get("content"), str):
         msg["content"] = _clean_local_text(msg["content"]).strip()
     msg["_local"] = True
+    msg["_had_tools"] = want_tools
     return msg
 
 
 def _local_stream(messages: list[dict[str, Any]], *, use_tools: bool = True):
     """Stream tokens (and native tool calls when supported) from local Ollama cleanly."""
     want_tools = _should_attach_local_tools(messages, use_tools)
+    selected_tools = _select_local_tools(messages) if want_tools else []
+    want_tools = bool(selected_tools)
     clean_msgs = _merge_system_messages(
         messages, local_only=True, keep_tool_history=want_tools
     )
@@ -947,7 +1083,7 @@ def _local_stream(messages: list[dict[str, Any]], *, use_tools: bool = True):
         **_local_think_kwargs(LOCAL_MODEL),
     }
     if want_tools:
-        body["tools"] = _local_tools()
+        body["tools"] = selected_tools
     content = ""
     calls: dict[int, dict[str, Any]] = {}
     lead_buf = ""
@@ -1009,6 +1145,7 @@ def _local_stream(messages: list[dict[str, Any]], *, use_tools: bool = True):
             "content": content.strip(),
             "tool_calls": [calls[k] for k in sorted(calls)] or None,
             "_local": True,
+            "_had_tools": want_tools,
         }
     except Exception:
         if content or calls:
@@ -1017,6 +1154,7 @@ def _local_stream(messages: list[dict[str, Any]], *, use_tools: bool = True):
                 "content": content.strip(),
                 "tool_calls": [calls[k] for k in sorted(calls)] or None,
                 "_local": True,
+                "_had_tools": want_tools,
             }
         msg = _local(messages, tools=use_tools)
         if msg.get("content"):
@@ -2112,7 +2250,8 @@ _INSTANT: list[tuple[re.Pattern[str], Any]] = [
     ),
     (
         re.compile(
-            r"(?:play|open|watch)\s+(?:the\s+)?(?:video\s+(?:about|called|named|titled)\s+)?(.{2,140}?)\s+on\s+youtube"
+            r"(?:open|go\s+to|visit)\s+youtube\s+and\s+(?:play|watch)\s+(.{2,140})"
+            r"|(?:play|open|watch)\s+(?:the\s+)?(?:video\s+(?:about|called|named|titled)\s+)?(.{2,140}?)\s+on\s+youtube"
             r"|search\s+(?:youtube\s+for\s+)?(.{2,140}?)(?:\s+on\s+youtube)?\s+and\s+(?:play|open|watch)(?:\s+(?:it|the\s+first\s+video|the\s+top\s+video))?"
             r"|youtube\s+(?:play|watch)\s+(.{2,140})",
             re.I,
@@ -2120,20 +2259,21 @@ _INSTANT: list[tuple[re.Pattern[str], Any]] = [
         lambda m: (
             "youtube_play",
             {
-                "query": (m.group(1) or m.group(2) or m.group(3) or "").strip(),
+                "query": (m.group(1) or m.group(2) or m.group(3) or m.group(4) or "").strip(),
                 "open_first": True,
             },
         ),
     ),
     (
         re.compile(
-            r"search\s+youtube\s+(?:for\s+)?(.{2,140})|search\s+(?:for\s+)?(.{2,140}?)\s+on\s+youtube",
+            r"(?:open|go\s+to|visit)\s+youtube\s+and\s+(?:search|find|look\s+up)(?:\s+for)?\s+(.{2,140})"
+            r"|search\s+youtube\s+(?:for\s+)?(.{2,140})|search\s+(?:for\s+)?(.{2,140}?)\s+on\s+youtube",
             re.I,
         ),
         lambda m: (
             "youtube_play",
             {
-                "query": (m.group(1) or m.group(2) or "").strip(),
+                "query": (m.group(1) or m.group(2) or m.group(3) or "").strip(),
                 "open_first": False,
             },
         ),
@@ -2221,9 +2361,9 @@ _INSTANT: list[tuple[re.Pattern[str], Any]] = [
         re.compile(
             r"(?:open|go\s+to)\s+(?:google\s+)?chrome\s+and\s+search(?:\s+for)?\s+(.{2,160})"
             r"|(?:google\s+)?chrome\s+search(?:\s+for)?\s+(.{2,160})"
-            r"|search\s+(?:on|in)\s+(?:google\s+)?chrome(?:\s+for)?\s+(.{2,160})"
-            r"|search(?:\s+for)?\s+(.{2,160}?)\s+(?:on|in)\s+(?:google\s+)?chrome"
-            r"|(?:search(?:\s+google)?|google)\s+(?:for\s+)?(.{2,160})",
+            r"|search\s+(?:on|in)\s+(?:google\s+)?(?:chrome|google)(?:\s+for)?\s+(.{2,160})"
+            r"|search(?:\s+for)?\s+(.{2,160}?)\s+(?:on|in)\s+(?:google\s+)?(?:chrome|google)"
+            r"|(?:search\s+google|google)\s+(?:for\s+)?(.{2,160})",
             re.I,
         ),
         lambda m: (
@@ -2233,6 +2373,21 @@ _INSTANT: list[tuple[re.Pattern[str], Any]] = [
                     m.group(1) or m.group(2) or m.group(3) or m.group(4) or m.group(5) or ""
                 ).strip(),
                 "new_tab": True,
+                "force_google": True,
+            },
+        ),
+    ),
+    (
+        re.compile(
+            r"search\s+(?:for\s+)?(.{2,160})",
+            re.I,
+        ),
+        lambda m: (
+            "chrome_search",
+            {
+                "query": m.group(1).strip(),
+                "new_tab": True,
+                "force_google": False,
             },
         ),
     ),
@@ -2553,6 +2708,11 @@ _TRAILING_PLAYBACK_RE = re.compile(
     r"(?:(?:the|this|that)\s+)?(?:same\s+)?(it|video|reel|reels|short|shorts|again|it\s+again)\W*$",
     re.I,
 )
+_FLEX_SCROLL_RE = re.compile(
+    r"\b(scroll|move\s+(?:the\s+|this\s+)?page)\b.*\b(down|up|top|bottom)\b"
+    r"|\b(down|up)\b.*\bscroll\b",
+    re.I,
+)
 
 
 def _instant(conv: str, said: str) -> str | None:
@@ -2621,6 +2781,23 @@ def _instant(conv: str, said: str) -> str | None:
             )
             result = _run_tool(
                 conv, "youtube_control", {"action": act, "target": ""}, said
+            )
+            return _FINAL.pop(conv, result)
+        sm = _FLEX_SCROLL_RE.search(text)
+        if sm and not re.search(
+            r"\b(how|why|what|css|html|code|write|explain|stop|cancel)\b", text, re.I
+        ):
+            direction = (sm.group(2) or sm.group(3) or "down").lower()
+            target = ""
+            for site_kw in ("facebook", "linkedin", "instagram", "youtube", "reddit", "twitter"):
+                if re.search(rf"\b{site_kw}\b", text, re.I):
+                    target = site_kw
+                    break
+            result = _run_tool(
+                conv,
+                "scroll_screen",
+                {"direction": direction, "amount": 1, "target": target},
+                said,
             )
             return _FINAL.pop(conv, result)
     return None
@@ -2773,6 +2950,8 @@ def _prefetch(conv: str, said: str) -> str | None:
     if _BRIEF_Q.search(ask):
         return _run_tool(conv, "morning_brief", {}, said)
     if _CLASSROOM_Q.search(ask):
+        if re.search(r"\b(open|launch|go\s+to|show)\b.*\bclassroom\b", ask, re.I):
+            _run_tool(conv, "open_website", {"url_or_search": "classroom.google.com"}, said)
         if not gmail_configured():
             return (
                 "Google Classroom updates come through Gmail notifications, which are "
@@ -2780,6 +2959,8 @@ def _prefetch(conv: str, said: str) -> str | None:
             )
         return _run_tool(conv, "check_classroom", {"limit": 6}, said)
     if _EMAIL_READ_Q.search(ask) and not _EMAIL_WRITE_Q.search(ask):
+        if re.search(r"\b(open|launch|go\s+to|show)\b.*\b(gmail|e-?mail|mail|inbox)\b", ask, re.I):
+            _run_tool(conv, "open_website", {"url_or_search": "mail.google.com"}, said)
         if not gmail_configured():
             return (
                 "Gmail is not fully connected yet (GMAIL_APP_PASSWORD is missing in "
@@ -2874,11 +3055,17 @@ def reply_events(
         if facts
         else ""
     )
+    live_ctx = _build_live_context_note()
     guard = {
         "role": "system",
-        "content": f"{_guard_prompt()}{memory} Current local time: {datetime.now():%A %d %B %Y, %I:%M %p}.",
+        "content": f"{_guard_prompt()} Current local time: {datetime.now():%A %d %B %Y, %I:%M %p}.",
     }
-    convo = [guard, *messages]
+    extra_sys: list[dict[str, Any]] = []
+    if memory.strip():
+        extra_sys.append({"role": "system", "content": memory.strip()})
+    if live_ctx:
+        extra_sys.append({"role": "system", "content": live_ctx})
+    convo = [guard, *extra_sys, *messages]
     yield {"type": "effort", "level": "easy", "round": 0}
     live = None
     if not offline:
@@ -2886,6 +3073,13 @@ def reply_events(
             live = _prefetch(conv, last)
         except Exception:  # live data is a bonus; never block the answer
             logger.exception("moxa prefetch failed")
+            live = None
+    else:
+        # Even in local-first brain mode, still run zero-key live data & Gmail/Classroom/Calendar prefetch
+        # when the network is available (fails silently & cleanly if truly offline!).
+        try:
+            live = _prefetch(conv, last)
+        except Exception:
             live = None
     prefetched_ok = bool(
         live and not re.search(r'Tool failed|"error"|:\n\[\]$', live)
@@ -2941,13 +3135,18 @@ def reply_events(
             if not live and text and not text.startswith("<"):
                 yield (" " if shown else "") + text
                 shown = True
-            # The model sometimes only *announces* an action ("Let me open it")
-            # and stops. Tell it once to actually do it.
+            # The model sometimes only *announces* an action ("Let me open it") or asks
+            # unnecessarily ("Would you like me to...?") instead of calling its tool.
+            # Nudge it once to actually execute!
             if (
                 not nudged
-                and not msg.get("_local")
+                and (not msg.get("_local") or msg.get("_had_tools"))
                 and re.search(
-                    r"\b(let me|i'?ll|i will|i'?m going to|i am going to)\b", text, re.I
+                    r"\b(let me|i'?ll|i will|i'?m going to|i am going to|would you like me to|"
+                    r"do you want me to|shall i|i can (?:open|search|scroll|pause|play|check|create|write|delete)|"
+                    r"opening|pausing|scrolling|checking|searching)\b",
+                    text,
+                    re.I,
                 )
             ):
                 nudged = True
@@ -3104,8 +3303,11 @@ def moxa_status(request: Request) -> dict[str, Any]:
     except Exception:
         pass
     openrouter_ok = bool(_openrouter_key())
+    brain_mode = os.environ.get("MOXA_BRAIN_MODE", "auto").strip().lower() or "auto"
     active_brain = (
-        "omniroute"
+        "local_fallback"
+        if brain_mode == "local"
+        else "omniroute"
         if omniroute_ok
         else "openrouter"
         if openrouter_ok

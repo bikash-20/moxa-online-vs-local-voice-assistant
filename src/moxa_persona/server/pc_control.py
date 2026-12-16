@@ -228,19 +228,24 @@ TOOLS = [
         "function": {
             "name": "chrome_search",
             "description": (
-                "Search Google in Google Chrome (reusing an empty New Tab if open, or opening a new Chrome tab) "
-                "and bring Chrome to the front so the user can scroll results and open links."
+                "Context-aware search in Google Chrome: if the user is currently on YouTube, GitHub, "
+                "Facebook, LinkedIn, Reddit, or Wikipedia and didn't explicitly ask for Google/Chrome, "
+                "searches INSIDE that active site; otherwise searches Google in Chrome."
             ),
             "parameters": {
                 "type": "object",
                 "properties": {
                     "query": {
                         "type": "string",
-                        "description": "What to search for on Google in Chrome",
+                        "description": "What to search for",
+                    },
+                    "site": {
+                        "type": "string",
+                        "description": "Optional explicit site ('google', 'youtube', 'github', 'linkedin', 'facebook', 'reddit', 'wikipedia')",
                     },
                     "new_tab": {
                         "type": "boolean",
-                        "description": "True to open in a new tab (or reuse an empty New Tab), False to reuse an existing Google search tab",
+                        "description": "True to open Google search in a new tab (or reuse an empty New Tab)",
                     },
                 },
                 "required": ["query"],
@@ -734,14 +739,15 @@ on run argv
         return "ERR:CHROME_INTERNAL:" & activeT
       end if
       if (activeU contains "127.0.0.1:5173/moxa") or (activeU contains "localhost:5173/moxa") or (activeU contains ":5173/ultron") then
-        -- 2a. Prefer the most recently controlled non-Moxa Chrome tab if still open.
+        -- 2a. Prefer the most recently controlled non-Moxa Chrome tab if still open
+        --     (prefix match handles Google Search & social URL query redirects).
         if lastUrl is not "" then
           repeat with w in windows
             set idx to 0
             repeat with t in tabs of w
               set idx to idx + 1
               set u to URL of t
-              if u is lastUrl then
+              if (u is lastUrl) or (u starts with lastUrl) then
                 set targetWin to w
                 set targetTabIdx to idx
                 set targetLabel to title of t
@@ -752,24 +758,22 @@ on run argv
             if targetWin is not missing value then exit repeat
           end repeat
         end if
-        -- 2b. Otherwise check tabs adjacent to Moxa HUD (right then left) before scanning.
+        -- 2b. Otherwise prefer the rightmost (most recently opened) non-Moxa HTTP tab in front window.
         if targetWin is missing value then
           set tabCount to count of tabs of w1
-          repeat with cand in {aIdx + 1, aIdx - 1}
-            if (cand >= 1) and (cand <= tabCount) then
-              set t to tab cand of w1
-              set u to URL of t
-              if (u starts with "http") and (u does not contain "127.0.0.1:5173/moxa") and (u does not contain "localhost:5173/moxa") and (u does not contain ":5173/ultron") then
-                set targetWin to w1
-                set targetTabIdx to cand
-                set targetLabel to title of t
-                set targetUrl to u
-                exit repeat
-              end if
+          repeat with cand from tabCount to 1 by -1
+            set t to tab cand of w1
+            set u to URL of t
+            if (u starts with "http") and (u does not contain "127.0.0.1:5173/moxa") and (u does not contain "localhost:5173/moxa") and (u does not contain ":5173/ultron") then
+              set targetWin to w1
+              set targetTabIdx to cand
+              set targetLabel to title of t
+              set targetUrl to u
+              exit repeat
             end if
           end repeat
         end if
-        -- 2c. Final fallback: any open non-Moxa HTTP tab.
+        -- 2c. Final fallback: any open non-Moxa HTTP tab in any window.
         if targetWin is missing value then
           repeat with w in windows
             set idx to 0
@@ -1395,7 +1399,118 @@ def _chrome_new_tab(url: str = "") -> str:
     return "Opened a new tab in Chrome."
 
 
-def _chrome_search(query: str, new_tab: bool = True) -> str:
+_MAC_CHROME_CONTEXT_APPLESCRIPT = r'''
+on run argv
+  set lastUrl to item 1 of argv
+  tell application "System Events"
+    if not (exists process "Google Chrome") then return ""
+  end tell
+  tell application "Google Chrome"
+    if (count of windows) is 0 then return ""
+    set w1 to front window
+    set aTab to active tab of w1
+    set activeU to URL of aTab
+    set activeT to title of aTab
+    set focusU to ""
+    set focusT to ""
+    set tabList to {}
+    if (activeU starts with "http") and (activeU does not contain "127.0.0.1:5173/moxa") and (activeU does not contain "localhost:5173/moxa") and (activeU does not contain ":5173/ultron") then
+      set focusU to activeU
+      set focusT to activeT
+    end if
+    set tabCount to count of tabs of w1
+    repeat with cand from tabCount to 1 by -1
+      set t to tab cand of w1
+      set u to URL of t
+      set ttl to title of t
+      if (u starts with "http") and (u does not contain "127.0.0.1:5173/moxa") and (u does not contain "localhost:5173/moxa") and (u does not contain ":5173/ultron") then
+        set end of tabList to (ttl & " [" & u & "]")
+        if focusU is "" then
+          if (lastUrl is not "") and ((u is lastUrl) or (u starts with lastUrl)) then
+            set focusU to u
+            set focusT to ttl
+          end if
+        end if
+      end if
+    end repeat
+    if focusU is "" then
+      repeat with cand from tabCount to 1 by -1
+        set t to tab cand of w1
+        set u to URL of t
+        if (u starts with "http") and (u does not contain "127.0.0.1:5173/moxa") and (u does not contain "localhost:5173/moxa") and (u does not contain ":5173/ultron") then
+          set focusU to u
+          set focusT to title of t
+          exit repeat
+        end if
+      end repeat
+    end if
+    set AppleScript's text item delimiters to " ;; "
+    return activeU & "|||" & activeT & "|||" & focusU & "|||" & focusT & "|||" & (tabList as text)
+  end tell
+end run
+'''
+
+
+def get_live_browser_context() -> dict[str, Any]:
+    """Return a fast snapshot of the user's current Chrome tab & open sites."""
+    if sys.platform != "darwin":
+        return {"focus_url": _LAST_CHROME_TAB_URL, "focus_title": "", "tabs": []}
+    try:
+        proc = subprocess.run(
+            ["osascript", "-", _LAST_CHROME_TAB_URL],
+            input=_MAC_CHROME_CONTEXT_APPLESCRIPT,
+            capture_output=True,
+            text=True,
+            timeout=3,
+            check=False,
+        )
+        out = (proc.stdout or "").strip()
+        if not out:
+            return {"focus_url": _LAST_CHROME_TAB_URL, "focus_title": "", "tabs": []}
+        parts = out.split("|||", 4)
+        active_u = parts[0] if len(parts) > 0 else ""
+        active_t = parts[1] if len(parts) > 1 else ""
+        focus_u = parts[2] if len(parts) > 2 else ""
+        focus_t = parts[3] if len(parts) > 3 else ""
+        raw_tabs = parts[4] if len(parts) > 4 else ""
+        tabs = [t.strip() for t in raw_tabs.split(" ;; ") if t.strip()][:8]
+        return {
+            "active_url": active_u,
+            "active_title": active_t,
+            "focus_url": focus_u or _LAST_CHROME_TAB_URL,
+            "focus_title": focus_t,
+            "tabs": tabs,
+        }
+    except Exception:
+        return {"focus_url": _LAST_CHROME_TAB_URL, "focus_title": "", "tabs": []}
+
+
+_IN_SITE_SEARCH_URLS: dict[str, tuple[str, str, str]] = {
+    "youtube": ("youtube.com", "https://www.youtube.com/results?search_query={q}", "YouTube"),
+    "github": ("github.com", "https://github.com/search?q={q}", "GitHub"),
+    "linkedin": ("linkedin.com", "https://www.linkedin.com/search/results/all/?keywords={q}", "LinkedIn"),
+    "facebook": ("facebook.com", "https://www.facebook.com/search/top/?q={q}", "Facebook"),
+    "reddit": ("reddit.com", "https://www.reddit.com/search/?q={q}", "Reddit"),
+    "wikipedia": ("wikipedia.org", "https://en.wikipedia.org/w/index.php?search={q}", "Wikipedia"),
+    "amazon": ("amazon.com", "https://www.amazon.com/s?k={q}", "Amazon"),
+}
+
+
+def _detect_site_from_url(url: str) -> str:
+    host = (urlparse(url).hostname or "").lower()
+    for key, (domain, _tpl, _label) in _IN_SITE_SEARCH_URLS.items():
+        if domain in host:
+            return key
+    return ""
+
+
+def _chrome_search(
+    query: str,
+    new_tab: bool = True,
+    *,
+    site: str = "",
+    force_google: bool = False,
+) -> str:
     q = re.sub(
         r"\s+(?:on|in)\s+(?:google\s+chrome|chrome|google|my\s+browser|the\s+browser|browser)\s*$",
         "",
@@ -1410,6 +1525,25 @@ def _chrome_search(query: str, new_tab: bool = True) -> str:
     ).strip(" .,!?")
     if not q:
         return _chrome_new_tab()
+
+    chosen_site = (site or "").strip().lower()
+    if chosen_site in ("google", "chrome", "google chrome", "web", "browser"):
+        force_google = True
+        chosen_site = ""
+    if not chosen_site and not force_google:
+        ctx = get_live_browser_context()
+        chosen_site = _detect_site_from_url(str(ctx.get("focus_url") or ""))
+
+    if chosen_site in _IN_SITE_SEARCH_URLS and not force_google:
+        if chosen_site == "youtube":
+            return _youtube_play(q, open_first=False)
+        domain, tpl, label = _IN_SITE_SEARCH_URLS[chosen_site]
+        url = tpl.format(q=quote_plus(q))
+        _mac_open_in_chrome_tab(
+            url, reuse_host=domain, keep_existing_path=False, reuse_newtab=True
+        )
+        return f"Searching {label} for {q}."
+
     search_url = f"https://www.google.com/search?q={quote_plus(q)}"
     _mac_open_in_chrome_tab(
         search_url,
@@ -1417,7 +1551,7 @@ def _chrome_search(query: str, new_tab: bool = True) -> str:
         keep_existing_path=False,
         reuse_newtab=True,
     )
-    return f"Searching Chrome for {q}."
+    return f"Searching Google in Chrome for {q}."
 
 
 def _youtube_play(query: str, open_first: bool = True) -> str:
@@ -2166,6 +2300,8 @@ def run(name: str, args: dict[str, Any], said: str) -> Any:
         return _chrome_search(
             query=str(args.get("query") or ""),
             new_tab=bool(args.get("new_tab", True)),
+            site=str(args.get("site") or ""),
+            force_google=bool(args.get("force_google", False)),
         )
 
     if name == "chrome_click_item":
