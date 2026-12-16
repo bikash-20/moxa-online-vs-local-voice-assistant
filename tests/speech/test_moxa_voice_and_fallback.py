@@ -690,7 +690,7 @@ class TestMoxaConfigBrainAndPlatform:
         assert moxa_brain._instant("t", "Skip the ad") == "ran:youtube_control"
         assert calls[-1] == ("youtube_control", {"action": "skip_ad"})
         assert moxa_brain._instant("t", "Pause the video") == "ran:youtube_control"
-        assert calls[-1] == ("youtube_control", {"action": "pause"})
+        assert calls[-1] == ("youtube_control", {"action": "pause", "target": ""})
         assert moxa_brain._instant("t", "Next video") == "ran:youtube_control"
         assert calls[-1] == ("youtube_control", {"action": "next"})
 

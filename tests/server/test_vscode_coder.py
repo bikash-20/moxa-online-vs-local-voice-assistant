@@ -96,12 +96,19 @@ def test_vscode_create_folder_files_and_run_all_three_languages(tmp_path, monkey
     ("phrase", "want_tool", "want_subset"),
     [
         ("open vs code", "vscode_open", {}),
+        ("Okay, open VS Code.", "vscode_open", {"folder": ""}),
         ("open visual studio code", "vscode_open", {}),
         ("open DSA in vs code", "vscode_open", {"folder": "DSA"}),
+        ("open Coding folder in vs code", "vscode_open", {"folder": "Coding folder"}),
         (
             "create a folder called Algorithms",
             "vscode_create_folder",
             {"name": "Algorithms"},
+        ),
+        (
+            "create folder name Graphs",
+            "vscode_create_folder",
+            {"name": "Graphs"},
         ),
         (
             "open vs code and create a folder called DSA",
@@ -159,6 +166,16 @@ def test_vscode_create_folder_files_and_run_all_three_languages(tmp_path, monkey
         ("delete file main.cpp", "vscode_delete_file", {"filename": "main.cpp"}),
         ("delete main.cpp", "vscode_delete_file", {"filename": "main.cpp"}),
         (
+            "Okay, delete main.cpp file.",
+            "vscode_delete_file",
+            {"filename": "main.cpp"},
+        ),
+        (
+            "delete binary search file",
+            "vscode_delete_file",
+            {"filename": "binary search"},
+        ),
+        (
             "delete binary search dot cpp from DSA",
             "vscode_delete_file",
             {"filename": "binary search dot cpp", "folder": "DSA"},
@@ -166,6 +183,12 @@ def test_vscode_create_folder_files_and_run_all_three_languages(tmp_path, monkey
         ("delete this file", "vscode_delete_file", {"filename": ""}),
         ("delete folder DSA", "vscode_delete_folder", {"name": "DSA"}),
         ("delete the DSA folder", "vscode_delete_folder", {"name": "DSA"}),
+        ("Okay, delete DSA folder.", "vscode_delete_folder", {"name": "DSA"}),
+        (
+            "Hey Moxa, please delete my DSA folder!",
+            "vscode_delete_folder",
+            {"name": "DSA"},
+        ),
         ("delete this folder", "vscode_delete_folder", {"name": ""}),
     ],
 )
@@ -290,3 +313,136 @@ def test_delete_file_and_folder_confirmation_flow(tmp_path, monkeypatch):
     )
     assert "protected" in root_res.lower()
     assert tmp_path.is_dir()
+
+
+def test_plain_open_vscode_does_not_reopen_stale_subfolder(tmp_path, monkeypatch):
+    monkeypatch.setenv("MOXA_CODE_WORKSPACE", str(tmp_path))
+    dsa = tmp_path / "dsa"
+    dsa.mkdir()
+    state: dict[str, str] = {"vscode_active_folder": str(dsa)}
+
+    def fake_kv(key: str, value: str | None = None):
+        if value is not None:
+            state[key] = value
+            return value
+        return state.get(key)
+
+    opened_calls: list[tuple] = []
+    monkeypatch.setattr(vscode_coder, "_kv", fake_kv)
+    monkeypatch.setattr(
+        vscode_coder,
+        "_open_in_vscode",
+        lambda folder=None, file_path=None: (
+            opened_calls.append((folder, file_path)) or True
+        ),
+    )
+
+    # Plain "Open VS Code." must NOT force-open the stale ~/Coding/dsa folder
+    res_plain = vscode_coder.run("vscode_open", {"folder": ""}, "Open VS Code.")
+    assert res_plain == "Opened Visual Studio Code."
+    assert opened_calls[-1] == (None, None)
+
+    # Explicit "open DSA in VS Code" still opens the exact DSA folder
+    res_dsa = vscode_coder.run("vscode_open", {"folder": "DSA"}, "open DSA in VS Code")
+    assert "dsa" in res_dsa.lower()
+    assert opened_calls[-1] == (dsa.resolve(), None)
+
+    # Explicit "open Coding folder in VS Code" resolves to workspace root
+    res_root = vscode_coder.run(
+        "vscode_open", {"folder": "Coding folder"}, "open Coding folder in VS Code"
+    )
+    assert opened_calls[-1] == (tmp_path.resolve(), None)
+    assert tmp_path.name in res_root
+
+
+def test_conversational_delete_with_comma_and_natural_yes(tmp_path, monkeypatch):
+    monkeypatch.setenv("MOXA_CODE_WORKSPACE", str(tmp_path))
+    dsa = tmp_path / "dsa"
+    dsa.mkdir()
+    f = dsa / "binary_search.cpp"
+    f.write_text("int main(){return 0;}\n", encoding="utf-8")
+    state: dict[str, str] = {"vscode_active_folder": str(tmp_path)}
+
+    def fake_kv(key: str, value: str | None = None):
+        if value is not None:
+            state[key] = value
+            return value
+        return state.get(key)
+
+    def fake_trash(target):
+        if target.is_dir():
+            shutil.rmtree(target)
+        else:
+            target.unlink()
+        return "Trash"
+
+    monkeypatch.setattr(vscode_coder, "_kv", fake_kv)
+    monkeypatch.setattr(vscode_coder, "_move_to_trash", fake_trash)
+    moxa_brain._DRAFTS.clear()
+
+    # Exact user transcript: "Okay, delete DSA folder." -> "Yes, delete it."
+    prompt, pending = moxa_brain.reply(
+        "voice_del", [{"role": "user", "content": "Okay, delete DSA folder."}]
+    )
+    assert pending is True
+    assert "dsa" in prompt.lower() and "Trash" in prompt
+    assert dsa.is_dir()
+
+    done, pending = moxa_brain.reply(
+        "voice_del", [{"role": "user", "content": "Yes, delete it."}]
+    )
+    assert pending is False
+    assert "Moved folder dsa to Trash." == done
+    assert not dsa.exists()
+
+    # Short bare delete without saying "folder" or "file": "Delete binary search"
+    lab = tmp_path / "Lab"
+    lab.mkdir()
+    bs = lab / "binary_search.cpp"
+    bs.write_text("// test\n", encoding="utf-8")
+    prompt_f, pending_f = moxa_brain.reply(
+        "voice_del", [{"role": "user", "content": "Okay, delete binary search."}]
+    )
+    assert pending_f is True
+    assert "binary_search.cpp" in prompt_f
+    done_f, pending_f = moxa_brain.reply(
+        "voice_del", [{"role": "user", "content": "Yes, go ahead and delete it."}]
+    )
+    assert pending_f is False
+    assert "binary_search.cpp" in done_f and not bs.exists()
+
+    # Short bare folder delete: "Delete Lab"
+    prompt_d, pending_d = moxa_brain.reply(
+        "voice_del", [{"role": "user", "content": "Delete Lab"}]
+    )
+    assert pending_d is True
+    assert "Lab" in prompt_d
+    done_d, pending_d = moxa_brain.reply(
+        "voice_del", [{"role": "user", "content": "Yeah, delete the Lab folder."}]
+    )
+    assert pending_d is False
+    assert not lab.exists()
+
+
+@pytest.mark.parametrize(
+    ("phrase", "want"),
+    [
+        ("yes", True),
+        ("Yes, delete it.", True),
+        ("Yes, please delete it.", True),
+        ("Yeah delete the folder.", True),
+        ("Yes, delete the DSA folder.", True),
+        ("Yes, go ahead and delete it.", True),
+        ("Okay, delete it now.", True),
+        ("Go ahead and delete it.", True),
+        ("Yes, send it.", True),
+        ("haan bhej do", True),
+        ("send it to Ravi instead", False),
+        ("yes but change the subject", False),
+        ("yes, wait, don't delete it", False),
+        ("no, cancel", False),
+        ("what did I write?", False),
+    ],
+)
+def test_yes_confirmation_guardrails(phrase, want):
+    assert bool(moxa_brain._YES.match(phrase)) is want

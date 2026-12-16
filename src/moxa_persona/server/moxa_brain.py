@@ -73,11 +73,30 @@ def _openrouter_headers() -> dict[str, str]:
     }
 
 _YES = re.compile(
-    r"^\s*(yes|yeah|yep|yup|ok(ay)?|sure|send( it| now)?|delete( it| now)?|remove( it| now)?|"
-    r"go ahead|confirm(ed)?|do it|haan?|ha|ji|bhej( do|o)?|haan bhej( do)?)\b[\s.!,]*(please|sir|moxa)?[\s.!]*$",
+    r"^(?!.*\b(?:but|except|instead|change|edit|modify|wait|hold\s+on|not|don'?t|"
+    r"cancel|stop|abort|no|nope|nah)\b)(?!.*\?)\s*"
+    r"(?:"
+    r"(?:yes|yeah|yep|yup|ok(?:ay)?|sure|alright|all\s+right|of\s+course|definitely|absolutely|confirm(?:ed)?|haan?|ha|ji)"
+    r"(?:[\s,!.;-]+(?:please|sir|moxa|moksha|and|go\s+ahead(?:\s+and)?|do\s+it|confirm(?:ed)?|"
+    r"send(?:\s+(?:it|that|the\s+e-?mail|the\s+mail))?(?:\s+now)?|"
+    r"(?:delete|remove|trash)(?:\s+(?:it|that|them|(?:the\s+|this\s+|my\s+)?[A-Za-z0-9._-]{1,40}(?:\s+[A-Za-z0-9._-]{1,30}){0,2}(?:\s+(?:folder|directory|file))?))?(?:\s+now)?|"
+    r"bhej(?:\s+(?:do|o))?))*"
+    r"|"
+    r"(?:go\s+ahead(?:\s+and)?[\s,!.;-]+)?(?:do\s+it|"
+    r"send(?:\s+(?:it|that|the\s+e-?mail|the\s+mail))?(?:\s+now)?|"
+    r"(?:delete|remove|trash)(?:\s+(?:it|that|them|(?:the\s+|this\s+|my\s+)?(?:folder|directory|file)|"
+    r"(?:the\s+|this\s+|my\s+)?[A-Za-z0-9._-]{1,40}(?:\s+[A-Za-z0-9._-]{1,30}){0,2}\s+(?:folder|directory|file)))?(?:\s+now)?|"
+    r"bhej(?:\s+(?:do|o))?|haan\s+bhej(?:\s+do)?)"
+    r"(?:[\s,!.;-]+(?:please|sir|moxa|moksha|now))*"
+    r"|"
+    r"go\s+ahead(?:[\s,!.;-]+(?:please|sir|moxa|moksha|now))*"
+    r")[\s.!]*$",
     re.I,
 )
-_NO = re.compile(r"^\s*(no|nope|nah|cancel|stop|don'?t|mat|nahi|rehne do)\b", re.I)
+_NO = re.compile(
+    r"^\s*(?:no|nope|nah|cancel|stop|abort|don'?t|never\s*mind|keep\s+it|leave\s+it|mat|nahi|rehne\s+do)\b",
+    re.I,
+)
 _EMAIL_RE = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
 # Reserved/placeholder domains (RFC 2606) the model invents when it lacks an address.
 _PLACEHOLDER = re.compile(
@@ -774,8 +793,8 @@ _LOCAL_TOOL_GROUPS: dict[str, tuple[re.Pattern[str], frozenset[str]]] = {
         re.compile(
             r"\b(vs\s*code|vscode|visual\s+studio|folder|directory|project|file|\.cpp|\.py|"
             r"\.java|dot\s+cpp|dot\s+py|dot\s+java|compile|run\s+(?:this|the|it)|"
-            r"create\s+(?:a\s+)?(?:folder|file)|delete\s+(?:this|the|a)?\s*(?:folder|file)|"
-            r"remove\s+(?:this|the|a)?\s*(?:folder|file)|write\s+(?:a\s+)?(?:cpp|c\+\+|python|java|code|program))\b",
+            r"delete|remove|trash|erase|coding|code|script|program|algorithm|c\+\+|cpp|python|java|"
+            r"create\s+(?:a\s+)?(?:folder|file)|write\s+(?:a\s+)?(?:cpp|c\+\+|python|java|code|program))\b",
             re.I,
         ),
         frozenset(
@@ -993,7 +1012,8 @@ def _merge_system_messages(
             "When the user asks you to perform ANY action (open, search, scroll, pause, play, "
             "check email/classroom/calendar/weather/news, create/write/run/delete code), "
             "ACT IMMEDIATELY by calling the tool(s) right now — NEVER ask clarifying questions "
-            "like 'would you like me to...' and NEVER claim you did it without calling the tool! "
+            "like 'would you like me to...' or 'are you sure you want to delete...' in plain text "
+            "(the delete/draft tools themselves ask the user to confirm safely), and NEVER claim you did it without calling the tool! "
             "For YouTube: default open_first=false when asked to search/look up, and open_first=true when asked to play/watch. "
             if keep_tool_history
             else "Never write '(websearch)' or pretend to call tools. "
@@ -1632,10 +1652,24 @@ _TEXT_CALL_START = re.compile(r"<(tool_call|function=)")
 # A local LLM was measured slower than the cloud here (2.6 s vs 0.8 s to first
 # word on a GTX 1650), so plain pattern matching is the fast path. Patterns are
 # anchored to the whole sentence: anything longer or compound goes to the cloud.
-_FILLER = re.compile(
-    r"^\W*((hey|ok|okay)\s+)?((moxa|moksha)\W+)?(please\s+|can you\s+|could you\s+)?|\W*(please|moxa|sir)?\W*$",
+_FILLER_LEAD = re.compile(
+    r"^\W*(?:"
+    r"(?:hey|hi|ok|okay|alright|all\s+right|well|now|so|um|uh|yo)\b[\s,!.:;-]+(?=\w)|"
+    r"(?:moxa|moksha|jarvis|ultron)\b[\s,!.:;-]+(?=\w)|"
+    r"(?:please|can\s+you|could\s+you|would\s+you|will\s+you)\b[\s,!.:;-]+(?=\w)"
+    r")+",
     re.I,
 )
+_FILLER_TRAIL = re.compile(
+    r"(?:[\s,!.:;-]+\b(?:please|moxa|moksha|sir|thanks|thank\s+you)\b)*[\s.!?]*$",
+    re.I,
+)
+_FILLER = _FILLER_LEAD
+
+
+def _strip_filler(text: str) -> str:
+    cleaned = _FILLER_LEAD.sub("", text.strip())
+    return _FILLER_TRAIL.sub("", cleaned).strip()
 _N = r"(\d{1,3})\s*(%|percent)?"
 _VOICE_SETUP = {"at": 0.0}  # the Ultron window opens its voice setup when this moves
 
@@ -1746,9 +1780,10 @@ _ORD_RE = r"(first|second|third|fourth|fifth|sixth|seventh|eighth|ninth|tenth|1s
 
 def _clean_scroll_target(raw: str) -> str:
     t = re.sub(
-        r"\b(my|the|this|current|active|on|in|google\s+chrome|chrome|browser|feed|news\s*feed|newsfeed|"
-        r"page|screen|window|tab|site|website|web|reel|reels|post|posts|short|shorts|results?|search\s+results?|"
-        r"a\s+bit|a\s+little|a\s+lot|more|again|slowly|slow|fast|faster|quickly)\b",
+        r"\b(my|the|this|current|active|on|in|google\s+chrome|google\s+search|google|chrome|browser|"
+        r"feed|news\s*feed|newsfeed|page|screen|window|tab|site|website|web|reel|reels|post|posts|"
+        r"short|shorts|results?|search\s+results?|a\s+little\s+bit|a\s+bit|a\s+little|a\s+lot|"
+        r"more|again|slowly|slow|fast|faster|quickly)\b",
         " ",
         raw or "",
         flags=re.I,
@@ -1896,6 +1931,33 @@ def _clean_code_topic(raw: str) -> str:
         flags=re.I,
     )
     return t.strip(" .,!?")
+
+
+_NON_CODING_DELETE_RE = re.compile(
+    r"\b(voice|history|chat|transcript|log|logs|activity|reminder|reminders|alarm|"
+    r"event|meeting|calendar|email|e-?mail|mail|message|draft|memory|fact|note|notes|"
+    r"tab|tabs|bookmark|cookie|cookies|cache|temp|temporary|app|application|extension|model|ollama)\b",
+    re.I,
+)
+
+
+def _vscode_delete_any_instant(
+    target: str, location: str = ""
+) -> tuple[str, dict[str, Any]] | None:
+    """Resolve short delete phrases like 'delete DSA' or 'delete binary search' against workspace files/folders."""
+    clean = target.strip().strip("'\"`.,!?")
+    if not clean or _NON_CODING_DELETE_RE.search(clean):
+        return None
+    loc = location.strip()
+    if loc.lower() in ("vs code", "vscode", "visual studio code"):
+        loc = ""
+    from moxa_persona.server import vscode_coder
+
+    if vscode_coder._find_existing_file(clean, folder_arg=loc) is not None:
+        return ("vscode_delete_file", {"filename": clean, "folder": loc})
+    if vscode_coder._find_existing_folder(clean, parent=loc) is not None:
+        return ("vscode_delete_folder", {"name": clean, "parent": loc})
+    return None
 
 
 def _vscode_compound_instant(
@@ -2448,11 +2510,11 @@ _INSTANT: list[tuple[re.Pattern[str], Any]] = [
     (
         re.compile(
             r"(?:open\s+(?:visual\s+studio\s+code|vs\s*code)\s*(?:and|,)?\s*)?"
-            r"(?:create|make|new)\s+(?:a\s+)?(?:project\s+)?(?:folder|directory)\s+(?:called\s+|named\s+)?([A-Za-z0-9 _-]{1,50}?)"
+            r"(?:create|make|new)\s+(?:a\s+)?(?:project\s+)?(?:folder|directory)\s+(?:called\s+|named\s+|name\s+)?([A-Za-z0-9 _-]{1,50}?)"
             r"(?:\s+(?:in|on|inside)\s+(coding|desktop|documents|downloads|projects|vs\s*code|visual\s+studio\s+code))?"
             r"\s*(?:and|,)\s*(?:create|make|new)\s+(?:a\s+)?(?:(?:"
             + _CODE_LANG_RE
-            + r"\s+)?file\s+(?:called\s+|named\s+)?(.{2,70}?)|("
+            + r"\s+)?file\s+(?:called\s+|named\s+|name\s+)?(.{2,70}?)|("
             + _CODE_EXT_TOKEN_RE
             + r"))(?:\s+(?:and\s+write|with(?:\s+code)?\s+(?:for|about|on)|for)\s+(.{2,160}))?",
             re.I,
@@ -2471,7 +2533,7 @@ _INSTANT: list[tuple[re.Pattern[str], Any]] = [
     (
         re.compile(
             r"(?:open\s+(?:visual\s+studio\s+code|vs\s*code)\s*(?:and|,)\s*)?"
-            r"(?:create|make|new)\s+(?:a\s+)?(?:project\s+)?(?:folder|directory)\s+(?:called\s+|named\s+)?([A-Za-z0-9 _-]{1,50}?)"
+            r"(?:create|make|new)\s+(?:a\s+)?(?:project\s+)?(?:folder|directory)\s+(?:called\s+|named\s+|name\s+)?([A-Za-z0-9 _-]{1,50}?)"
             r"(?:\s+(?:in|on|inside)\s+(coding|desktop|documents|downloads|projects|vs\s*code|visual\s+studio\s+code))?",
             re.I,
         ),
@@ -2491,7 +2553,7 @@ _INSTANT: list[tuple[re.Pattern[str], Any]] = [
             r"(?:open\s+(?:visual\s+studio\s+code|vs\s*code)\s*(?:and|,)\s*)?"
             r"(?:create|make|new)\s+(?:a\s+)?(?:"
             + _CODE_LANG_RE
-            + r"\s+)?file\s+(?:called\s+|named\s+)?(.{2,70}?)"
+            + r"\s+)?file\s+(?:called\s+|named\s+|name\s+)?(.{2,70}?)"
             r"(?:\s+(?:and\s+write|with(?:\s+code)?\s+(?:for|about|on)|for)\s+(.{2,160}))?",
             re.I,
         ),
@@ -2608,17 +2670,18 @@ _INSTANT: list[tuple[re.Pattern[str], Any]] = [
     ),
     (
         re.compile(
-            r"(?:delete|remove)\s+(?:this|the\s+(?:current|active))\s+(?:folder|directory)",
+            r"(?:delete|remove|trash)\s+(?:this|the\s+(?:current|active)|my\s+(?:current|active))\s+(?:folder|directory)"
+            r"(?:\s+(?:in|from)\s+(?:vs\s*code|visual\s+studio\s+code))?",
             re.I,
         ),
         lambda m: ("vscode_delete_folder", {"name": ""}),
     ),
     (
         re.compile(
-            r"(?:delete|remove)\s+(?:the\s+)?(?:project\s+)?(?:folder|directory)\s+(?:called\s+|named\s+)?([A-Za-z0-9 _-]{1,50}?)"
-            r"(?:\s+(?:from|in|inside|on)\s+(coding|desktop|documents|downloads|projects|vs\s*code|visual\s+studio\s+code))?"
-            r"|(?:delete|remove)\s+(?:the\s+)?([A-Za-z0-9 _-]{1,50}?)\s+(?:folder|directory)"
-            r"(?:\s+(?:from|in|inside|on)\s+(coding|desktop|documents|downloads|projects|vs\s*code|visual\s+studio\s+code))?",
+            r"(?:delete|remove|trash)\s+(?:the\s+|my\s+)?(?:project\s+)?(?:folder|directory)\s+(?:called\s+|named\s+|name\s+)?([A-Za-z0-9 _-]{1,50}?)"
+            r"(?:\s+(?:from|in|inside|on)\s+(?:my\s+)?(coding|desktop|documents|downloads|projects|workspace|vs\s*code|visual\s+studio\s+code))?"
+            r"|(?:delete|remove|trash)\s+(?:the\s+|my\s+)?([A-Za-z0-9 _-]{1,50}?)\s+(?:folder|directory)"
+            r"(?:\s+(?:from|in|inside|on)\s+(?:my\s+)?(coding|desktop|documents|downloads|projects|workspace|vs\s*code|visual\s+studio\s+code))?",
             re.I,
         ),
         lambda m: (
@@ -2627,39 +2690,50 @@ _INSTANT: list[tuple[re.Pattern[str], Any]] = [
                 "name": (m.group(1) or m.group(3) or "").strip(),
                 "parent": ""
                 if (m.group(2) or m.group(4) or "").lower()
-                in ("", "vs code", "vscode", "visual studio code")
+                in ("", "workspace", "vs code", "vscode", "visual studio code")
                 else (m.group(2) or m.group(4) or "").strip(),
             },
         ),
     ),
     (
         re.compile(
-            r"(?:delete|remove)\s+(?:this|the\s+(?:current|active))\s+file",
+            r"(?:delete|remove|trash)\s+(?:this|the\s+(?:current|active)|my\s+(?:current|active))\s+file"
+            r"(?:\s+(?:in|from)\s+(?:vs\s*code|visual\s+studio\s+code))?",
             re.I,
         ),
         lambda m: ("vscode_delete_file", {"filename": ""}),
     ),
     (
         re.compile(
-            r"(?:delete|remove)\s+(?:the\s+)?(?:"
+            r"(?:delete|remove|trash)\s+(?:the\s+|my\s+)?(?:"
             + _CODE_LANG_RE
-            + r"\s+)?file\s+(?:called\s+|named\s+)?(.{1,70}?)"
-            r"(?:\s+(?:from|in|inside)\s+(?:the\s+)?(?:folder\s+)?([A-Za-z0-9 _-]{1,50}))?"
-            r"|(?:delete|remove)\s+(?:the\s+)?("
+            + r"\s+)?file\s+(?:called\s+|named\s+|name\s+)?(.{1,70}?)"
+            r"(?:\s+(?:from|in|inside)\s+(?:the\s+|my\s+)?(?:folder\s+)?([A-Za-z0-9 _-]{1,50}))?"
+            r"|(?:delete|remove|trash)\s+(?:the\s+|my\s+)?("
             + _CODE_EXT_TOKEN_RE
-            + r")(?:\s+(?:from|in|inside)\s+(?:the\s+)?(?:folder\s+)?([A-Za-z0-9 _-]{1,50}))?",
+            + r")(?:\s+file)?(?:\s+(?:from|in|inside)\s+(?:the\s+|my\s+)?(?:folder\s+)?([A-Za-z0-9 _-]{1,50}))?"
+            r"|(?:delete|remove|trash)\s+(?:the\s+|my\s+)?([A-Za-z0-9 _.-]{1,60}?)\s+file"
+            r"(?:\s+(?:from|in|inside)\s+(?:the\s+|my\s+)?(?:folder\s+)?([A-Za-z0-9 _-]{1,50}))?",
             re.I,
         ),
         lambda m: (
             "vscode_delete_file",
             {
-                "filename": (m.group(2) or m.group(4) or "").strip(),
+                "filename": (m.group(2) or m.group(4) or m.group(6) or "").strip(),
                 "folder": ""
-                if (m.group(3) or m.group(5) or "").lower()
+                if (m.group(3) or m.group(5) or m.group(7) or "").lower()
                 in ("", "vs code", "vscode", "visual studio code")
-                else (m.group(3) or m.group(5) or "").strip(),
+                else (m.group(3) or m.group(5) or m.group(7) or "").strip(),
             },
         ),
+    ),
+    (
+        re.compile(
+            r"(?:delete|remove|trash)\s+(?:the\s+|my\s+)?([A-Za-z0-9 _.-]{1,50}?)"
+            r"(?:\s+(?:from|in|inside)\s+(?:the\s+|my\s+)?(?:folder\s+)?([A-Za-z0-9 _-]{1,50}))?",
+            re.I,
+        ),
+        lambda m: _vscode_delete_any_instant(m.group(1), m.group(2) or ""),
     ),
     (
         re.compile(
@@ -2670,8 +2744,8 @@ _INSTANT: list[tuple[re.Pattern[str], Any]] = [
     ),
     (
         re.compile(
-            r"(?:open|launch|start)\s+(?:visual\s+studio\s+code|vs\s*code)(?:\s+(?:on|in|folder)\s+([A-Za-z0-9 _-]{1,50}))?"
-            r"|open\s+(?:folder\s+)?([A-Za-z0-9 _-]{1,50}?)\s+in\s+(?:visual\s+studio\s+code|vs\s*code)",
+            r"(?:open|launch|start)\s+(?:visual\s+studio\s+code|vs\s*code)(?:\s+(?:on|in|folder)\s+(?:the\s+|my\s+)?([A-Za-z0-9 _-]{1,50}))?"
+            r"|open\s+(?:the\s+|my\s+)?(?:folder\s+)?([A-Za-z0-9 _-]{1,50}?)\s+in\s+(?:visual\s+studio\s+code|vs\s*code)",
             re.I,
         ),
         lambda m: (
@@ -2720,12 +2794,14 @@ def _instant(conv: str, said: str) -> str | None:
     if _FOCUS_MOXA_RE.match(said):
         result = _run_tool(conv, "focus_moxa_ui", {}, said)
         return _FINAL.pop(conv, result)
-    text = _FILLER.sub("", said)
+    text = _strip_filler(said)
     for pat, act in _INSTANT:
         m = pat.fullmatch(text)
         if not m:
             continue
         out = act(m)
+        if out is None:
+            continue
         if isinstance(out, str):
             return out
         name, args = out
@@ -2883,7 +2959,7 @@ _LIVE_Q = re.compile(
     re.I,
 )
 _ASK = re.compile(
-    r"^\W*((hey|ok|okay)\s+)?((moxa|moksha)\W+)?((can|could|would|will) you\s+|please\s+)*"
+    r"^\W*((hey|ok|okay|alright)\b[\s,!.:;-]+)?((moxa|moksha)\W+)?((can|could|would|will) you\s+|please\s+)*"
     r"((tell|show|give) me|let me know|find( out)?|check|look up|search( for| the web for)?)?\s*",
     re.I,
 )
@@ -3143,7 +3219,8 @@ def reply_events(
                 and (not msg.get("_local") or msg.get("_had_tools"))
                 and re.search(
                     r"\b(let me|i'?ll|i will|i'?m going to|i am going to|would you like me to|"
-                    r"do you want me to|shall i|i can (?:open|search|scroll|pause|play|check|create|write|delete)|"
+                    r"do you want me to|are you sure you want|do you want to delete|shall i|"
+                    r"i can (?:open|search|scroll|pause|play|check|create|write|delete)|"
                     r"opening|pausing|scrolling|checking|searching)\b",
                     text,
                     re.I,

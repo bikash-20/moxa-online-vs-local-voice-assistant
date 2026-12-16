@@ -58,7 +58,7 @@ _B = {"type": "boolean"}
 TOOLS = [
     _fn(
         "vscode_open",
-        "Open Visual Studio Code (optionally on a specific project folder or the active coding workspace).",
+        "Open Visual Studio Code cleanly. Pass 'folder' ONLY when the user explicitly asks to open a specific folder or workspace; leave 'folder' empty for plain 'open VS Code'.",
         {"folder": _S},
     ),
     _fn(
@@ -380,34 +380,82 @@ def _clear_active_if_deleted(deleted: Path) -> None:
                 _set_active_folder(workspace_root())
 
 
+def _match_file_in_dir(
+    directory: Path,
+    raw: str,
+    clean_name: str,
+    want_raw: str,
+    want_snake: str,
+    want_stem: str,
+    want_collapsed: str,
+) -> Path | None:
+    if not directory.is_dir():
+        return None
+    files = [
+        p
+        for p in sorted(directory.iterdir())
+        if p.is_file() and not p.name.startswith(".") and _is_within_allowed(p)
+    ]
+    # Tier 1: exact filename match (case-insensitive; preserves true on-disk casing on macOS)
+    for p in files:
+        if p.name.lower() in (want_raw, want_snake, clean_name.lower()):
+            return p.resolve()
+    # Tier 2: exact stem match (e.g. "binary search" -> "binary_search.cpp")
+    raw_stem = Path(raw).stem.lower()
+    raw_stem_snake = re.sub(r"\s+", "_", raw_stem)
+    for p in files:
+        if p.stem.lower() in (want_stem, raw_stem, raw_stem_snake):
+            return p.resolve()
+    # Tier 3: collapsed alphanumeric stem match (e.g. "binary search" -> "binarysearch.cpp")
+    if want_collapsed:
+        for p in files:
+            if re.sub(r"[^a-z0-9]", "", p.stem.lower()) == want_collapsed:
+                return p.resolve()
+    return None
+
+
 def _find_existing_file(raw_file: str, folder_arg: str = "") -> Path | None:
     if not raw_file.strip():
         return _active_file()
-    target_dir = _resolve_folder(folder_arg) if folder_arg else _active_folder()
-    if not target_dir.is_dir():
-        return None
     raw = raw_file.strip().strip("'\"`.,!?")
     clean_name, _ = normalize_filename(raw)
-    for cand in (target_dir / raw, target_dir / clean_name):
-        if cand.is_file() and _is_within_allowed(cand):
-            return cand.resolve()
-    # Case-insensitive exact or stem match in target_dir
     want_raw = raw.lower()
     want_snake = re.sub(r"\s+", "_", want_raw)
     want_stem = Path(clean_name).stem.lower()
-    for p in sorted(target_dir.iterdir()):
-        if not p.is_file() or p.name.startswith("."):
+    want_collapsed = re.sub(r"[^a-z0-9]", "", want_stem)
+
+    search_dirs: list[Path] = []
+    if folder_arg:
+        found_dir = _find_existing_folder(folder_arg)
+        search_dirs.append(found_dir if found_dir is not None else _resolve_folder(folder_arg))
+    else:
+        search_dirs.extend([_active_folder(), workspace_root()])
+        root = workspace_root()
+        if root.is_dir():
+            for child in sorted(root.iterdir()):
+                if child.is_dir() and not child.name.startswith("."):
+                    search_dirs.append(child)
+
+    seen: set[Path] = set()
+    for d in search_dirs:
+        rd = d.resolve()
+        if rd in seen:
             continue
-        low = p.name.lower()
-        if low in (want_raw, want_snake, clean_name.lower()) or p.stem.lower() == want_stem:
-            return p.resolve()
+        seen.add(rd)
+        hit = _match_file_in_dir(
+            rd, raw, clean_name, want_raw, want_snake, want_stem, want_collapsed
+        )
+        if hit is not None:
+            return hit
     return None
 
 
 def _find_existing_folder(raw_name: str, parent: str = "") -> Path | None:
     if not raw_name.strip():
         return _active_folder()
-    folder_name = sanitize_folder_name(raw_name)
+    stripped = raw_name.strip().strip("'\"`.,!?")
+    folder_name = sanitize_folder_name(stripped)
+    raw_snake = re.sub(r"\s+", "_", stripped)
     home = Path.home().resolve()
     parent_key = (parent or "").strip().lower()
     search_bases: list[Path] = []
@@ -415,23 +463,39 @@ def _find_existing_folder(raw_name: str, parent: str = "") -> Path | None:
         search_bases.append((home / _SAFE_PARENT_ALIASES[parent_key]).resolve())
     else:
         cur = _active_folder()
-        search_bases.extend([cur, workspace_root()])
+        search_bases.extend([workspace_root(), cur])
         if cur.parent != cur and _is_within_allowed(cur.parent):
             search_bases.append(cur.parent)
+    wants = {
+        stripped.lower(),
+        raw_snake.lower(),
+        folder_name.lower(),
+        re.sub(r"\s+", " ", stripped.lower()).strip(),
+    }
     seen: set[Path] = set()
     for base in search_bases:
         if base in seen or not base.is_dir():
             continue
         seen.add(base)
-        direct = (base / folder_name).resolve()
-        if direct.is_dir() and _is_within_allowed(direct):
-            return direct
-        want = folder_name.lower()
-        raw_low = raw_name.strip().lower()
-        for child in sorted(base.iterdir()):
-            if child.is_dir() and not child.name.startswith("."):
-                if child.name.lower() in (want, raw_low):
+        children = [
+            child
+            for child in sorted(base.iterdir())
+            if child.is_dir() and not child.name.startswith(".") and _is_within_allowed(child)
+        ]
+        # Prefer exact literal/underscored name first (allows deleting folders like "name_Dsa")
+        # while always returning the real on-disk casing (avoids macOS APFS case-preserving quirks).
+        exact_targets = [
+            t.lower() for t in dict.fromkeys((stripped, raw_snake, folder_name)) if t
+        ]
+        for target_low in exact_targets:
+            for child in children:
+                if child.name.lower() == target_low:
                     return child.resolve()
+        for child in children:
+            c_low = child.name.strip().lower()
+            c_snake = re.sub(r"\s+", "_", c_low)
+            if c_low in wants or c_snake in wants:
+                return child.resolve()
     return None
 
 
@@ -466,11 +530,18 @@ def _set_active_file(file_path: Path) -> None:
 
 def sanitize_folder_name(raw: str) -> str:
     cleaned = re.sub(
-        r"^(?:a\s+|the\s+|my\s+|new\s+)?(?:folder|directory|project)\s+(?:called|named)?\s*",
+        r"^(?:a\s+|the\s+|my\s+|new\s+)?(?:(?:folder|directory|project)\s+)?(?:called|named|name)\s+",
         "",
         str(raw or "").strip(),
         flags=re.I,
     )
+    cleaned = re.sub(
+        r"^(?:a\s+|the\s+|my\s+|new\s+)?(?:folder|directory|project)\s+",
+        "",
+        cleaned,
+        flags=re.I,
+    )
+    cleaned = re.sub(r"\s+(?:folder|directory|project)$", "", cleaned, flags=re.I)
     cleaned = re.sub(r"[\\/:*?\"<>|]+", " ", cleaned)
     cleaned = re.sub(r"\.{2,}", "", cleaned).strip(" .-")
     if not cleaned:
@@ -589,7 +660,9 @@ def normalize_filename(raw_name: str, language: str = "", topic: str = "") -> tu
     return f"{clean_stem}{ext}", lang_display
 
 
-def _resolve_folder(folder: str = "", parent: str = "") -> Path:
+def _resolve_folder(
+    folder: str = "", parent: str = "", *, allow_root_alias: bool = False
+) -> Path:
     home = Path.home().resolve()
     parent_key = (parent or "").strip().lower()
     if parent_key in _SAFE_PARENT_ALIASES:
@@ -601,14 +674,22 @@ def _resolve_folder(folder: str = "", parent: str = "") -> Path:
         return _active_folder() if not parent_key else base
 
     name = sanitize_folder_name(folder)
-    # Check if folder already exists directly under base or active folder or home
-    candidates = [
-        base / name,
-        _active_folder() / name,
-    ]
-    for c in candidates:
-        if c.is_dir() and _is_within_allowed(c):
-            return c.resolve()
+    # Only when explicitly opening a folder (e.g. "open Coding in VS Code" or "open workspace in VS Code"),
+    # resolve root aliases directly instead of nesting ~/Coding/Coding.
+    if allow_root_alias and not parent_key:
+        name_low = name.lower()
+        if name_low in ("workspace", "coding_workspace", "root", "coding"):
+            return workspace_root()
+        if name_low in ("desktop", "documents", "downloads", "projects", "moxaworkspace"):
+            root_target = (home / _SAFE_PARENT_ALIASES[name_low]).resolve()
+            if _is_within_allowed(root_target):
+                return root_target
+
+    # Check if folder already exists (case-insensitively) under workspace root or active folder
+    existing = _find_existing_folder(folder, parent=parent)
+    if existing is not None:
+        return existing
+
     target = (base / name).resolve()
     if not _is_within_allowed(target):
         raise ValueError(f"Refusing to access folder outside workspace: {folder}")
@@ -635,7 +716,13 @@ def _open_in_vscode(folder: Path | None = None, file_path: Path | None = None) -
     """Open *folder* and/or *file_path* in Visual Studio Code and bring it to front."""
     cli = _vscode_cli()
     try:
-        if cli:
+        if folder is None and file_path is None and sys.platform == "darwin":
+            subprocess.Popen(
+                ["open", "-a", "Visual Studio Code"],
+                stdout=subprocess.DEVNULL,
+                stderr=subprocess.DEVNULL,
+            )
+        elif cli:
             cmd = [cli]
             if folder is not None:
                 cmd.append(str(folder))
@@ -968,8 +1055,17 @@ def _rel_display(path: Path) -> str:
 def run(name: str, args: dict[str, Any], said: str) -> Any:
     if name == "vscode_open":
         folder_arg = str(args.get("folder") or "").strip()
-        target_dir = _resolve_folder(folder_arg) if folder_arg else _active_folder()
-        if folder_arg and not target_dir.exists():
+        if not folder_arg:
+            # Plain "open VS Code": launch/focus VS Code cleanly without hijacking onto a stale subfolder.
+            saved = _kv("vscode_active_folder")
+            if saved and not Path(saved).is_dir():
+                _set_active_folder(workspace_root())
+            opened = _open_in_vscode(folder=None)
+            if opened:
+                return "Opened Visual Studio Code."
+            return "I couldn't launch Visual Studio Code."
+        target_dir = _resolve_folder(folder_arg, allow_root_alias=True)
+        if not target_dir.exists():
             target_dir.mkdir(parents=True, exist_ok=True)
         _set_active_folder(target_dir)
         opened = _open_in_vscode(folder=target_dir)
@@ -1011,7 +1107,7 @@ def run(name: str, args: dict[str, Any], said: str) -> Any:
         if _BLOCKED_NAMES.search(clean_name):
             return "I won't create secret or hidden dotfiles automatically."
 
-        target_dir = _resolve_folder(folder_arg) if folder_arg else _active_folder()
+        target_dir = _resolve_folder(folder_arg, allow_root_alias=True) if folder_arg else _active_folder()
         target_dir.mkdir(parents=True, exist_ok=True)
         file_path = (target_dir / clean_name).resolve()
         if not _is_within_allowed(file_path):
@@ -1053,7 +1149,7 @@ def run(name: str, args: dict[str, Any], said: str) -> Any:
             clean_name, lang_display = normalize_filename(
                 raw_file, language=language, topic=topic
             )
-            target_dir = _resolve_folder(folder_arg) if folder_arg else _active_folder()
+            target_dir = _resolve_folder(folder_arg, allow_root_alias=True) if folder_arg else _active_folder()
             target_dir.mkdir(parents=True, exist_ok=True)
             file_path = (target_dir / clean_name).resolve()
         else:
@@ -1073,7 +1169,7 @@ def run(name: str, args: dict[str, Any], said: str) -> Any:
                 clean_name, lang_display = normalize_filename(
                     "", language=language, topic=topic
                 )
-                target_dir = _resolve_folder(folder_arg) if folder_arg else _active_folder()
+                target_dir = _resolve_folder(folder_arg, allow_root_alias=True) if folder_arg else _active_folder()
                 target_dir.mkdir(parents=True, exist_ok=True)
                 file_path = (target_dir / clean_name).resolve()
 
@@ -1103,7 +1199,7 @@ def run(name: str, args: dict[str, Any], said: str) -> Any:
 
     if name == "vscode_list_files":
         folder_arg = str(args.get("folder") or "").strip()
-        target_dir = _resolve_folder(folder_arg) if folder_arg else _active_folder()
+        target_dir = _resolve_folder(folder_arg, allow_root_alias=True) if folder_arg else _active_folder()
         if not target_dir.is_dir():
             return f"Folder {target_dir.name} doesn't exist yet."
         entries = sorted(
@@ -1122,7 +1218,7 @@ def run(name: str, args: dict[str, Any], said: str) -> Any:
             return "Refused to write to that path."
         if raw_file:
             clean_name, _ = normalize_filename(raw_file)
-            target_dir = _resolve_folder(folder_arg) if folder_arg else _active_folder()
+            target_dir = _resolve_folder(folder_arg, allow_root_alias=True) if folder_arg else _active_folder()
             file_path = (target_dir / clean_name).resolve()
             if not file_path.is_file():
                 # Try matching partial filename in target_dir
@@ -1172,7 +1268,18 @@ def run(name: str, args: dict[str, Any], said: str) -> Any:
             return "I won't delete hidden or protected folders automatically."
         target_dir = _find_existing_folder(raw_name, parent=parent)
         if target_dir is None:
-            return f"I couldn't find a folder called {raw_name or 'that'} in your coding workspace."
+            root = workspace_root()
+            avail = (
+                sorted(
+                    p.name
+                    for p in root.iterdir()
+                    if p.is_dir() and not p.name.startswith(".")
+                )[:8]
+                if root.is_dir()
+                else []
+            )
+            hint = f" Available folders: {', '.join(avail)}." if avail else ""
+            return f"I couldn't find a folder called {raw_name or 'that'} in your coding workspace.{hint}"
         if not _is_safe_to_delete(target_dir):
             return (
                 f"I won't delete {target_dir.name} because it is a protected root directory."
