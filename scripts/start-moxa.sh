@@ -103,6 +103,36 @@ if [[ "$MODE" == "gui" || "$MODE" == "serve" ]]; then
   stop_moxa_processes "$RESTART"
 fi
 
+ensure_ollama_running() {
+  local ollama_url="${OLLAMA_HOST:-http://127.0.0.1:11434}"
+  ollama_url="${ollama_url%/}"
+  if curl -fsS --max-time 1 "$ollama_url/api/tags" >/dev/null 2>&1; then
+    return 0
+  fi
+  if [[ "$ollama_url" == *"127.0.0.1"* || "$ollama_url" == *"localhost"* ]]; then
+    if [[ -d "/Applications/Ollama.app" ]]; then
+      echo "Ollama isn't running — starting Ollama in background..."
+      open -g -a Ollama 2>/dev/null || true
+    elif command -v ollama >/dev/null 2>&1; then
+      echo "Ollama isn't running — starting 'ollama serve' in background..."
+      nohup ollama serve >/dev/null 2>&1 &
+    else
+      return 0
+    fi
+    for _ in 1 2 3 4 5 6 7 8 9 10 11 12; do
+      if curl -fsS --max-time 1 "$ollama_url/api/tags" >/dev/null 2>&1; then
+        echo "Ollama is ready."
+        return 0
+      fi
+      sleep 0.5
+    done
+  fi
+}
+
+if [[ "$MODE" != "doctor" ]]; then
+  ensure_ollama_running
+fi
+
 if [[ "$OFFLINE" -eq 1 ]]; then
   export MOXA_VOICE_MODE="local"
   export MOXA_BRAIN_MODE="local"

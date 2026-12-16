@@ -136,6 +136,58 @@ def test_local_think_kwargs_and_tool_history():
     )
 
 
+def test_local_ollama_connect_error_auto_starts_or_falls_back(monkeypatch):
+    import httpx
+
+    monkeypatch.setenv("MOXA_BRAIN_MODE", "local")
+    started = {"called": 0}
+    attempts = {"n": 0}
+
+    class FakeResp:
+        status_code = 200
+
+        def raise_for_status(self):
+            pass
+
+        def json(self):
+            return {
+                "choices": [{"message": {"role": "assistant", "content": "Ready."}}]
+            }
+
+    def fake_post(url, **kw):
+        attempts["n"] += 1
+        if attempts["n"] == 1:
+            raise httpx.ConnectError("Connection refused")
+        return FakeResp()
+
+    monkeypatch.setattr(httpx, "post", fake_post)
+    monkeypatch.setattr(
+        moxa_brain,
+        "_ensure_ollama_running",
+        lambda: (started.__setitem__("called", started["called"] + 1) or True),
+    )
+
+    msg = moxa_brain._chat([{"role": "user", "content": "hi"}], tools=False)
+    assert msg["content"] == "Ready."
+    assert started["called"] == 1
+    assert attempts["n"] == 2
+
+    # When Ollama stays unreachable and OpenRouter key is configured, fall back cleanly
+    def fail_post(*a, **kw):
+        raise httpx.ConnectError("down")
+
+    monkeypatch.setattr(httpx, "post", fail_post)
+    monkeypatch.setattr(moxa_brain, "_ensure_ollama_running", lambda: False)
+    monkeypatch.setattr(moxa_brain, "_openrouter_key", lambda: "sk-test")
+    monkeypatch.setattr(
+        moxa_brain,
+        "_openrouter_chat",
+        lambda msgs, tools: {"role": "assistant", "content": "From cloud."},
+    )
+    msg2 = moxa_brain._chat([{"role": "user", "content": "hi"}], tools=False)
+    assert msg2["content"] == "From cloud."
+
+
 def _split(body: str, mark: str) -> tuple[str, list[dict]]:
     """Separate answer text from status frames (mark + one JSON line)."""
     head, *rest = body.split(mark)

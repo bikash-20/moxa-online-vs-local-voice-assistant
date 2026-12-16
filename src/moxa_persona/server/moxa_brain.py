@@ -1052,6 +1052,60 @@ def _clean_local_text(text: str) -> str:
     return re.sub(r"[ \t]{2,}", " ", text)
 
 
+_OLLAMA_LAST_START = 0.0
+
+
+def _ensure_ollama_running() -> bool:
+    """If Ollama is configured on localhost and not running, auto-start it once."""
+    global _OLLAMA_LAST_START
+    if not any(h in LOCAL_URL for h in ("localhost", "127.0.0.1")):
+        return False
+    try:
+        if httpx.get(f"{LOCAL_URL}/api/tags", timeout=1.0).status_code < 500:
+            return True
+    except Exception:
+        pass
+    now = time.time()
+    if now - _OLLAMA_LAST_START < 15.0:
+        return False
+    _OLLAMA_LAST_START = now
+    import shutil
+    import subprocess
+    from pathlib import Path
+
+    launched = False
+    try:
+        if sys.platform == "darwin" and Path("/Applications/Ollama.app").is_dir():
+            subprocess.Popen(
+                ["open", "-g", "-a", "Ollama"],
+                stdout=subprocess.DEVNULL,
+                stderr=subprocess.DEVNULL,
+            )
+            launched = True
+        elif shutil.which("ollama"):
+            subprocess.Popen(
+                ["ollama", "serve"],
+                stdout=subprocess.DEVNULL,
+                stderr=subprocess.DEVNULL,
+                start_new_session=True,
+            )
+            launched = True
+    except Exception as exc:
+        logger.warning("Auto-starting Ollama failed: %s", exc)
+        return False
+    if not launched:
+        return False
+    for _ in range(16):
+        time.sleep(0.5)
+        try:
+            if httpx.get(f"{LOCAL_URL}/api/tags", timeout=1.0).status_code < 500:
+                logger.info("Auto-started local Ollama successfully")
+                return True
+        except Exception:
+            continue
+    return False
+
+
 def _local(
     messages: list[dict[str, Any]], *, tools: bool = False
 ) -> dict[str, Any]:
@@ -1069,7 +1123,13 @@ def _local(
     }
     if want_tools:
         body["tools"] = selected_tools
-    r = httpx.post(f"{LOCAL_URL}/v1/chat/completions", json=body, timeout=120)
+    try:
+        r = httpx.post(f"{LOCAL_URL}/v1/chat/completions", json=body, timeout=120)
+    except httpx.ConnectError:
+        if _ensure_ollama_running():
+            r = httpx.post(f"{LOCAL_URL}/v1/chat/completions", json=body, timeout=120)
+        else:
+            raise
     if r.status_code == 400 and ("tools" in body or "think" in body):
         body.pop("tools", None)
         body.pop("think", None)
@@ -1295,7 +1355,13 @@ def _chat(
 ) -> dict[str, Any]:
     """One non-streamed completion: OmniRoute -> Direct OpenRouter -> Local Ollama."""
     if offline or os.environ.get("MOXA_BRAIN_MODE", "").strip().lower() == "local":
-        return _local(messages, tools=tools)
+        try:
+            return _local(messages, tools=tools)
+        except httpx.ConnectError:
+            if not offline and _openrouter_key():
+                logger.warning("Local Ollama unreachable; falling back to OpenRouter")
+                return _openrouter_chat(messages, tools=tools)
+            raise
     merged = _merge_system_messages(
         messages, local_only=False, keep_tool_history=True
     )
@@ -1336,7 +1402,13 @@ def _chat_stream(
 ):  # -> Generator[str, None, dict]
     """Streamed completion: OmniRoute -> Direct OpenRouter -> Local Ollama."""
     if offline or os.environ.get("MOXA_BRAIN_MODE", "").strip().lower() == "local":
-        return (yield from _local_stream(messages, use_tools=use_tools))
+        try:
+            return (yield from _local_stream(messages, use_tools=use_tools))
+        except httpx.ConnectError:
+            if not offline and _openrouter_key():
+                logger.warning("Local Ollama unreachable; falling back to OpenRouter stream")
+                return (yield from _openrouter_stream(messages, use_tools=use_tools))
+            raise
 
     merged = _merge_system_messages(
         messages, local_only=False, keep_tool_history=True
@@ -3463,6 +3535,13 @@ def ultron_reply_stream(req: _ReplyRequest, request: Request) -> StreamingRespon
                     yield item
                 elif req.events:
                     yield event_frame(item)
+        except httpx.ConnectError as exc:
+            logger.warning("Moxa stream connection failed: %s", exc)
+            if req.events:
+                yield event_frame({"type": "error"})
+            yield (
+                " I couldn't connect to Ollama locally. Please open the Ollama app and try again."
+            )
         except Exception as exc:
             logger.warning("Moxa stream failed: %s", exc)
             if req.events:
