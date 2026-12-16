@@ -595,19 +595,28 @@ _SITE_HOST_HINTS: dict[str, str] = {
     "insta": "instagram.com",
     "ig": "instagram.com",
     "linkedin": "linkedin.com",
+    "linked in": "linkedin.com",
     "youtube": "youtube.com",
+    "you tube": "youtube.com",
     "yt": "youtube.com",
     "twitter": "x.com",
     "x": "x.com",
     "reddit": "reddit.com",
     "github": "github.com",
+    "git hub": "github.com",
     "gmail": "mail.google.com",
+    "mail": "mail.google.com",
     "google": "google.com",
     "classroom": "classroom.google.com",
     "google classroom": "classroom.google.com",
     "chatgpt": "chatgpt.com",
+    "chat gpt": "chatgpt.com",
+    "gpt": "chatgpt.com",
+    "whatsapp": "web.whatsapp.com",
     "deepseek": "deepseek.com",
     "wikipedia": "wikipedia.org",
+    "netflix": "netflix.com",
+    "amazon": "amazon.com",
     "news": "news",
 }
 
@@ -1162,17 +1171,95 @@ end tell
     return "Opened the Moxa voice interface."
 
 
+_MAC_SWITCH_CHROME_TAB_APPLESCRIPT = r'''
+on run argv
+  set hintStr to item 1 of argv
+  tell application "System Events"
+    if not (exists process "Google Chrome") then return "NO_CHROME"
+  end tell
+  tell application "Google Chrome"
+    if (count of windows) is 0 then return "NO_WINDOW"
+    -- Pass 1: exact URL match (highest priority so e.g. "youtube" never matches a ChatGPT tab mentioning YouTube)
+    repeat with w in windows
+      set idx to 0
+      repeat with t in tabs of w
+        set idx to idx + 1
+        set u to URL of t
+        if (u does not contain "127.0.0.1:5173/moxa") and (u does not contain "localhost:5173/moxa") and (u does not contain ":5173/ultron") then
+          if u contains hintStr then
+            set active tab index of w to idx
+            set index of w to 1
+            activate
+            return "FOUND|||" & u & "|||" & (title of t)
+          end if
+        end if
+      end repeat
+    end repeat
+    -- Pass 2: title match (case-insensitive in AppleScript)
+    repeat with w in windows
+      set idx to 0
+      repeat with t in tabs of w
+        set idx to idx + 1
+        set u to URL of t
+        set ttl to title of t
+        if (u does not contain "127.0.0.1:5173/moxa") and (u does not contain "localhost:5173/moxa") and (u does not contain ":5173/ultron") then
+          if ttl contains hintStr then
+            set active tab index of w to idx
+            set index of w to 1
+            activate
+            return "FOUND|||" & u & "|||" & ttl
+          end if
+        end if
+      end repeat
+    end repeat
+    return "NOT_FOUND"
+  end tell
+end run
+'''
+
+
+def _clean_tab_label(title: str) -> str:
+    cleaned = re.sub(r"^\(\d+\)\s*", "", (title or "").strip())
+    return cleaned or (title or "").strip()
+
+
+def _clean_tab_target(target: str) -> str:
+    t = re.sub(r"^\s*(?:the|my|that|this)\s+", "", (target or "").strip(), flags=re.I)
+    t = re.sub(
+        r"\s+(?:tab|page|website|site|feed|news\s*feed|reels?|window|again|now|please)\s*$",
+        "",
+        t,
+        flags=re.I,
+    )
+    t = re.sub(r"\s+", " ", t).strip(" .,!?\"'")
+    return t
+
+
 def _switch_chrome_tab(action: str = "switch", target: str = "") -> str:
     if sys.platform != "darwin":
         return "Tab switching is currently supported on macOS Google Chrome."
     action = (action or "switch").strip().lower()
     if action == "list":
         script = '''
+tell application "System Events"
+  if not (exists process "Google Chrome") then return ""
+end tell
 tell application "Google Chrome"
   set out to {}
   repeat with w in windows
+    set aIdx to active tab index of w
+    set idx to 0
     repeat with t in tabs of w
-      set end of out to (title of t)
+      set idx to idx + 1
+      set u to URL of t
+      set ttl to title of t
+      if (u does not contain "127.0.0.1:5173/moxa") and (u does not contain "localhost:5173/moxa") and (u does not contain ":5173/ultron") then
+        if idx is aIdx then
+          set end of out to (ttl & " (active)")
+        else
+          set end of out to ttl
+        end if
+      end if
     end repeat
   end repeat
   set AppleScript's text item delimiters to " || "
@@ -1186,9 +1273,9 @@ end tell
             timeout=5,
             check=False,
         )
-        tabs = [t.strip() for t in (proc.stdout or "").split(" || ") if t.strip()]
+        tabs = [_clean_tab_label(t) for t in (proc.stdout or "").split(" || ") if t.strip()]
         if not tabs:
-            return "No Chrome tabs are open."
+            return "No other Chrome tabs are open right now."
         return f"Open Chrome tabs ({len(tabs)}): " + ", ".join(tabs[:12]) + "."
 
     if action in ("next", "previous"):
@@ -1204,7 +1291,8 @@ tell application "Google Chrome"
   if nxt < 1 then set nxt to n
   set active tab index of w to nxt
   activate
-  return title of active tab of w
+  set t to active tab of w
+  return (URL of t) & "|||" & (title of t)
 end tell
 '''
         proc = subprocess.run(
@@ -1214,42 +1302,50 @@ end tell
             timeout=5,
             check=False,
         )
-        ttl = (proc.stdout or "").strip()
-        return f"Switched to {ttl}." if ttl and ttl != "NO_WINDOW" else "No Chrome window found."
+        out = (proc.stdout or "").strip()
+        if not out or out == "NO_WINDOW":
+            return "No Chrome window found."
+        if "|||" in out:
+            u, ttl = out.split("|||", 1)
+            _remember_chrome_url(u)
+            return f"Switched to {_clean_tab_label(ttl)}."
+        return f"Switched to {_clean_tab_label(out)}."
 
-    hint = _SITE_HOST_HINTS.get(target.lower(), target.lower()) if target else ""
-    if hint in ("moxa", "moxa ui", "moxa voice"):
+    cleaned_target = _clean_tab_target(target)
+    low_target = cleaned_target.lower()
+    if low_target in ("moxa", "moksha", "moxa ui", "moxa voice", "moxa voice ui", "moxa interface"):
         return _focus_moxa_ui()
-    safe_hint = _escape_applescript(hint)
-    script = f'''
-tell application "Google Chrome"
-  set hintStr to "{safe_hint}"
-  repeat with w in windows
-    set idx to 0
-    repeat with t in tabs of w
-      set idx to idx + 1
-      if ((URL of t) contains hintStr) or ((title of t) contains hintStr) then
-        set active tab index of w to idx
-        set index of w to 1
-        activate
-        return "FOUND:" & (title of t)
-      end if
-    end repeat
-  end repeat
-  return "NOT_FOUND"
-end tell
-'''
+    if not low_target:
+        return "Tell me which tab you want to switch to."
+
+    hint = _SITE_HOST_HINTS.get(low_target, low_target)
     proc = subprocess.run(
-        ["osascript", "-e", script],
+        ["osascript", "-", hint],
+        input=_MAC_SWITCH_CHROME_TAB_APPLESCRIPT,
         capture_output=True,
         text=True,
         timeout=5,
         check=False,
     )
     out = (proc.stdout or "").strip()
-    if out.startswith("FOUND:"):
-        return f"Switched to {out[6:].strip()}."
-    return f"I couldn't find an open Chrome tab matching {target}."
+    if out.startswith("FOUND|||"):
+        parts = out.split("|||", 2)
+        found_u = parts[1].strip() if len(parts) > 1 else ""
+        found_t = parts[2].strip() if len(parts) > 2 else cleaned_target
+        _remember_chrome_url(found_u)
+        return f"Switched to {_clean_tab_label(found_t)}."
+    # If the user asked to switch to a known site (e.g. YouTube/Facebook/Instagram) and no tab
+    # is open for it yet, open it directly in Chrome so the command always succeeds cleanly.
+    if "." in hint and low_target in _SITE_HOST_HINTS:
+        target_url = f"https://www.{hint}" if hint.count(".") == 1 else f"https://{hint}"
+        _mac_open_in_chrome_tab(
+            target_url,
+            reuse_host=hint,
+            keep_existing_path=True,
+            reuse_newtab=True,
+        )
+        return f"Opened {cleaned_target} in Chrome."
+    return f"I couldn't find an open Chrome tab matching {cleaned_target}."
 
 
 def _youtube_find_top_video(query: str) -> tuple[str, str] | None:
@@ -1654,7 +1750,9 @@ def _chrome_click_item(
         "  if (cfg.query) { "
         "    let best = null, bestSc = 0; "
         "    for (const v of dedup) { "
-        "      const sc = scoreText(v.label, v.href) + (inView(v.el) ? 10 : 0); "
+        "      const rawSc = scoreText(v.label, v.href); "
+        "      if (rawSc <= 0) continue; "
+        "      const sc = rawSc + (inView(v.el) ? 10 : 0); "
         "      if (sc > bestSc) { bestSc = sc; best = v; } "
         "    } "
         "    if (best && bestSc > 0) return openPick(best); "
@@ -1700,7 +1798,9 @@ def _chrome_click_item(
         "if (cfg.query) { "
         "  let best = null, bestSc = 0; "
         "  for (const item of links) { "
-        "    const sc = scoreText(item.label, item.href) + (inView(item.el) ? 10 : 0); "
+        "    const rawSc = scoreText(item.label, item.href); "
+        "    if (rawSc <= 0) continue; "
+        "    const sc = rawSc + (inView(item.el) ? 10 : 0); "
         "    if (sc > bestSc) { bestSc = sc; best = item; } "
         "  } "
         "  if (best && bestSc > 0) return openPick(best); "

@@ -360,3 +360,102 @@ def test_universal_scroll_js_is_valid_javascript():
         check=False,
     )
     assert proc.returncode == 0, proc.stderr
+
+
+@pytest.mark.parametrize(
+    ("phrase", "want_tool", "want_args"),
+    [
+        (
+            "Okay, switch to YouTube.",
+            "switch_chrome_tab",
+            {"action": "switch", "target": "YouTube"},
+        ),
+        (
+            "Go to the YouTube tab.",
+            "switch_chrome_tab",
+            {"action": "switch", "target": "YouTube"},
+        ),
+        (
+            "Switch from Facebook to YouTube",
+            "switch_chrome_tab",
+            {"action": "switch", "target": "YouTube"},
+        ),
+        (
+            "Switch from YouTube to Instagram",
+            "switch_chrome_tab",
+            {"action": "switch", "target": "Instagram"},
+        ),
+        (
+            "Go back to Facebook again",
+            "switch_chrome_tab",
+            {"action": "switch", "target": "Facebook"},
+        ),
+        (
+            "Back to Instagram",
+            "switch_chrome_tab",
+            {"action": "switch", "target": "Instagram"},
+        ),
+        (
+            "Change tab to LinkedIn",
+            "switch_chrome_tab",
+            {"action": "switch", "target": "LinkedIn"},
+        ),
+        (
+            "No, I have told you that open YouTube.",
+            "switch_chrome_tab",
+            {"action": "switch", "target": "YouTube"},
+        ),
+        (
+            "Hi Moxa, tell me what are the tabs I have opened on my skin.",
+            "switch_chrome_tab",
+            {"action": "list"},
+        ),
+        (
+            "Hi Moxa, tell me what are the tabs I have open on my screen.",
+            "switch_chrome_tab",
+            {"action": "list"},
+        ),
+        ("Go to the Moxa tab", "focus_moxa_ui", {}),
+        ("Okay, go back to Moxa.", "focus_moxa_ui", {}),
+    ],
+)
+def test_instant_tab_switching_loop_and_listing(
+    monkeypatch, phrase, want_tool, want_args
+):
+    captured: list[tuple[str, dict]] = []
+
+    def fake_run(conv, name, args, said=""):
+        captured.append((name, args))
+        return f"OK:{name}"
+
+    monkeypatch.setattr(moxa_brain, "_run_tool", fake_run)
+    out = moxa_brain._instant("test", phrase)
+    assert out == f"OK:{want_tool}", (phrase, out, captured)
+    assert captured == [(want_tool, want_args)]
+
+
+def test_switch_chrome_tab_updates_last_url_across_loop(monkeypatch):
+    monkeypatch.setattr(pc_control.sys, "platform", "darwin")
+    fake_tabs = {
+        "facebook.com": ("https://www.facebook.com/", "(1) Facebook"),
+        "youtube.com": ("https://www.youtube.com/", "(24) YouTube"),
+        "instagram.com": ("https://www.instagram.com/", "(3) Instagram"),
+    }
+
+    def fake_subproc(cmd, **kw):
+        hint = cmd[2]
+        u, t = fake_tabs[hint]
+        return subprocess.CompletedProcess(
+            cmd, 0, stdout=f"FOUND|||{u}|||{t}\n", stderr=""
+        )
+
+    monkeypatch.setattr(pc_control.subprocess, "run", fake_subproc)
+    for target, want_url, want_label in (
+        ("Facebook", "https://www.facebook.com/", "Facebook"),
+        ("YouTube", "https://www.youtube.com/", "YouTube"),
+        ("Instagram", "https://www.instagram.com/", "Instagram"),
+        ("Facebook", "https://www.facebook.com/", "Facebook"),
+    ):
+        res = pc_control._switch_chrome_tab("switch", target)
+        assert res == f"Switched to {want_label}."
+        assert pc_control._LAST_CHROME_TAB_URL == want_url

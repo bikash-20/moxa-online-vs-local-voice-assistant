@@ -1761,17 +1761,20 @@ def _forget_voice() -> str:
 
 _QUICK_SITES: dict[str, str] = {
     "youtube": "youtube.com",
+    "you tube": "youtube.com",
     "yt": "youtube.com",
     "gmail": "mail.google.com",
     "google": "google.com",
     "github": "github.com",
+    "git hub": "github.com",
     "linkedin": "linkedin.com",
+    "linked in": "linkedin.com",
     "facebook": "facebook.com",
     "fb": "facebook.com",
     "instagram": "instagram.com",
     "insta": "instagram.com",
     "ig": "instagram.com",
-    "twitter": "twitter.com",
+    "twitter": "x.com",
     "x": "x.com",
     "reddit": "reddit.com",
     "wikipedia": "wikipedia.org",
@@ -1784,6 +1787,8 @@ _QUICK_SITES: dict[str, str] = {
     "google calendar": "calendar.google.com",
     "google drive": "drive.google.com",
     "chatgpt": "chatgpt.com",
+    "chat gpt": "chatgpt.com",
+    "gpt": "chatgpt.com",
     "openrouter": "openrouter.ai",
 }
 
@@ -2110,7 +2115,13 @@ def _open_url_or_app_instant(target: str) -> tuple[str, dict[str, Any]]:
     ).strip()
     cleaned = re.sub(r"^(?:the|my)\s+", "", cleaned, flags=re.I).strip()
     cleaned = re.sub(
-        r"\s+(?:profile|page|channel|account|website|site|portal|app|application)$",
+        r"\s+(?:tab|profile|page|channel|account|website|site|portal|app|application|feed|again|now)$",
+        "",
+        cleaned,
+        flags=re.I,
+    ).strip()
+    cleaned = re.sub(
+        r"\s+(?:tab|profile|page|channel|account|website|site|portal|app|application|feed)$",
         "",
         cleaned,
         flags=re.I,
@@ -2272,10 +2283,41 @@ _INSTANT: list[tuple[re.Pattern[str], Any]] = [
     ),
     (
         re.compile(
-            r"(?:switch|go\s+back|back|jump)\s+to\s+(?:the\s+|my\s+)?(.{2,50}?)\s+tab",
+            r"(?:switch|go\s+back|go|back|return|jump|move|change|open)\s+"
+            r"(?:from\s+.{2,35}?\s+)?(?:to\s+)?(?:the\s+|my\s+)?"
+            r"(?!.*\b(?:new|next|previous|prev)\b)"
+            r"(.{2,50}?)\s+tab(?:\s+(?:again|now))?",
             re.I,
         ),
-        lambda m: ("switch_chrome_tab", {"action": "switch", "target": m.group(1).strip()}),
+        lambda m: (
+            ("focus_moxa_ui", {})
+            if re.fullmatch(
+                r"(?:moxa|moksha)(?:\s+(?:voice|ui|interface|hud))?",
+                m.group(1).strip(),
+                re.I,
+            )
+            else ("switch_chrome_tab", {"action": "switch", "target": m.group(1).strip()})
+        ),
+    ),
+    (
+        re.compile(
+            r"(?:switch(?:\s+tab)?|change\s+tab|go\s+back|back|return|jump|move)\s+"
+            r"(?:from\s+.{2,35}?\s+)?to\s+(?:the\s+|my\s+)?"
+            r"(?!.*\band\b)"
+            r"(?!.*?\b(?:orb|humanoid|sentinel|dark|light|online|offline|local|cloud|"
+            r"vs\s*code|visual\s+studio|top|bottom|beginning|start|end)\b)"
+            r"(.{2,50}?)(?:\s+(?:page|feed|site|website|again|now))?",
+            re.I,
+        ),
+        lambda m: (
+            ("focus_moxa_ui", {})
+            if re.fullmatch(
+                r"(?:moxa|moksha)(?:\s+(?:voice|ui|interface|hud))?",
+                m.group(1).strip(),
+                re.I,
+            )
+            else ("switch_chrome_tab", {"action": "switch", "target": m.group(1).strip()})
+        ),
     ),
     (
         re.compile(r"(?:go\s+to\s+)?(?:the\s+)?(next|previous|prev)\s+tab", re.I),
@@ -2285,7 +2327,13 @@ _INSTANT: list[tuple[re.Pattern[str], Any]] = [
         ),
     ),
     (
-        re.compile(r"(?:what|which|list|show)\s+(?:chrome\s+)?tabs(?:\s+are\s+open)?", re.I),
+        re.compile(
+            r"(?:tell\s+me\s+)?(?:what|which)\s+(?:are\s+the\s+)?(?:chrome\s+|browser\s+|open\s+)?tabs"
+            r"(?:\s+(?:are\s+open|do\s+i\s+have\s+open|i\s+have\s+open(?:ed)?|are\s+currently\s+open))?"
+            r"(?:\s+(?:in\s+(?:google\s+)?chrome|on\s+(?:my\s+|the\s+)?(?:screen|browser)|right\s+now))*"
+            r"|(?:list|show(?:\s+me)?|check)\s+(?:all\s+|my\s+|the\s+)?(?:open\s+)?(?:chrome\s+|browser\s+)?tabs(?:\s+right\s+now)?",
+            re.I,
+        ),
         lambda m: ("switch_chrome_tab", {"action": "list"}),
     ),
     (
@@ -2840,11 +2888,11 @@ _INSTANT: list[tuple[re.Pattern[str], Any]] = [
 
 
 _FOCUS_MOXA_RE = re.compile(
-    r"^\W*(?:(?:hey|ok|okay)\s+)?(?:(?:moxa|moksha)\W+)?"
-    r"(?:please\s+|can you\s+|could you\s+)?"
+    r"^\W*(?:(?:hey|hi|ok|okay|alright)\b[\s,!.:;-]+)?(?:(?:moxa|moksha)\b[\s,!.:;-]+)?"
+    r"(?:(?:please|can\s+you|could\s+you)\b[\s,!.:;-]+)?"
     r"(?:go\s+back|back|return|switch|come\s+back|bring\s+me\s+back|take\s+me\s+back|show|open)\s+"
     r"(?:to\s+)?(?:the\s+)?(?:moxa|moksha)(?:\s+(?:voice\s+)?(?:ui|interface|hud|tab|window|screen|page|app))?"
-    r"(?:\s+please)?\W*$",
+    r"(?:\s+(?:again|now|please))?\W*$",
     re.I,
 )
 
@@ -2852,6 +2900,14 @@ _FOCUS_MOXA_RE = re.compile(
 _TRAILING_PLAYBACK_RE = re.compile(
     r"\b(?:please\s+)?(pause|stop|resume|unpause|replay|restart|play)\s+"
     r"(?:(?:the|this|that)\s+)?(?:same\s+)?(it|video|reel|reels|short|shorts|again|it\s+again)\W*$",
+    re.I,
+)
+_TRAILING_TAB_SWITCH_RE = re.compile(
+    r"\b(?:please\s+)?(?:switch|go\s+back|back|go|open|jump|return|move)\s+"
+    r"(?:to\s+)?(?:the\s+|my\s+)?"
+    r"(youtube|you\s+tube|yt|facebook|fb|instagram|insta|ig|linkedin|linked\s+in|"
+    r"chatgpt|chat\s+gpt|gmail|github|reddit|twitter|google|classroom|whatsapp|moxa|moksha)"
+    r"(?:\s+(?:tab|page|feed|site|ui))?(?:\s+(?:again|now))?\W*$",
     re.I,
 )
 _FLEX_SCROLL_RE = re.compile(
@@ -2908,8 +2964,8 @@ def _instant(conv: str, said: str) -> str | None:
         if conv in _DRAFTS:
             return _announce(_DRAFTS[conv])
         return _FINAL.pop(conv, result)  # read_screen's private answer
-    # Conversational trailing playback commands like "You didn't pause, please pause it."
-    if len(text.split()) <= 14:
+    # Conversational trailing playback, tab-switch, and scroll commands
+    if len(text.split()) <= 16:
         tm = _TRAILING_PLAYBACK_RE.search(text)
         if tm and not re.search(
             r"\b(search|create|write|delete|email|mail|music|song|track|spotify)\b",
@@ -2930,6 +2986,21 @@ def _instant(conv: str, said: str) -> str | None:
             result = _run_tool(
                 conv, "youtube_control", {"action": act, "target": ""}, said
             )
+            return _FINAL.pop(conv, result)
+        tabm = _TRAILING_TAB_SWITCH_RE.search(text)
+        if tabm and not re.search(
+            r"\b(search|create|write|delete|send|draft|scroll|pause|play|check\s+(?:my\s+)?(?:e-?mail|gmail|classroom|recent)|"
+            r"what\s+is|who\s+is|how\s+to|why|explain)\b",
+            text,
+            re.I,
+        ):
+            tgt = tabm.group(1).strip()
+            if tgt.lower() in ("moxa", "moksha"):
+                result = _run_tool(conv, "focus_moxa_ui", {}, said)
+            else:
+                result = _run_tool(
+                    conv, "switch_chrome_tab", {"action": "switch", "target": tgt}, said
+                )
             return _FINAL.pop(conv, result)
         sm = _FLEX_SCROLL_RE.search(text)
         if sm and not re.search(
@@ -2986,6 +3057,13 @@ _HEARD_FIXES = [
     (
         re.compile(r"\b(?:posit|paws\s+it)\b", re.I),
         "pause it",
+    ),
+    (
+        re.compile(
+            r"\b(tabs?|open(?:ed)?|see|watching|read|describe|check)(.{0,30})\bon\s+(my|the)\s+skin\b",
+            re.I,
+        ),
+        r"\1\2on \3 screen",
     ),
 ]
 
@@ -3289,13 +3367,25 @@ def reply_events(
             if (
                 not nudged
                 and (not msg.get("_local") or msg.get("_had_tools"))
-                and re.search(
-                    r"\b(let me|i'?ll|i will|i'?m going to|i am going to|would you like me to|"
-                    r"do you want me to|are you sure you want|do you want to delete|shall i|"
-                    r"i can (?:open|search|scroll|pause|play|check|create|write|delete)|"
-                    r"opening|pausing|scrolling|checking|searching)\b",
-                    text,
-                    re.I,
+                and (
+                    re.search(
+                        r"\b(let me|i'?ll|i will|i'?m going to|i am going to|would you like me to|"
+                        r"do you want me to|are you sure you want|do you want to delete|shall i|"
+                        r"i can (?:open|search|scroll|pause|play|check|create|write|delete|switch)|"
+                        r"opening|pausing|scrolling|checking|searching|switching)\b",
+                        text,
+                        re.I,
+                    )
+                    or (
+                        rounds == 0
+                        and re.search(
+                            r"\b(switched\s+to|i\s+have\s+switched|i'?ve\s+switched|i\s+switched|"
+                            r"i\s+have\s+opened|i'?ve\s+opened|has\s+been\s+deleted|"
+                            r"i\s+have\s+deleted|i'?ve\s+deleted)\b",
+                            text,
+                            re.I,
+                        )
+                    )
                 )
             ):
                 nudged = True
