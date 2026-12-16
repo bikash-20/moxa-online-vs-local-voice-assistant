@@ -12,6 +12,7 @@ browser to leak data to an attacker's URL.
 from __future__ import annotations
 
 import json
+import logging
 import os
 import re
 import shutil
@@ -27,6 +28,8 @@ from urllib.parse import quote_plus, urlparse
 
 import httpx
 import psutil
+
+logger = logging.getLogger(__name__)
 
 TOOLS = [
     {
@@ -277,16 +280,24 @@ TOOLS = [
         "function": {
             "name": "youtube_control",
             "description": (
-                "Control YouTube video playback in Chrome (even in the background): "
-                "pause, play, toggle, skip_ad, next, mute, fullscreen, forward, back."
+                "Control video playback across YouTube, Facebook, Instagram, LinkedIn, X/Twitter, "
+                "and any other Chrome tab (even in the background): pause, play, resume, replay, "
+                "toggle, skip_ad, next, mute, unmute, fullscreen, forward, back."
             ),
             "parameters": {
                 "type": "object",
                 "properties": {
                     "action": {
                         "type": "string",
-                        "description": "'pause', 'play', 'toggle', 'skip_ad', 'next', 'mute', 'fullscreen', 'forward', or 'back'",
-                    }
+                        "description": (
+                            "'pause', 'play', 'resume', 'replay', 'toggle', 'skip_ad', 'next', "
+                            "'mute', 'unmute', 'fullscreen', 'forward', or 'back'"
+                        ),
+                    },
+                    "target": {
+                        "type": "string",
+                        "description": "Optional site/tab hint (e.g. 'youtube', 'facebook', 'instagram', 'linkedin', or '' for auto-detect)",
+                    },
                 },
                 "required": ["action"],
             },
@@ -626,6 +637,7 @@ _GENERIC_CHROME_TARGETS: set[str] = {
 }
 
 _LAST_CHROME_TAB_URL: str = ""
+_LAST_MEDIA_TAB_URL: str = ""
 
 
 def _normalize_chrome_hint(target: str) -> str:
@@ -1582,26 +1594,338 @@ def _chrome_click_item(
     return "I couldn't find that link on the current Chrome page."
 
 
-def _youtube_control(action: str) -> str:
-    act = (action or "toggle").strip().lower()
-    js_map = {
-        "pause": "(() => { const v = document.querySelector('video'); if (!v) return 'NO_VIDEO'; v.pause(); return 'Paused YouTube.'; })()",
-        "play": "(() => { const v = document.querySelector('video'); if (!v) return 'NO_VIDEO'; v.play(); return 'Playing YouTube.'; })()",
-        "toggle": "(() => { const v = document.querySelector('video'); if (!v) return 'NO_VIDEO'; if (v.paused) { v.play(); return 'Resumed YouTube.'; } v.pause(); return 'Paused YouTube.'; })()",
-        "skip_ad": "(() => { const b = document.querySelector('.ytp-skip-ad-button, .ytp-ad-skip-button, .ytp-ad-skip-button-modern'); if (b) { b.click(); return 'Skipped the ad.'; } return 'No skippable ad right now.'; })()",
-        "next": "(() => { const b = document.querySelector('.ytp-next-button'); if (b) { b.click(); return 'Skipped to the next video.'; } return 'Next button not found.'; })()",
-        "mute": "(() => { const v = document.querySelector('video'); if (!v) return 'NO_VIDEO'; v.muted = !v.muted; return v.muted ? 'Muted YouTube.' : 'Unmuted YouTube.'; })()",
-        "fullscreen": "(() => { const b = document.querySelector('.ytp-fullscreen-button'); if (b) { b.click(); return 'Toggled fullscreen.'; } return 'Fullscreen button not found.'; })()",
-        "forward": "(() => { const v = document.querySelector('video'); if (!v) return 'NO_VIDEO'; v.currentTime += 10; return 'Skipped forward 10 seconds.'; })()",
-        "back": "(() => { const v = document.querySelector('video'); if (!v) return 'NO_VIDEO'; v.currentTime = Math.max(0, v.currentTime - 10); return 'Rewound 10 seconds.'; })()",
-    }
-    js = js_map.get(act, js_map["toggle"])
-    ok, res = _mac_chrome_run_js(
-        js, target="youtube", activate=(act == "fullscreen")
+_MAC_CHROME_MEDIA_SCAN_APPLESCRIPT = r'''
+on run argv
+  set hintStr to item 1 of argv
+  set lastMediaUrl to item 2 of argv
+  set preferPlaying to (item 3 of argv) is "1"
+  set doActivate to (item 4 of argv) is "1"
+  set jsProbe to item 5 of argv
+  set jsAction to item 6 of argv
+
+  tell application "System Events"
+    if not (exists process "Google Chrome") then return "ERR:NO_CHROME"
+  end tell
+  tell application "Google Chrome"
+    if (count of windows) is 0 then return "ERR:NO_WINDOW"
+
+    -- Collect candidate tabs as {winRef, tabIdx, tabUrl, tabTitle, priority}
+    set w1 to front window
+    set w1Id to id of w1
+    set aIdx to active tab index of w1
+    set bestPlayingWin to missing value
+    set bestPlayingIdx to 0
+    set bestPlayingUrl to ""
+    set bestPlayingTitle to ""
+
+    set bestAnyWin to missing value
+    set bestAnyIdx to 0
+    set bestAnyUrl to ""
+    set bestAnyTitle to ""
+    set bestAnyScore to -1
+
+    repeat with w in windows
+      set isFront to ((id of w) is w1Id)
+      set idx to 0
+      repeat with t in tabs of w
+        set idx to idx + 1
+        set u to URL of t
+        set ttl to title of t
+        if (u starts with "http") and (u does not contain "127.0.0.1:5173/moxa") and (u does not contain "localhost:5173/moxa") and (u does not contain ":5173/ultron") then
+          set okHint to true
+          if hintStr is not "" then
+            if (u does not contain hintStr) and (ttl does not contain hintStr) then
+              set okHint to false
+            end if
+          end if
+          if okHint then
+            try
+              set probeState to (execute t javascript jsProbe) as text
+            on error
+              set probeState to "NONE"
+            end try
+            if probeState is not "NONE" then
+              set sc to 10
+              if isFront and (idx is aIdx) then set sc to sc + 100
+              if (lastMediaUrl is not "") and (u is lastMediaUrl) then set sc to sc + 80
+              if (u contains "/watch") or (u contains "/reel") or (u contains "/shorts") or (u contains "/video") then set sc to sc + 40
+              if probeState is "PLAYING" then
+                set sc to sc + 200
+                if (bestPlayingWin is missing value) or (isFront and (idx is aIdx)) then
+                  set bestPlayingWin to w
+                  set bestPlayingIdx to idx
+                  set bestPlayingUrl to u
+                  set bestPlayingTitle to ttl
+                end if
+              end if
+              if sc > bestAnyScore then
+                set bestAnyScore to sc
+                set bestAnyWin to w
+                set bestAnyIdx to idx
+                set bestAnyUrl to u
+                set bestAnyTitle to ttl
+              end if
+            end if
+          end if
+        end if
+      end repeat
+    end repeat
+
+    set targetWin to missing value
+    set targetIdx to 0
+    set targetUrl to ""
+    set targetTitle to ""
+    if preferPlaying and (bestPlayingWin is not missing value) then
+      set targetWin to bestPlayingWin
+      set targetIdx to bestPlayingIdx
+      set targetUrl to bestPlayingUrl
+      set targetTitle to bestPlayingTitle
+    else if bestAnyWin is not missing value then
+      set targetWin to bestAnyWin
+      set targetIdx to bestAnyIdx
+      set targetUrl to bestAnyUrl
+      set targetTitle to bestAnyTitle
+    end if
+
+    if targetWin is missing value then return "ERR:NO_VIDEO"
+    if doActivate then
+      set active tab index of targetWin to targetIdx
+      set index of targetWin to 1
+      activate
+    end if
+    try
+      set res to execute tab targetIdx of targetWin javascript jsAction
+      return "OK:" & targetUrl & "|||" & targetTitle & "|||" & (res as text)
+    on error errMsg
+      return "ERR:" & errMsg
+    end try
+  end tell
+end run
+'''
+
+
+def _site_label_from_url(url: str) -> str:
+    host = (urlparse(url).hostname or "").lower().removeprefix("www.")
+    for key, label in (
+        ("youtube.com", "YouTube"),
+        ("youtu.be", "YouTube"),
+        ("facebook.com", "Facebook"),
+        ("fb.watch", "Facebook"),
+        ("instagram.com", "Instagram"),
+        ("linkedin.com", "LinkedIn"),
+        ("x.com", "X"),
+        ("twitter.com", "X"),
+        ("tiktok.com", "TikTok"),
+        ("reddit.com", "Reddit"),
+        ("twitch.tv", "Twitch"),
+        ("vimeo.com", "Vimeo"),
+    ):
+        if key in host:
+            return label
+    return host.split(".")[0].capitalize() if host else "the video"
+
+
+def _build_video_probe_js() -> str:
+    return (
+        "(() => { "
+        "const vids = Array.from(document.querySelectorAll('video')); "
+        "if (!vids.length) return 'NONE'; "
+        "const playing = vids.some(v => !v.paused && !v.ended && v.readyState >= 2); "
+        "if (playing) return 'PLAYING'; "
+        "const hasMedia = vids.some(v => v.readyState >= 1 || v.currentSrc || v.src || v.duration > 0); "
+        "return hasMedia ? 'READY' : 'NONE'; })()"
     )
-    if ok and res != "NO_VIDEO":
-        return res
-    return "I couldn't find an active YouTube video playing in Chrome."
+
+
+def _build_universal_video_control_js(action: str, site_label: str = "") -> str:
+    """Smart HTML5 + YouTube/Facebook/Instagram/LinkedIn video controller JS."""
+    cfg = json.dumps({"act": action, "site": site_label})
+    return (
+        f"(() => {{ const cfg = {cfg}; const act = cfg.act; "
+        "const vids = Array.from(document.querySelectorAll('video')); "
+        "if (!vids.length) return 'NO_VIDEO'; "
+        "const visArea = el => { "
+        "  const r = el.getBoundingClientRect(); "
+        "  if (r.width < 40 || r.height < 40) return 0; "
+        "  const vw = Math.max(0, Math.min(r.right, window.innerWidth) - Math.max(r.left, 0)); "
+        "  const vh = Math.max(0, Math.min(r.bottom, window.innerHeight) - Math.max(r.top, 0)); "
+        "  return vw * vh; "
+        "}; "
+        "const cx = window.innerWidth / 2, cy = window.innerHeight / 2; "
+        "const score = (v, preferPlaying) => { "
+        "  const playing = (!v.paused && !v.ended && v.readyState >= 2) ? 1 : 0; "
+        "  const area = visArea(v); "
+        "  const r = v.getBoundingClientRect(); "
+        "  const center = (r.left <= cx && r.right >= cx && r.top <= cy && r.bottom >= cy) ? 1 : 0; "
+        "  const hasSrc = (v.currentSrc || v.src || v.readyState >= 1) ? 1 : 0; "
+        "  const isYT = v.classList.contains('html5-main-video') ? 1 : 0; "
+        "  const isLast = (window.__moxaLastVideo === v) ? 1 : 0; "
+        "  return (preferPlaying ? playing * 1e11 : 0) + isYT * 1e10 + (preferPlaying ? 0 : isLast * 5e9) + hasSrc * 1e9 + center * 5e8 + area; "
+        "}; "
+        "const pickVideo = preferPlaying => vids.slice().sort((a, b) => score(b, preferPlaying) - score(a, preferPlaying))[0]; "
+        "const isYT = location.hostname.includes('youtube.com'); "
+        "const clickIf = sel => { const b = document.querySelector(sel); if (b) { b.click(); return true; } return false; }; "
+        "if (act === 'skip_ad') { "
+        "  if (clickIf('.ytp-skip-ad-button, .ytp-ad-skip-button, .ytp-ad-skip-button-modern')) return 'Skipped the ad.'; "
+        "  return 'No skippable ad right now.'; "
+        "} "
+        "if (act === 'next') { "
+        "  if (clickIf('.ytp-next-button')) return 'Skipped to the next video.'; "
+        "  return 'Next video button not found on this page.'; "
+        "} "
+        "if (act === 'fullscreen') { "
+        "  if (clickIf('.ytp-fullscreen-button')) return 'Toggled fullscreen.'; "
+        "  const v = pickVideo(true); "
+        "  if (v && v.requestFullscreen) { v.requestFullscreen().catch(() => {}); return 'Toggled fullscreen.'; } "
+        "  return 'Fullscreen button not found.'; "
+        "} "
+        "if (act === 'pause') { "
+        "  const playing = vids.filter(v => !v.paused && !v.ended); "
+        "  const v = playing[0] || pickVideo(true); "
+        "  if (!v) return 'NO_VIDEO'; "
+        "  window.__moxaLastVideo = v; "
+        "  if (playing.length) { for (const pv of playing) pv.pause(); } else { v.pause(); } "
+        "  return 'PAUSED'; "
+        "} "
+        "const tryPlay = v => { "
+        "  const p = v.play(); "
+        "  if (p && p.catch) p.catch(() => { "
+        "    if (isYT && clickIf('.ytp-play-button')) return; "
+        "    const b = Array.from(document.querySelectorAll('button, [role=button]')).find(x => /^(play|resume|replay)$/i.test((x.getAttribute('aria-label') || x.title || '').trim())); "
+        "    if (b) b.click(); "
+        "  }); "
+        "}; "
+        "if (act === 'replay') { "
+        "  const v = pickVideo(false); "
+        "  if (!v) return 'NO_VIDEO'; "
+        "  window.__moxaLastVideo = v; "
+        "  v.currentTime = 0; "
+        "  tryPlay(v); "
+        "  return 'REPLAYED'; "
+        "} "
+        "if (act === 'play' || act === 'resume') { "
+        "  const v = pickVideo(false); "
+        "  if (!v) return 'NO_VIDEO'; "
+        "  window.__moxaLastVideo = v; "
+        "  const atEnd = v.ended || (v.duration > 0 && isFinite(v.duration) && v.currentTime >= v.duration - 0.5); "
+        "  if (atEnd) v.currentTime = 0; "
+        "  if (!v.paused && !atEnd && act === 'play') { "
+        "    return 'ALREADY_PLAYING'; "
+        "  } "
+        "  tryPlay(v); "
+        "  return atEnd ? 'REPLAYED' : 'RESUMED'; "
+        "} "
+        "if (act === 'play_again') { "
+        "  const v = pickVideo(false); "
+        "  if (!v) return 'NO_VIDEO'; "
+        "  window.__moxaLastVideo = v; "
+        "  const wasPlaying = !v.paused && !v.ended; "
+        "  const atEnd = v.ended || (v.duration > 0 && isFinite(v.duration) && v.currentTime >= v.duration - 0.5); "
+        "  if (wasPlaying || atEnd) { v.currentTime = 0; } "
+        "  tryPlay(v); "
+        "  return (wasPlaying || atEnd) ? 'REPLAYED' : 'RESUMED'; "
+        "} "
+        "if (act === 'toggle') { "
+        "  const playing = vids.filter(v => !v.paused && !v.ended); "
+        "  if (playing.length) { window.__moxaLastVideo = playing[0]; for (const pv of playing) pv.pause(); return 'PAUSED'; } "
+        "  const v = pickVideo(false); "
+        "  if (!v) return 'NO_VIDEO'; "
+        "  window.__moxaLastVideo = v; "
+        "  if (v.ended) v.currentTime = 0; "
+        "  tryPlay(v); "
+        "  return 'RESUMED'; "
+        "} "
+        "if (act === 'mute') { "
+        "  const v = pickVideo(true); if (!v) return 'NO_VIDEO'; "
+        "  v.muted = true; return 'MUTED'; "
+        "} "
+        "if (act === 'unmute') { "
+        "  const v = pickVideo(true); if (!v) return 'NO_VIDEO'; "
+        "  v.muted = false; return 'UNMUTED'; "
+        "} "
+        "if (act === 'toggle_mute') { "
+        "  const v = pickVideo(true); if (!v) return 'NO_VIDEO'; "
+        "  v.muted = !v.muted; return v.muted ? 'MUTED' : 'UNMUTED'; "
+        "} "
+        "if (act === 'forward') { "
+        "  const v = pickVideo(true); if (!v) return 'NO_VIDEO'; "
+        "  v.currentTime = Math.min(v.duration || v.currentTime + 10, v.currentTime + 10); return 'Skipped forward 10 seconds.'; "
+        "} "
+        "if (act === 'back') { "
+        "  const v = pickVideo(true); if (!v) return 'NO_VIDEO'; "
+        "  v.currentTime = Math.max(0, v.currentTime - 10); return 'Rewound 10 seconds.'; "
+        "} "
+        "return 'NO_VIDEO'; })()"
+    )
+
+
+def _youtube_control(action: str, target: str = "") -> str:
+    """Universal video playback controller across YouTube, Facebook, Instagram, LinkedIn & Chrome."""
+    global _LAST_MEDIA_TAB_URL
+    act = (action or "toggle").strip().lower()
+    if act == "resume":
+        act = "play"
+    hint = _normalize_chrome_hint(target) if target else ""
+    prefer_playing = act in ("pause", "toggle", "mute", "unmute", "toggle_mute", "skip_ad", "forward", "back")
+    do_activate = act in ("fullscreen",)
+
+    if sys.platform == "darwin":
+        probe_js = _build_video_probe_js()
+        action_js = _build_universal_video_control_js(act)
+        try:
+            proc = subprocess.run(
+                [
+                    "osascript",
+                    "-",
+                    hint,
+                    _LAST_MEDIA_TAB_URL,
+                    "1" if prefer_playing else "0",
+                    "1" if do_activate else "0",
+                    probe_js,
+                    action_js,
+                ],
+                input=_MAC_CHROME_MEDIA_SCAN_APPLESCRIPT,
+                capture_output=True,
+                text=True,
+                timeout=8,
+                check=False,
+            )
+            out = (proc.stdout or "").strip()
+            if out.startswith("OK:"):
+                parts = out[3:].split("|||", 2)
+                tab_url = parts[0] if len(parts) > 0 else ""
+                res = parts[2].strip() if len(parts) > 2 else ""
+                if res and res != "NO_VIDEO":
+                    _LAST_MEDIA_TAB_URL = tab_url
+                    _remember_chrome_url(tab_url)
+                    site = _site_label_from_url(tab_url)
+                    if res == "PAUSED":
+                        return f"Paused {site}."
+                    if res == "RESUMED":
+                        return f"Playing {site}."
+                    if res == "ALREADY_PLAYING":
+                        return f"{site} is already playing."
+                    if res == "REPLAYED":
+                        return f"Replaying {site} from the start."
+                    if res == "MUTED":
+                        return f"Muted {site}."
+                    if res == "UNMUTED":
+                        return f"Unmuted {site}."
+                    return res
+        except Exception as exc:
+            logger.debug("Chrome media scan failed: %s", exc)
+
+        # Fallback: Spotify / Apple Music if no Chrome video was found
+        if not hint and act in ("pause", "play", "play_again", "toggle", "next"):
+            from moxa_persona.server import assistant_tools
+
+            mac_act = "next" if act == "next" else "play_pause"
+            fallback = assistant_tools._mac_media_control(mac_act)
+            if "Done:" in fallback:
+                return fallback
+
+    where = f" on {target}" if target else ""
+    return f"I couldn't find an active video{where} in Chrome."
 
 
 def _chrome_read_tab(target: str = "") -> dict[str, Any]:
@@ -1853,7 +2177,10 @@ def run(name: str, args: dict[str, Any], said: str) -> Any:
         )
 
     if name == "youtube_control":
-        return _youtube_control(str(args.get("action") or "toggle"))
+        return _youtube_control(
+            str(args.get("action") or "toggle"),
+            target=str(args.get("target") or ""),
+        )
 
     if name == "chrome_read_tab":
         data = _chrome_read_tab(str(args.get("target") or ""))

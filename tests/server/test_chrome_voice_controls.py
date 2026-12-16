@@ -117,6 +117,58 @@ from moxa_persona.server import moxa_brain, pc_control
         ("what are you watching on my screen", "read_screen", {}),
         ("what do you see on my screen", "read_screen", {}),
         ("go back to moxa ui", "focus_moxa_ui", {}),
+        ("pause", "youtube_control", {"action": "pause", "target": ""}),
+        ("pause it", "youtube_control", {"action": "pause", "target": ""}),
+        ("pause the video", "youtube_control", {"action": "pause", "target": ""}),
+        (
+            "pause facebook",
+            "youtube_control",
+            {"action": "pause", "target": "facebook"},
+        ),
+        (
+            "pause the instagram reel",
+            "youtube_control",
+            {"action": "pause", "target": "instagram"},
+        ),
+        (
+            "pause the linkedin video",
+            "youtube_control",
+            {"action": "pause", "target": "linkedin"},
+        ),
+        ("resume", "youtube_control", {"action": "play", "target": ""}),
+        ("play it", "youtube_control", {"action": "play", "target": ""}),
+        ("play again", "youtube_control", {"action": "play_again", "target": ""}),
+        (
+            "play the same video",
+            "youtube_control",
+            {"action": "play_again", "target": ""},
+        ),
+        (
+            "play the video again",
+            "youtube_control",
+            {"action": "play_again", "target": ""},
+        ),
+        ("replay the video", "youtube_control", {"action": "replay", "target": ""}),
+        (
+            "restart the youtube video",
+            "youtube_control",
+            {"action": "replay", "target": "youtube"},
+        ),
+        ("unmute the video", "youtube_control", {"action": "unmute", "target": ""}),
+        ("mute the video", "youtube_control", {"action": "mute", "target": ""}),
+        ("Hosta video.", "youtube_control", {"action": "pause", "target": ""}),
+        ("Posit.", "youtube_control", {"action": "pause", "target": ""}),
+        (
+            "I told you, post the video.",
+            "youtube_control",
+            {"action": "pause", "target": ""},
+        ),
+        (
+            "You didn't pause, please pause it.",
+            "youtube_control",
+            {"action": "pause", "target": ""},
+        ),
+        ("pause the song", "media_control", {"action": "play_pause"}),
     ],
 )
 def test_instant_chrome_and_scroll_routing(monkeypatch, phrase, want_tool, want_subset):
@@ -183,3 +235,19 @@ def test_universal_scroll_js_is_valid_javascript():
             check=False,
         )
         assert proc.returncode == 0, proc.stderr
+    for act in ("pause", "play", "play_again", "replay", "toggle", "mute", "unmute"):
+        js = pc_control._build_universal_video_control_js(act)
+        proc = subprocess.run(
+            [node, "-e", f"new Function({json.dumps(js)})"],
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        assert proc.returncode == 0, proc.stderr
+    proc = subprocess.run(
+        [node, "-e", f"new Function({json.dumps(pc_control._build_video_probe_js())})"],
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert proc.returncode == 0, proc.stderr

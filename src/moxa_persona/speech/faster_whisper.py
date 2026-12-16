@@ -136,9 +136,10 @@ class FasterWhisperBackend(SpeechBackend):
                     "no_speech_threshold": 0.65,
                     "log_prob_threshold": -1.0,
                     "initial_prompt": (
-                        "Moxa, VS Code, Chrome, YouTube, Facebook, LinkedIn, "
-                        "Instagram, Google Classroom, Gmail, binary_search.cpp, "
-                        "main.py, QuickSort.java."
+                        "Moxa, pause the video, pause it, resume, play again, replay, "
+                        "VS Code, Chrome, YouTube, Facebook, LinkedIn, Instagram, "
+                        "Google Classroom, Gmail, binary_search.cpp, main.py, "
+                        "QuickSort.java."
                     ),
                 }
                 if language:

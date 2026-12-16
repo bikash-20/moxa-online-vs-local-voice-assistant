@@ -767,6 +767,7 @@ _LOCAL_TOOL_NAMES: frozenset[str] = frozenset(
         "scroll_screen",
         "chrome_click_item",
         "youtube_play",
+        "youtube_control",
         "read_screen",
         "vscode_open",
         "vscode_create_folder",
@@ -1907,7 +1908,10 @@ _INSTANT: list[tuple[re.Pattern[str], Any]] = [
         lambda m: ("media_control", {"action": "mute"}),
     ),
     (
-        re.compile(r"(pause|play|resume)( the)?( music| song| media)?", re.I),
+        re.compile(
+            r"(pause|play|resume)\s+(?:the\s+)?(?:music|song|track|spotify|apple\s+music)",
+            re.I,
+        ),
         lambda m: ("media_control", {"action": "play_pause"}),
     ),
     (
@@ -2017,14 +2021,50 @@ _INSTANT: list[tuple[re.Pattern[str], Any]] = [
         lambda m: ("youtube_control", {"action": "skip_ad"}),
     ),
     (
-        re.compile(r"(pause|play|resume|mute|unmute)\s+(?:the\s+)?(?:youtube\s+)?video|(pause|play|resume|mute|unmute)\s+youtube", re.I),
+        re.compile(
+            r"(?:replay|restart|start\s+over)(?:\s+(?:the|this|that|same|current))?"
+            r"(?:\s+(youtube|yt|facebook|fb|instagram|insta|ig|linkedin|twitter|x|tiktok))?"
+            r"(?:\s+(?:video|reel|reels|short|shorts|clip|it))?"
+            r"|play\s+(?:(?:the|this|that)\s+)?(?:same\s+)?(?:video|reel|short|it)?\s*from\s+(?:the\s+)?(?:beginning|start)",
+            re.I,
+        ),
+        lambda m: (
+            "youtube_control",
+            {"action": "replay", "target": (m.group(1) or "").strip()},
+        ),
+    ),
+    (
+        re.compile(
+            r"(?:play|watch|start)\s+(?:(?:it|(?:the|this|that)\s+(?:same\s+)?(?:video|reel|reels|short|shorts|clip))\s+)?again"
+            r"|(?:play|watch)\s+(?:the|this|that)\s+same\s+(?:video|reel|reels|short|shorts|clip)(?:\s+again)?",
+            re.I,
+        ),
+        lambda m: ("youtube_control", {"action": "play_again", "target": ""}),
+    ),
+    (
+        re.compile(
+            r"(pause|stop|play|resume|unpause|continue|mute|unmute)"
+            r"(?:\s+(?:the|this|that|my|current))?"
+            r"(?:\s+(youtube|yt|facebook|fb|instagram|insta|ig|linkedin|twitter|x|tiktok))?"
+            r"\s+(?:video|reel|reels|short|shorts|clip|stream|playback|it)"
+            r"|(pause|play|resume|unpause|continue|mute|unmute)\s+(?:the\s+)?"
+            r"(youtube|yt|facebook|fb|instagram|insta|ig|linkedin|twitter|x|tiktok)"
+            r"|(pause|play|resume|unpause|continue)(?:\s+(?:the\s+)?media)?",
+            re.I,
+        ),
         lambda m: (
             "youtube_control",
             {
                 "action": {
+                    "stop": "pause",
                     "resume": "play",
-                    "unmute": "mute",
-                }.get((m.group(1) or m.group(2) or "toggle").lower(), (m.group(1) or m.group(2) or "toggle").lower())
+                    "unpause": "play",
+                    "continue": "play",
+                }.get(
+                    (m.group(1) or m.group(3) or m.group(5) or "toggle").lower(),
+                    (m.group(1) or m.group(3) or m.group(5) or "toggle").lower(),
+                ),
+                "target": (m.group(2) or m.group(4) or "").strip(),
             },
         ),
     ),
@@ -2508,11 +2548,19 @@ _FOCUS_MOXA_RE = re.compile(
 )
 
 
+_TRAILING_PLAYBACK_RE = re.compile(
+    r"\b(?:please\s+)?(pause|stop|resume|unpause|replay|restart|play)\s+"
+    r"(?:(?:the|this|that)\s+)?(?:same\s+)?(it|video|reel|reels|short|shorts|again|it\s+again)\W*$",
+    re.I,
+)
+
+
 def _instant(conv: str, said: str) -> str | None:
-    if _FOCUS_MOXA_RE.match(said.strip()):
+    said = _fix_heard(said.strip())
+    if _FOCUS_MOXA_RE.match(said):
         result = _run_tool(conv, "focus_moxa_ui", {}, said)
         return _FINAL.pop(conv, result)
-    text = _FILLER.sub("", said.strip())
+    text = _FILLER.sub("", said)
     for pat, act in _INSTANT:
         m = pat.fullmatch(text)
         if not m:
@@ -2552,6 +2600,29 @@ def _instant(conv: str, said: str) -> str | None:
         if conv in _DRAFTS:
             return _announce(_DRAFTS[conv])
         return _FINAL.pop(conv, result)  # read_screen's private answer
+    # Conversational trailing playback commands like "You didn't pause, please pause it."
+    if len(text.split()) <= 14:
+        tm = _TRAILING_PLAYBACK_RE.search(text)
+        if tm and not re.search(
+            r"\b(search|create|write|delete|email|mail|music|song|track|spotify)\b",
+            text,
+            re.I,
+        ):
+            verb = tm.group(1).lower()
+            obj = tm.group(2).lower()
+            act = (
+                "replay"
+                if verb in ("replay", "restart")
+                else "play_again"
+                if (verb == "play" and "again" in obj)
+                else "pause"
+                if verb in ("pause", "stop")
+                else "play"
+            )
+            result = _run_tool(
+                conv, "youtube_control", {"action": act, "target": ""}, said
+            )
+            return _FINAL.pop(conv, result)
     return None
 
 
@@ -2568,6 +2639,28 @@ _HEARD_FIXES = [
     (
         re.compile(r"\b(?:sentinal|centinel|centennial|sentinel's)\b(?=\s+mode)", re.I),
         "sentinel",
+    ),
+    (
+        re.compile(
+            r"\b(?:hosta|paws|boss|pass)\s+(?:the\s+|this\s+)?(video|reel|reels|short|shorts|youtube|facebook|instagram|linkedin)\b",
+            re.I,
+        ),
+        r"pause the \1",
+    ),
+    (
+        re.compile(
+            r"\bpost\s+(?:the|this)\s+(video|reel|reels|short|shorts)\b",
+            re.I,
+        ),
+        r"pause the \1",
+    ),
+    (
+        re.compile(r"^\s*(?:posit|paws\s+it|post\s+it|pass\s+it)\s*[.!?]*$", re.I),
+        "pause it",
+    ),
+    (
+        re.compile(r"\b(?:posit|paws\s+it)\b", re.I),
+        "pause it",
     ),
 ]
 
