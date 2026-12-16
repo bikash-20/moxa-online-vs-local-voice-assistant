@@ -780,6 +780,16 @@ _LOCAL_TOOL_NAMES: frozenset[str] = frozenset(
 _THINKING_MODEL_RE = re.compile(
     r"(qwen3|deepseek-r1|nemotron|qwq|gpt-oss|cogito|openthinker|r1)", re.I
 )
+_LOCAL_TOOL_INTENT_RE = re.compile(
+    r"\b(open|launch|close|quit|create|make|new|delete|remove|write|edit|update|modify|"
+    r"code|program|script|run|compile|scroll|click|search|google|find|fetch|check|show|list|"
+    r"send|draft|compose|reply|e-?mail|gmail|inbox|classroom|assignment|teacher|calendar|"
+    r"schedule|meeting|event|remind\w*|remember|forget|recall|weather|temperature|forecast|"
+    r"news|headline|screen|tab|chrome|youtube|facebook|linkedin|instagram|vs\s*code|folder|"
+    r"directory|file|cpp|python|java|volume|brightness|mute|lock|sleep|restart|play|pause|"
+    r"skip|clipboard|battery|cpu|ram|disk|memory|storage|brief)\b",
+    re.I,
+)
 
 
 def _local_tools_enabled() -> bool:
@@ -789,6 +799,23 @@ def _local_tools_enabled() -> bool:
         "no",
         "off",
     )
+
+
+def _should_attach_local_tools(messages: list[dict[str, Any]], requested: bool) -> bool:
+    """Attach local tool schemas only when the turn looks action/data-oriented (or mid-tool-loop).
+
+    Skips sending ~2.8k tokens of JSON tool schemas on pure Q&A / chat turns so local
+    models like nemotron-3.5-bolt:e4b respond at ~0.3s TTFT instead of ~9s.
+    """
+    if not requested or not _local_tools_enabled():
+        return False
+    if any(m.get("role") == "tool" for m in messages):
+        return True
+    last_user = next(
+        (str(m.get("content") or "") for m in reversed(messages) if m.get("role") == "user"),
+        "",
+    )
+    return bool(_LOCAL_TOOL_INTENT_RE.search(last_user))
 
 
 def _local_tools() -> list[dict[str, Any]]:
@@ -875,7 +902,7 @@ def _clean_local_text(text: str) -> str:
 def _local(
     messages: list[dict[str, Any]], *, tools: bool = False
 ) -> dict[str, Any]:
-    want_tools = bool(tools and _local_tools_enabled())
+    want_tools = _should_attach_local_tools(messages, tools)
     clean_msgs = _merge_system_messages(
         messages, local_only=True, keep_tool_history=want_tools
     )
@@ -906,7 +933,7 @@ def _local(
 
 def _local_stream(messages: list[dict[str, Any]], *, use_tools: bool = True):
     """Stream tokens (and native tool calls when supported) from local Ollama cleanly."""
-    want_tools = bool(use_tools and _local_tools_enabled())
+    want_tools = _should_attach_local_tools(messages, use_tools)
     clean_msgs = _merge_system_messages(
         messages, local_only=True, keep_tool_history=want_tools
     )
