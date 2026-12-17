@@ -1148,8 +1148,16 @@ export function MoxaPage() {
     if (!blob || blob.size < 2000) return resume();
     try {
       const langCode = (settingsRef.current.lang || 'en-US').split('-')[0];
-      const { text } = await transcribeAudio(blob, 'utterance.webm', langCode);
-      await handleHeard(text || '');
+      const res = await transcribeAudio(blob, 'utterance.webm', langCode);
+      if (res.ignored && !res.text) {
+        const sc = typeof res.score === 'number' ? ` (score ${res.score.toFixed(2)})` : '';
+        say({
+          role: 'system',
+          text: `Ignored speech: voice didn't match your Voice ID${sc}. Re-record or turn off Voice ID in Settings.`,
+        });
+        return resume();
+      }
+      await handleHeard(res.text || '');
     } catch (e) {
       orbBeat('errorAt');
       say({ role: 'system', text: `Didn't catch that: ${(e as Error).message}` });
@@ -1889,6 +1897,22 @@ export function MoxaPage() {
               <legend>Your voice</legend>
               <button className="jv-reset" onClick={() => (setShowSettings(false), setTour(VOICE))}>
                 Record my voice
+              </button>
+              <button
+                className="jv-reset"
+                onClick={() => {
+                  void fetch('/v1/moxa/voice', { method: 'DELETE', headers: authHeaders() })
+                    .catch(() => undefined)
+                    .then(() => {
+                      setShowSettings(false);
+                      say({
+                        role: 'system',
+                        text: 'Voice ID turned off — Moxa will now answer any voice.',
+                      });
+                    });
+                }}
+              >
+                Turn off Voice ID (answer any voice)
               </button>
               <button
                 className="jv-reset"

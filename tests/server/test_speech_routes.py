@@ -104,6 +104,72 @@ def test_transcribe_no_file(client):
     assert response.status_code == 400 or response.status_code == 422
 
 
+def test_voice_id_trims_silence_avoids_warnings_and_fails_open_on_nan(monkeypatch):
+    import warnings
+
+    import numpy as np
+
+    from moxa_persona import moxa
+
+    rng = np.random.default_rng(123)
+    # 8s quiet room noise + 1.5s speech burst + 1.2s trailing silence
+    lead = (rng.standard_normal(16000 * 8) * 0.004).astype(np.float32)
+    burst = (np.sin(np.linspace(0, 400 * np.pi, int(16000 * 1.5))) * 0.35).astype(
+        np.float32
+    )
+    trail = (rng.standard_normal(int(16000 * 1.2)) * 0.004).astype(np.float32)
+    padded = np.concatenate([lead, burst, trail])
+
+    trimmed = moxa._trim_active_speech(padded)
+    # Leading/trailing idle buffer must be removed while keeping speech + padding
+    assert len(trimmed) < int(16000 * 3.0)
+    assert len(trimmed) >= int(16000 * 1.4)
+
+    with warnings.catch_warnings(record=True) as caught:
+        warnings.simplefilter("always", RuntimeWarning)
+        fb = moxa.fbank(padded)
+        fb_zero = moxa.fbank(np.zeros(16000, dtype=np.float32))
+    assert not caught, [str(w.message) for w in caught]
+    assert np.isfinite(fb).all() and np.isfinite(fb_zero).all()
+
+    # Non-finite score fails open so a broken embedding never makes Moxa deaf
+    monkeypatch.setattr(moxa, "score", lambda _a: float("nan"))
+    ok_nan, sc_nan = moxa.check_owner(burst)
+    assert ok_nan is True and sc_nan is None
+    monkeypatch.setattr(moxa, "score", lambda _a: 0.12)
+    ok_low, sc_low = moxa.check_owner(burst)
+    assert ok_low is False and sc_low == pytest.approx(0.12)
+    monkeypatch.setattr(moxa, "score", lambda _a: 0.35)
+    ok_hi, sc_hi = moxa.check_owner(burst)
+    assert ok_hi is True and sc_hi == pytest.approx(0.35)
+
+
+def test_transcribe_voice_id_rejection_includes_score_and_threshold(
+    client, monkeypatch
+):
+    import numpy as np
+
+    from moxa_persona import moxa
+
+    monkeypatch.setattr(moxa, "active", lambda: True)
+    monkeypatch.setattr(moxa, "check_owner", lambda _clip: (False, 0.14))
+    monkeypatch.setattr(
+        "faster_whisper.audio.decode_audio",
+        lambda _buf: np.zeros(16000, dtype=np.float32),
+    )
+
+    response = client.post(
+        "/v1/speech/transcribe",
+        files={"file": ("test.wav", b"fake audio data", "audio/wav")},
+    )
+    assert response.status_code == 200
+    data = response.json()
+    assert data["text"] == ""
+    assert data["ignored"] == "not the owner's voice"
+    assert data["score"] == pytest.approx(0.14)
+    assert data["threshold"] == moxa.THRESHOLD
+
+
 def test_health_endpoint(client):
     response = client.get("/v1/speech/health")
     assert response.status_code == 200
@@ -314,7 +380,7 @@ def test_tts_health_retries_after_unavailable(mock_tts_backend):
 async def test_concurrent_tts_health_requests_share_resolution(mock_tts_backend):
     app = _unresolved_tts_app()
 
-    def discover(_preferred):
+    def discover(_preferred, **_kw):
         time.sleep(0.05)
         return mock_tts_backend
 
@@ -329,7 +395,8 @@ async def test_concurrent_tts_health_requests_share_resolution(mock_tts_backend)
             )
 
     assert all(response.json()["available"] is True for response in responses)
-    mock_discover.assert_called_once_with("kokoro")
+    assert mock_discover.call_count == 1
+    assert mock_discover.call_args.args == ("kokoro",)
 
 
 @pytest.mark.asyncio
@@ -337,13 +404,15 @@ async def test_concurrent_unavailable_probes_share_attempt_then_retry(mock_tts_b
     app = _unresolved_tts_app()
     attempts = 0
 
-    def discover(_preferred):
+    def discover(_preferred, **_kw):
         nonlocal attempts
         attempts += 1
         time.sleep(0.05)
         return None if attempts == 1 else mock_tts_backend
 
-    with patch("moxa_persona.speech._tts_discovery.get_tts_backend", side_effect=discover):
+    with patch(
+        "moxa_persona.speech._tts_discovery.get_tts_backend", side_effect=discover
+    ):
         async with AsyncClient(
             transport=ASGITransport(app=app), base_url="http://testserver"
         ) as client:

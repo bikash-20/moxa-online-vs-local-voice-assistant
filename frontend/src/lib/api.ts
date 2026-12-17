@@ -354,6 +354,9 @@ export interface TranscriptionResult {
   language: string | null;
   confidence: number | null;
   duration_seconds: number;
+  ignored?: string;
+  score?: number | null;
+  threshold?: number;
 }
 
 export interface SpeechHealth {

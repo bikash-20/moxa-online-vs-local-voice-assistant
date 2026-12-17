@@ -25,8 +25,11 @@ DIR = get_config_dir() / "voiceid"
 MODEL = DIR / "voxceleb_resnet34_LM.onnx"
 PRINT = DIR / "owner.npy"
 # Owner scored 0.36-0.54 live (enrolled in the window, heard by the desktop mic);
-# other voices ~0.1. ponytail: one global threshold; tune with ULTRON_VOICE_ID.
-THRESHOLD = float(os.environ.get("ULTRON_VOICE_ID", "0.3"))
+# softer late-night speech can dip into 0.24-0.30, while other voices score ~0.08-0.16.
+# Override with MOXA_VOICE_ID or ULTRON_VOICE_ID.
+THRESHOLD = float(
+    os.environ.get("MOXA_VOICE_ID", os.environ.get("ULTRON_VOICE_ID", "0.22"))
+)
 MIN_SECONDS = 0.8  # shorter clips ("yes", "stop") can't be judged: let them through
 SR = 16000
 # Read-aloud lines for learning a voice, like phone assistants use.
@@ -52,17 +55,59 @@ def _mel_bank() -> np.ndarray:
     return np.maximum(0.0, np.minimum(up, down))  # (80, 256)
 
 
+def _trim_active_speech(audio: np.ndarray) -> np.ndarray:
+    """Strip leading/trailing room noise and long pauses before computing embeddings.
+
+    The HUD MediaRecorder can buffer up to 12 s of idle room noise before speech starts;
+    feeding all of those silent frames into WeSpeaker dilutes the speaker embedding by
+    ~0.20 cosine similarity and causes false owner rejections.
+    """
+    if len(audio) < 400:
+        return audio
+    hop, win = 160, 400
+    n = 1 + (len(audio) - win) // hop
+    if n <= 1:
+        return audio
+    frames = audio[np.arange(win)[None, :] + hop * np.arange(n)[:, None]]
+    rms = np.sqrt(np.mean(frames.astype(np.float64) ** 2, axis=1))
+    peak = float(np.max(rms))
+    if not np.isfinite(peak) or peak <= 1e-6:
+        return audio
+    floor = float(np.percentile(rms, 20))
+    thresh = max(peak * 0.12, floor * 2.5, 1e-4)
+    active = np.where(rms >= thresh)[0]
+    if len(active) == 0:
+        return audio
+    pad = 15  # 150 ms context around active speech frames
+    keep = np.zeros(n, dtype=bool)
+    for idx in active:
+        keep[max(0, idx - pad) : min(n, idx + pad + 1)] = True
+    sample_keep = np.zeros(len(audio), dtype=bool)
+    for idx in np.where(keep)[0]:
+        sample_keep[idx * hop : min(len(audio), idx * hop + win)] = True
+    trimmed = audio[sample_keep]
+    return trimmed if len(trimmed) >= int(0.4 * SR) else audio
+
+
 def fbank(audio: np.ndarray) -> np.ndarray:
     """(frames, 80) log-mel features, mean-normalized, like Kaldi/WeSpeaker."""
-    x = audio.astype(np.float64) * 32768.0
+    speech = _trim_active_speech(np.nan_to_num(np.asarray(audio, dtype=np.float32)))
+    x = speech.astype(np.float64) * 32768.0
     n = 1 + (len(x) - 400) // 160
+    if n < 1:
+        x = np.pad(x, (0, max(0, 400 - len(x))))
+        n = 1
     frames = x[np.arange(400)[None, :] + 160 * np.arange(n)[:, None]]
     frames -= frames.mean(axis=1, keepdims=True)
     frames[:, 1:] -= 0.97 * frames[:, :-1].copy()
     frames[:, 0] *= 0.03
     window = (0.5 - 0.5 * np.cos(2 * np.pi * np.arange(400) / 399)) ** 0.85
     power = np.abs(np.fft.rfft(frames * window, 512)) ** 2
-    feats = np.log(np.maximum(power[:, :256] @ _mel_bank().T, 1.19e-7))
+    # Apple Accelerate BLAS emits spurious FPU matmul warnings on sparse mel matrices.
+    with np.errstate(divide="ignore", over="ignore", invalid="ignore"):
+        mel_energies = power[:, :256] @ _mel_bank().T
+    mel_energies = np.nan_to_num(mel_energies, nan=0.0, posinf=1e18, neginf=0.0)
+    feats = np.log(np.maximum(mel_energies, 1.19e-7))
     return (feats - feats.mean(axis=0)).astype(np.float32)
 
 
@@ -108,7 +153,10 @@ def _session():
 def embed(audio: np.ndarray) -> np.ndarray:
     """Unit-length 256-number voiceprint of one clip (16 kHz float audio)."""
     out = _session().run(None, {"feats": fbank(audio)[None]})[0][0]
-    return out / np.linalg.norm(out)
+    norm = float(np.linalg.norm(out))
+    if not np.isfinite(norm) or norm <= 0.0:
+        raise ValueError("Voice embedding norm is zero or non-finite")
+    return out / norm
 
 
 def enroll(clips: list[np.ndarray]) -> None:
@@ -140,16 +188,29 @@ def score(audio: np.ndarray) -> float | None:
     """Similarity to the owner (about -1..1), or None when it can't be judged."""
     if not active() or len(audio) < MIN_SECONDS * SR:
         return None
-    return float(embed(audio) @ _owner())
+    val = float(embed(audio) @ _owner())
+    return val if np.isfinite(val) else None
+
+
+def check_owner(audio: np.ndarray) -> tuple[bool, float | None]:
+    """Return (allowed, score); fails open on model errors or non-finite scores."""
+    try:
+        s = score(audio)
+    except Exception as exc:  # a broken model must never make Moxa deaf
+        log.warning("Voice ID failed: %s", exc)
+        return True, None
+    if s is None or not np.isfinite(s):
+        return True, None
+    if s < THRESHOLD:
+        log.warning(
+            "Voice ID rejected clip: score %.2f < threshold %.2f", s, THRESHOLD
+        )
+        return False, s
+    log.info("Voice ID accepted clip: score %.2f >= threshold %.2f", s, THRESHOLD)
+    return True, s
 
 
 def is_owner(audio: np.ndarray) -> bool:
     """True unless voice ID is on and this clearly isn't the owner speaking."""
-    try:
-        s = score(audio)
-    except Exception as exc:  # a broken model must never make Ultron deaf
-        log.warning("Voice ID failed: %s", exc)
-        return True
-    if s is not None:
-        log.info("Voice ID score %.2f (threshold %.2f)", s, THRESHOLD)
-    return s is None or s >= THRESHOLD
+    ok, _s = check_owner(audio)
+    return ok

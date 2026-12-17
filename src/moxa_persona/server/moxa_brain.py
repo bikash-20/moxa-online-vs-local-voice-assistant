@@ -4627,13 +4627,8 @@ async def ultron_voice_check(request: Request, rate: int = 16000) -> dict[str, A
     clip = np.interp(  # resample to 16 kHz
         np.arange(0, len(pcm), rate / moxa.SR), np.arange(len(pcm)), pcm / 32768
     ).astype(np.float32)
-    try:
-        score = await asyncio.to_thread(moxa.score, clip)
-    except Exception:  # a broken model must never make Moxa deaf
-        logger.warning("Voice check failed", exc_info=True)
-        score = None
-    owner = score is None or score >= moxa.THRESHOLD
-    return {"owner": owner, "score": score}
+    owner, score = await asyncio.to_thread(moxa.check_owner, clip)
+    return {"owner": owner, "score": score, "threshold": moxa.THRESHOLD}
 
 
 @ultron_router.delete("/v1/moxa/voice")

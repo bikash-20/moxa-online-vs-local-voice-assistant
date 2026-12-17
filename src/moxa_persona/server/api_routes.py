@@ -1012,8 +1012,14 @@ async def transcribe_speech(request: Request):
         from faster_whisper.audio import decode_audio
 
         clip = await asyncio.to_thread(decode_audio, io.BytesIO(audio_bytes))
-        if not await asyncio.to_thread(moxa.is_owner, clip):
-            return {"text": "", "ignored": "not the owner's voice"}
+        ok, vscore = await asyncio.to_thread(moxa.check_owner, clip)
+        if not ok:
+            return {
+                "text": "",
+                "ignored": "not the owner's voice",
+                "score": round(vscore, 3) if vscore is not None else None,
+                "threshold": moxa.THRESHOLD,
+            }
 
     # Detect format from filename
     filename = getattr(audio_file, "filename", "audio.wav")
