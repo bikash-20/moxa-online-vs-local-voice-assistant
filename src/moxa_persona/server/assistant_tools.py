@@ -418,44 +418,58 @@ def calendar_events(day: str | None = "today", days: int = 1) -> list[dict[str, 
 def read_screen(question: str) -> str:
     from PIL import Image, ImageGrab
 
+    tmp: Path | None = None
     if sys.platform == "darwin":
-        tmp = Path(tempfile.mkstemp(suffix=".jpg")[1])
-        try:
-            subprocess.run(["screencapture", "-x", "-t", "jpg", str(tmp)], check=True)
-            img = Image.open(tmp).copy()
-        finally:
-            tmp.unlink(missing_ok=True)
+        fd, fname = tempfile.mkstemp(suffix=".jpg")
+        os.close(fd)
+        tmp = Path(fname)
+        subprocess.run(["screencapture", "-x", "-t", "jpg", str(tmp)], check=True)
+        img = Image.open(tmp).copy()
     else:
         img = ImageGrab.grab()
-    # ponytail: 896 px reads ~5 s warm on a GTX 1650 (1280 px: ~9 s); first use adds model load time.
-    img.thumbnail((896, 896))
-    buf = io.BytesIO()
-    img.convert("RGB").save(buf, "JPEG", quality=70)
-    payload: dict[str, Any] = {
-        "model": VISION_MODEL,
-        "stream": False,
-        "keep_alive": VISION_KEEP,
-        "options": {
-            "num_ctx": 8192,
-            "num_gpu": int(os.environ.get("ULTRON_NUM_GPU", "999")),
-        },
-        "messages": [
-            {
-                "role": "user",
-                "content": (question or "Describe what is on this screen.")
-                + " Answer briefly in plain English.",
-                "images": [base64.b64encode(buf.getvalue()).decode()],
-            }
-        ],
-    }
-    if re.search(r"(qwen3|deepseek-r1|nemotron|qwq|gpt-oss)", VISION_MODEL, re.I):
-        payload["think"] = False
-    r = httpx.post(f"{LOCAL_URL}/api/chat", timeout=180, json=payload)
-    if r.status_code == 400 and "think" in payload:
-        payload.pop("think", None)
-        r = httpx.post(f"{LOCAL_URL}/api/chat", timeout=180, json=payload)
-    r.raise_for_status()
-    return (r.json().get("message", {}).get("content") or "").strip()
+    try:
+        # ponytail: 896 px reads ~5 s warm on a GTX 1650 (1280 px: ~9 s); first use adds model load time.
+        img.thumbnail((896, 896))
+        buf = io.BytesIO()
+        img.convert("RGB").save(buf, "JPEG", quality=70)
+        payload: dict[str, Any] = {
+            "model": VISION_MODEL,
+            "stream": False,
+            "keep_alive": VISION_KEEP,
+            "options": {
+                "num_ctx": 8192,
+                "num_gpu": int(os.environ.get("ULTRON_NUM_GPU", "999")),
+            },
+            "messages": [
+                {
+                    "role": "user",
+                    "content": (question or "Describe what is on this screen.")
+                    + " Answer briefly in plain English.",
+                    "images": [base64.b64encode(buf.getvalue()).decode()],
+                }
+            ],
+        }
+        if re.search(r"(qwen3|deepseek-r1|nemotron|qwq|gpt-oss)", VISION_MODEL, re.I):
+            payload["think"] = False
+        try:
+            r = httpx.post(f"{LOCAL_URL}/api/chat", timeout=180, json=payload)
+            if r.status_code == 400 and "think" in payload:
+                payload.pop("think", None)
+                r = httpx.post(f"{LOCAL_URL}/api/chat", timeout=180, json=payload)
+            r.raise_for_status()
+            return (r.json().get("message", {}).get("content") or "").strip()
+        except Exception:
+            # Offline Apple Silicon fallback: native Vision OCR (0 extra LLM RAM, ~200 ms)
+            if sys.platform == "darwin" and tmp is not None and tmp.is_file():
+                from moxa_persona.server import macos_power
+
+                ocr_txt = macos_power.ocr_image_file(tmp)
+                if ocr_txt:
+                    return f"On-screen text (local Apple Vision OCR): {ocr_txt[:1800]}"
+            raise
+    finally:
+        if tmp is not None:
+            tmp.unlink(missing_ok=True)
 
 
 # -- media / input -------------------------------------------------------------------

@@ -462,9 +462,12 @@ def _start_menu_shortcuts() -> dict[str, Path]:
             Path("/System/Applications"),
             Path.home() / "Applications",
         ):
-            if root.exists():
-                for app in root.glob("*.app"):
-                    found.setdefault(app.stem.lower(), app)
+            try:
+                if root.exists():
+                    for app in root.glob("*.app"):
+                        found.setdefault(app.stem.lower(), app)
+            except OSError:
+                continue
         return found
     roots = [
         Path(os.environ.get("ProgramData", r"C:\ProgramData"))

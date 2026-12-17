@@ -79,14 +79,16 @@ _YES = re.compile(
     r"(?:yes|yeah|yep|yup|ok(?:ay)?|sure|alright|all\s+right|of\s+course|definitely|absolutely|confirm(?:ed)?|haan?|ha|ji)"
     r"(?:[\s,!.;-]+(?:please|sir|moxa|moksha|and|go\s+ahead(?:\s+and)?|do\s+it|confirm(?:ed)?|"
     r"send(?:\s+(?:it|that|the\s+e-?mail|the\s+mail|the\s+message))?(?:\s+now)?|"
-    r"(?:commit|push|organize|empty|run)(?:\s+(?:it|that|them|(?:the\s+|my\s+)?(?:trash|shortcut)))?(?:\s+now)?|"
+    r"(?:commit|push|organize|empty|run|kill|terminate)(?:\s+(?:it|that|them|(?:the\s+|my\s+)?(?:trash|shortcut|process)))?(?:\s+now)?|"
+    r"(?:free\s+port\s+\d{1,5})(?:\s+now)?|"
     r"(?:turn\s+(?:(?:it|(?:my\s+)?wi-?fi)\s+off|off\s+(?:my\s+)?wi-?fi))(?:\s+now)?|"
     r"(?:delete|remove|trash)(?:\s+(?:it|that|them|(?:the\s+|this\s+|my\s+)?[A-Za-z0-9._-]{1,40}(?:\s+[A-Za-z0-9._-]{1,30}){0,2}(?:\s+(?:folder|directory|file))?))?(?:\s+now)?|"
     r"bhej(?:\s+(?:do|o))?))*"
     r"|"
     r"(?:go\s+ahead(?:\s+and)?[\s,!.;-]+)?(?:do\s+it|"
     r"send(?:\s+(?:it|that|the\s+e-?mail|the\s+mail|the\s+message))?(?:\s+now)?|"
-    r"(?:commit|push|organize|empty|run)(?:\s+(?:it|that|them|(?:the\s+|my\s+)?(?:trash|shortcut)))?(?:\s+now)?|"
+    r"(?:commit|push|organize|empty|run|kill|terminate)(?:\s+(?:it|that|them|(?:the\s+|my\s+)?(?:trash|shortcut|process)))?(?:\s+now)?|"
+    r"(?:free\s+port\s+\d{1,5})(?:\s+now)?|"
     r"(?:turn\s+(?:(?:it|(?:my\s+)?wi-?fi)\s+off|off\s+(?:my\s+)?wi-?fi))(?:\s+now)?|"
     r"(?:delete|remove|trash)(?:\s+(?:it|that|them|(?:the\s+|this\s+|my\s+)?(?:folder|directory|file)|"
     r"(?:the\s+|this\s+|my\s+)?[A-Za-z0-9._-]{1,40}(?:\s+[A-Za-z0-9._-]{1,30}){0,2}\s+(?:folder|directory|file)))?(?:\s+now)?|"
@@ -677,10 +679,12 @@ _GUARD_INTRO = (
     "WhatsApp Web automation (whatsapp_updates, whatsapp_read_chat, whatsapp_send_message with confirmation), "
     "Voice Git & local PDF/document intelligence (git_status_summary, git_diff_summary, git_commit, git_push, "
     "search_documents, read_document, organize_downloads), autonomous routines & proactive alerts "
-    "(run_routine, proactive_alerts, save_contact, list_contacts, delete_contact, set_focus_dnd), "
+    "(run_routine, proactive_alerts, save_contact, list_contacts, delete_contact, set_focus_dnd, "
+    "workspace_context, resume_workspace), "
     "native macOS controls (mac_battery_status, mac_dark_mode, mac_wifi_control, mac_window_manage, "
     "mac_screenshot, mac_keep_awake, mac_apple_notes, mac_clipboard_copy, mac_shortcut_run, "
-    "mac_finder_open, mac_empty_trash), and Moxa's own browser "
+    "mac_finder_open, mac_empty_trash, mac_screen_ocr, mac_dev_inspector, mac_timer, mac_clipboard_history), "
+    "and Moxa's own browser "
     "(browser_open, browser_read, browser_scroll, browser_click, browser_type, browser_key, browser_devtools) "
     "for reading, scrolling, clicking and typing on websites. "
 )
@@ -746,6 +750,7 @@ def _modules() -> tuple[Any, ...]:
         autonomy_daemon,
         browser_control,
         macos_native,
+        macos_power,
         memory_engine,
         pc_control,
         sentinel_mode,
@@ -757,6 +762,7 @@ def _modules() -> tuple[Any, ...]:
     modules: list[Any] = [
         pc_control,
         macos_native,
+        macos_power,
         whatsapp_control,
         vscode_coder,
         workspace_intel,
@@ -830,6 +836,8 @@ _LOCAL_TOOL_GROUPS: dict[str, tuple[re.Pattern[str], frozenset[str]]] = {
                 "vscode_list_files",
                 "vscode_delete_file",
                 "vscode_delete_folder",
+                "workspace_context",
+                "resume_workspace",
             }
         ),
     ),
@@ -909,7 +917,10 @@ _LOCAL_TOOL_GROUPS: dict[str, tuple[re.Pattern[str], frozenset[str]]] = {
             r"screenshot|screen\s*shot|capture\s+screen|keep\s+(?:my\s+)?mac\s+awake|"
             r"awake|caffeinate|apple\s+notes?|notes?\s+app|copy\s+.+\s+clipboard|"
             r"left\s+half|right\s+half|snap\s+(?:left|right)|maximize|minimize|center\s+window|"
-            r"hide\s+(?:window|app)|finder|empty\s+trash|shortcut|shortcuts)\b",
+            r"hide\s+(?:window|app)|finder|empty\s+trash|shortcut|shortcuts|"
+            r"ocr|extract\s+text|port\s+\d+|listening\s+ports?|eating\s+(?:my\s+)?ram|"
+            r"top\s+(?:ram|memory|cpu)|timer|pomodoro|clipboard\s+history|copied\s+earlier|"
+            r"left\s+off|resume\s+(?:my\s+)?(?:project|coding|workspace)|what\s+was\s+i\s+coding)\b",
             re.I,
         ),
         frozenset(
@@ -925,6 +936,12 @@ _LOCAL_TOOL_GROUPS: dict[str, tuple[re.Pattern[str], frozenset[str]]] = {
                 "mac_shortcut_run",
                 "mac_finder_open",
                 "mac_empty_trash",
+                "mac_screen_ocr",
+                "mac_dev_inspector",
+                "mac_timer",
+                "mac_clipboard_history",
+                "workspace_context",
+                "resume_workspace",
             }
         ),
     ),
@@ -966,7 +983,8 @@ _LOCAL_TOOL_INTENT_RE = re.compile(
     r"morning\s+brief|routine|study\s+mode|coding\s+mode|focus\s+mode|do\s+not\s+disturb|"
     r"dnd|proactive|alert|contact|vip|git|commit|push|diff|pdf|document|organize|"
     r"dark\s+mode|light\s+mode|wi-?fi|screenshot|awake|caffeinate|apple\s+note|notes|"
-    r"maximize|minimize|left\s+half|right\s+half|snap|finder|trash|shortcut|copy)\b",
+    r"maximize|minimize|left\s+half|right\s+half|snap|finder|trash|shortcut|copy|"
+    r"ocr|port|timer|pomodoro|left\s+off|workspace)\b",
     re.I,
 )
 
@@ -2034,6 +2052,30 @@ def _scroll_and_click_instant(
     return c_res
 
 
+def _parse_timer_start_instant(m: re.Match[str]) -> tuple[str, dict[str, Any]] | None:
+    raw = m.group(0).lower()
+    is_pomo = "pomodoro" in raw
+    num_s = m.group(1) or m.group(3) or m.group(5)
+    unit = (m.group(2) or m.group(4) or m.group(6) or "").lower()
+    label = (m.group(7) or "").strip()
+    if not num_s:
+        if is_pomo:
+            return ("mac_timer", {"action": "start", "minutes": 25, "label": "Pomodoro"})
+        return None
+    val = int(num_s)
+    if unit.startswith("h"):
+        mins, secs = val * 60, 0
+    elif unit.startswith("s"):
+        mins, secs = 0, val
+    else:
+        mins, secs = val, 0
+    final_label = "Pomodoro" if is_pomo and not label else label
+    return (
+        "mac_timer",
+        {"action": "start", "minutes": mins, "seconds": secs, "label": final_label},
+    )
+
+
 def _parse_dark_mode_instant(m: re.Match[str]) -> tuple[str, dict[str, Any]]:
     raw = m.group(0).lower()
     if raw.startswith("toggle"):
@@ -2686,7 +2728,7 @@ _INSTANT: list[tuple[re.Pattern[str], Any]] = [
     ),
     (
         re.compile(
-            r"search\s+(?:for\s+)?(?!(?:my\s+|the\s+)?(?:apple\s+notes?|documents?|files?|pdfs?|contacts?)\b)(.{2,160})",
+            r"search\s+(?:for\s+)?(?!(?:my\s+|the\s+)?(?:apple\s+notes?|documents?|files?|pdfs?|contacts?|clipboard(?:\s+history)?)\b)(.{2,160})",
             re.I,
         ),
         lambda m: (
@@ -2898,6 +2940,146 @@ _INSTANT: list[tuple[re.Pattern[str], Any]] = [
     (
         re.compile(r"empty\s+(?:my\s+|the\s+)?(?:mac\s+)?trash(?:\s+bin)?", re.I),
         lambda m: ("mac_empty_trash", {}),
+    ),
+    # -- Phase 2 macOS Developer Power, Timers, Clipboard History & Resume ----
+    (
+        re.compile(
+            r"(?:copy|ocr)\s+(?:the\s+)?text\s+(?:from|on)\s+(?:my\s+|the\s+)?(screen|latest\s+screenshot|last\s+screenshot)"
+            r"(?:\s+to\s+(?:my\s+|the\s+)?clipboard)?"
+            r"|ocr\s+(?:my\s+|the\s+)?screen\s+to\s+(?:my\s+|the\s+)?clipboard",
+            re.I,
+        ),
+        lambda m: (
+            "mac_screen_ocr",
+            {
+                "target": (
+                    "latest_screenshot"
+                    if "screenshot" in (m.group(1) or "").lower()
+                    else "screen"
+                ),
+                "copy": True,
+            },
+        ),
+    ),
+    (
+        re.compile(
+            r"(?:what(?:'s|\s+is)\s+(?:eating|using)\s+(?:my\s+|the\s+)?(?:most\s+)?(?:ram|memory)|"
+            r"(?:show\s+)?top\s+(?:ram|memory)\s+(?:apps|processes|hogs)|memory\s+hogs)",
+            re.I,
+        ),
+        lambda m: ("mac_dev_inspector", {"action": "top_memory"}),
+    ),
+    (
+        re.compile(
+            r"(?:what(?:'s|\s+is)\s+(?:eating|using)\s+(?:my\s+|the\s+)?(?:most\s+)?cpu|"
+            r"(?:show\s+)?top\s+cpu\s+(?:apps|processes|hogs)|cpu\s+hogs)",
+            re.I,
+        ),
+        lambda m: ("mac_dev_inspector", {"action": "top_cpu"}),
+    ),
+    (
+        re.compile(
+            r"(?:check\s+|how\s+much\s+)?(?:disk\s+(?:space|usage)|storage(?:\s+(?:space|left))?)",
+            re.I,
+        ),
+        lambda m: ("mac_dev_inspector", {"action": "disk"}),
+    ),
+    (
+        re.compile(
+            r"(?:what(?:'s|\s+is)\s+(?:running|listening)\s+on\s+port\s+(\d{1,5})|"
+            r"check\s+port\s+(\d{1,5})|"
+            r"(?:show|list)\s+(?:my\s+|all\s+|active\s+)?(?:listening\s+|open\s+|dev\s+)?ports)",
+            re.I,
+        ),
+        lambda m: (
+            "mac_dev_inspector",
+            {"action": "ports", "port": int(m.group(1) or m.group(2) or 0)},
+        ),
+    ),
+    (
+        re.compile(
+            r"(?:kill|stop|free)\s+(?:the\s+process\s+on\s+)?port\s+(\d{1,5})",
+            re.I,
+        ),
+        lambda m: (
+            "mac_dev_inspector",
+            {"action": "kill_port", "port": int(m.group(1))},
+        ),
+    ),
+    (
+        re.compile(
+            r"(?:start|set|begin)\s+(?:a\s+)?(?:(\d{1,3})\s*(hours?|hrs?|minutes?|mins?|seconds?|secs?)\s+)?pomodoro(?:\s+timer)?"
+            r"|(?:start|set)\s+(?:a\s+)?(?:timer\s+for\s+|(\d{1,3})\s*(hours?|hrs?|minutes?|mins?|seconds?|secs?)\s+timer)"
+            r"(?:(\d{1,3})\s*(hours?|hrs?|minutes?|mins?|seconds?|secs?))?(?:\s+(?:for|named|called)\s+(.{2,40}))?",
+            re.I,
+        ),
+        lambda m: _parse_timer_start_instant(m),
+    ),
+    (
+        re.compile(
+            r"(?:how\s+much\s+time(?:\s+is)?\s+left\s+on\s+(?:my\s+|the\s+)?timer|"
+            r"(?:check|list|show(?:\s+me)?)\s+(?:my\s+|active\s+)?timers?|timer\s+status)",
+            re.I,
+        ),
+        lambda m: ("mac_timer", {"action": "status"}),
+    ),
+    (
+        re.compile(
+            r"(?:cancel|stop|clear|delete)\s+(?:my\s+|the\s+|all\s+)?(?:(.{2,35}?)\s+)?timers?",
+            re.I,
+        ),
+        lambda m: (
+            "mac_timer",
+            {"action": "cancel", "label": (m.group(1) or "").strip()},
+        ),
+    ),
+    (
+        re.compile(
+            r"(?:show(?:\s+me)?|list)\s+(?:my\s+)?clipboard\s+history"
+            r"|what\s+did\s+i\s+copy\s+(?:earlier|before|recently)",
+            re.I,
+        ),
+        lambda m: ("mac_clipboard_history", {"action": "list"}),
+    ),
+    (
+        re.compile(
+            r"(?:copy|restore|pick)\s+(?:item\s+|number\s+|#)?(\d{1,2})\s+from\s+(?:my\s+)?clipboard\s+history",
+            re.I,
+        ),
+        lambda m: (
+            "mac_clipboard_history",
+            {"action": "restore", "index": int(m.group(1))},
+        ),
+    ),
+    (
+        re.compile(
+            r"search\s+(?:my\s+)?clipboard\s+history\s+(?:for\s+)?(.{2,60})",
+            re.I,
+        ),
+        lambda m: (
+            "mac_clipboard_history",
+            {"action": "search", "query": m.group(1).strip()},
+        ),
+    ),
+    (
+        re.compile(r"clear\s+(?:my\s+)?clipboard\s+history", re.I),
+        lambda m: ("mac_clipboard_history", {"action": "clear"}),
+    ),
+    (
+        re.compile(
+            r"(?:where\s+did\s+i\s+leave\s+off|what\s+was\s+i\s+(?:coding|working\s+on)(?:\s+yesterday|\s+last)?|"
+            r"(?:check|show(?:\s+me)?)\s+(?:my\s+)?workspace\s+(?:context|status))",
+            re.I,
+        ),
+        lambda m: ("workspace_context", {}),
+    ),
+    (
+        re.compile(
+            r"(?:continue|resume)\s+(?:what\s+i\s+was\s+(?:coding|working\s+on)(?:\s+yesterday)?|"
+            r"(?:my\s+)?(?:last|previous)\s+(?:project|coding\s+session|workspace)|coding)",
+            re.I,
+        ),
+        lambda m: ("resume_workspace", {}),
     ),
     # -- WhatsApp Web instant paths (<80 ms read, Tier-2 confirmed send) ------
     (
@@ -3401,12 +3583,24 @@ _FLEX_SCROLL_RE = re.compile(
 )
 
 
-def _instant(conv: str, said: str) -> str | None:
-    said = _fix_heard(said.strip())
-    if _FOCUS_MOXA_RE.match(said):
-        result = _run_tool(conv, "focus_moxa_ui", {}, said)
-        return _FINAL.pop(conv, result)
-    text = _strip_filler(said)
+_COMPOUND_SPLIT_RE = re.compile(
+    r"\s*(?:,\s*and\s+then\s+|,\s*then\s+|\s+and\s+then\s+|;\s*|\s+then\s+|,\s*and\s+|\s+and\s+)",
+    re.I,
+)
+_COMPOUND_SKIP_START_RE = re.compile(
+    r"^(?:why|explain|how\s+does|compare|difference\s+between|what\s+is\s+the\s+difference)\b",
+    re.I,
+)
+_PRONOUN_WINDOW_RE = re.compile(
+    r"^(snap|tile|move|put|maximize|minimize|center|hide)\s+it\b",
+    re.I,
+)
+
+
+def _match_instant_single(
+    text: str, *, allow_chrome_click: bool = True
+) -> tuple[str, Any] | None:
+    """Resolve one cleaned utterance to ('literal', text) or ('tool', (name, args))."""
     for pat, act in _INSTANT:
         m = pat.fullmatch(text)
         if not m:
@@ -3415,7 +3609,7 @@ def _instant(conv: str, said: str) -> str | None:
         if out is None:
             continue
         if isinstance(out, str):
-            return out
+            return ("literal", out)
         name, args = out
         if name == "open_app":
             from moxa_persona.server import pc_control
@@ -3426,10 +3620,14 @@ def _instant(conv: str, said: str) -> str | None:
             if (
                 key not in pc_control._ALIASES
                 and key not in pc_control._MAC_ALIASES
-                and key not in pc_control._start_menu_shortcuts()
+                and (
+                    " and " in f" {key} "
+                    or key not in pc_control._start_menu_shortcuts()
+                )
             ):
                 if (
-                    sys.platform == "darwin"
+                    allow_chrome_click
+                    and sys.platform == "darwin"
                     and 2 <= len(key) <= 70
                     and len(key.split()) <= 6
                     and " and " not in f" {key} "
@@ -3442,12 +3640,99 @@ def _instant(conv: str, said: str) -> str | None:
                         query=args["name"], strict=True
                     )
                     if clicked:
-                        return clicked
+                        return ("literal", clicked)
                 return None
+        return ("tool", (name, args))
+    return None
+
+
+def _split_compound_clauses(text: str) -> list[str]:
+    if len(text.split()) > 28 or _COMPOUND_SKIP_START_RE.match(text):
+        return []
+    if not re.search(r"\b(?:and\s+then|then|and)\b|;", text, re.I):
+        return []
+    raw_parts = _COMPOUND_SPLIT_RE.split(text)
+    clauses: list[str] = []
+    for part in raw_parts:
+        if ", " in part:
+            clauses.extend(p.strip() for p in part.split(", ") if p.strip())
+        elif part.strip():
+            clauses.append(part.strip())
+    cleaned = [_strip_filler(c) for c in clauses]
+    cleaned = [c for c in cleaned if len(c) >= 2]
+    return cleaned if 2 <= len(cleaned) <= 4 else []
+
+
+def _run_compound_instant(conv: str, text: str, said: str) -> str | None:
+    """All-or-nothing deterministic multi-step execution for safe compound utterances."""
+    clauses = _split_compound_clauses(text)
+    if not clauses:
+        return None
+    planned: list[tuple[str, Any]] = []
+    last_app = ""
+    for clause in clauses:
+        cand = clause
+        if last_app and _PRONOUN_WINDOW_RE.match(cand):
+            cand = _PRONOUN_WINDOW_RE.sub(rf"\1 {last_app}", cand, count=1)
+        matched = _match_instant_single(cand, allow_chrome_click=False)
+        if matched is None:
+            return None
+        planned.append(matched)
+        if matched[0] == "tool":
+            tname, targs = matched[1]
+            if tname == "open_app" and targs.get("name"):
+                last_app = str(targs["name"])
+            elif tname == "vscode_open":
+                last_app = "VS Code"
+            elif tname == "mac_window_manage" and targs.get("app"):
+                last_app = str(targs["app"])
+
+    outputs: list[str] = []
+    in_pytest = bool(os.environ.get("PYTEST_CURRENT_TEST"))
+    prev_tool = ""
+    for kind, payload in planned:
+        if kind == "literal":
+            outputs.append(str(payload))
+            prev_tool = ""
+            continue
+        tname, targs = payload
+        if (
+            not in_pytest
+            and tname == "mac_window_manage"
+            and prev_tool in ("open_app", "vscode_open")
+        ):
+            time.sleep(0.25)
+        result = _run_tool(conv, tname, targs, said)
+        prev_tool = tname
+        if conv in _DRAFTS:
+            # Stop immediately on Tier-2 confirmation so later steps wait for user decision
+            outputs.append(_announce(_DRAFTS[conv]))
+            return " ".join(o for o in outputs if o).strip()
+        final_part = _FINAL.pop(conv, result)
+        if final_part:
+            outputs.append(str(final_part))
+    return " ".join(o for o in outputs if o).strip() or None
+
+
+def _instant(conv: str, said: str) -> str | None:
+    said = _fix_heard(said.strip())
+    if _FOCUS_MOXA_RE.match(said):
+        result = _run_tool(conv, "focus_moxa_ui", {}, said)
+        return _FINAL.pop(conv, result)
+    text = _strip_filler(said)
+    matched = _match_instant_single(text, allow_chrome_click=True)
+    if matched is not None:
+        kind, payload = matched
+        if kind == "literal":
+            return str(payload)
+        name, args = payload
         result = _run_tool(conv, name, args, said)
         if conv in _DRAFTS:
             return _announce(_DRAFTS[conv])
         return _FINAL.pop(conv, result)  # read_screen's private answer
+    compound = _run_compound_instant(conv, text, said)
+    if compound is not None:
+        return compound
     # Conversational trailing playback, tab-switch, and scroll commands
     if len(text.split()) <= 16:
         tm = _TRAILING_PLAYBACK_RE.search(text)
@@ -3634,6 +3919,12 @@ _SYS_STATUS_Q = re.compile(
 )
 
 
+_SCREEN_OCR_Q = re.compile(
+    r"\b(?:ocr|extract\s+(?:the\s+)?text\s+(?:from|on)|read\s+(?:the\s+)?text\s+(?:from|on)|"
+    r"explain\s+(?:the\s+|this\s+)?(?:error|code|traceback|message)\s+on)\s+"
+    r"(?:my\s+|the\s+)?(latest\s+screenshot|last\s+screenshot|screen|desktop|[\w ._-]+\.(?:png|jpe?g|webp|heic))",
+    re.I,
+)
 _APPLE_NOTE_READ_Q = re.compile(
     r"\b(?:read|summarize|show\s+me)\s+(?:my\s+|the\s+)?apple\s+note\s+(?:about\s+|titled\s+|called\s+|named\s+)?(.{2,60})",
     re.I,
@@ -3654,6 +3945,20 @@ _PAGE_READ_Q = re.compile(
 def _prefetch(conv: str, said: str) -> str | None:
     """Live data for the user's question (weather, news, email, calendar, system, active tab, or web search)."""
     ask = _ASK.sub("", said.strip())
+    if _SCREEN_OCR_Q.search(ask):
+        om = _SCREEN_OCR_Q.search(ask)
+        if om:
+            raw_tgt = om.group(1).strip(" ?!.,;:")
+            norm_tgt = (
+                "latest_screenshot"
+                if raw_tgt.lower() in ("latest screenshot", "last screenshot")
+                else "screen"
+                if raw_tgt.lower() in ("screen", "desktop")
+                else raw_tgt
+            )
+            return _run_tool(
+                conv, "mac_screen_ocr", {"target": norm_tgt, "copy": False}, said
+            )
     if _APPLE_NOTE_READ_Q.search(ask):
         nm = _APPLE_NOTE_READ_Q.search(ask)
         if nm:

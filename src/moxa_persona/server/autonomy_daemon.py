@@ -289,7 +289,7 @@ def _daemon_loop() -> None:
 
 
 def start() -> None:
-    """Start the proactive background monitor daemon once (idempotent)."""
+    """Start the proactive background monitor & clipboard history watcher once (idempotent)."""
     global _DAEMON_STARTED
     with _DAEMON_LOCK:
         if _DAEMON_STARTED:
@@ -298,6 +298,12 @@ def start() -> None:
         threading.Thread(
             target=_daemon_loop, name="moxa-proactive-daemon", daemon=True
         ).start()
+        try:
+            from moxa_persona.server import macos_power
+
+            macos_power.start_clipboard_watcher()
+        except Exception:
+            pass
 
 
 # -- fast parallel morning briefing -------------------------------------------

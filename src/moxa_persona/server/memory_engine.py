@@ -95,6 +95,14 @@ TOOLS = [
         },
         ["enabled"],
     ),
+    _fn(
+        "workspace_context",
+        "Report where the user left off coding: last active project folder, last edited file, elapsed time, and Git status.",
+    ),
+    _fn(
+        "resume_workspace",
+        "Reopen the user's last active coding project and file in VS Code and summarize its Git status.",
+    ),
 ]
 NAMES = {t["function"]["name"] for t in TOOLS}
 
@@ -348,8 +356,108 @@ def is_dnd_active() -> bool:
     return True
 
 
+def record_workspace_activity(
+    *, project_path: str = "", file_path: str = "", note: str = ""
+) -> None:
+    """Persist last active coding project/file for instant session resume."""
+    try:
+        if project_path:
+            set_state("last_project_path", str(project_path))
+        if file_path:
+            set_state("last_file_path", str(file_path))
+        if note and not looks_secret(note):
+            set_state("last_project_note", note[:140])
+        if project_path or file_path:
+            set_state("last_activity_ts", str(time.time()))
+    except Exception:
+        pass
+
+
+def _elapsed_label(raw_ts: str) -> str:
+    try:
+        ts = float(raw_ts)
+    except (TypeError, ValueError):
+        return ""
+    if ts <= 0:
+        return ""
+    diff = max(0, int(time.time() - ts))
+    if diff < 120:
+        return "just now"
+    if diff < 3600:
+        return f"{diff // 60} minutes ago"
+    if diff < 86400:
+        hrs = diff // 3600
+        return f"{hrs} hour{'s' if hrs != 1 else ''} ago"
+    days = diff // 86400
+    return f"{days} day{'s' if days != 1 else ''} ago"
+
+
+def get_workspace_summary(*, reopen: bool = False) -> str:
+    """Return where the user left off coding, optionally reopening in VS Code."""
+    from pathlib import Path
+
+    from moxa_persona.server import vscode_coder, workspace_intel
+
+    proj_str = get_state("last_project_path", "").strip()
+    file_str = get_state("last_file_path", "").strip()
+    ts_str = get_state("last_activity_ts", "").strip()
+
+    # Fallback to vscode_coder KV if workspace_state hasn't been populated yet
+    if not proj_str:
+        saved_dir = vscode_coder._kv("vscode_active_folder") or ""
+        if saved_dir:
+            proj_str = saved_dir
+    if not file_str:
+        saved_file = vscode_coder._kv("vscode_active_file") or ""
+        if saved_file:
+            file_str = saved_file
+
+    proj = Path(proj_str) if proj_str else None
+    last_file = Path(file_str) if file_str else None
+    if proj is not None and not proj.is_dir():
+        proj = None
+    if last_file is not None and not last_file.is_file():
+        last_file = None
+    if proj is None and last_file is not None:
+        proj = last_file.parent
+
+    if proj is None:
+        return (
+            "I don't have a saved coding project yet. Open a folder or create a file "
+            "in VS Code and I'll track it for you."
+        )
+
+    when = _elapsed_label(ts_str)
+    git_msg = workspace_intel.git_status_summary(str(proj), quiet_if_not_repo=True)
+    if reopen:
+        opened = vscode_coder._open_in_vscode(folder=proj, file_path=last_file)
+        if not opened:
+            return f"Couldn't reopen VS Code on {proj.name}."
+        parts = [f"Resumed {proj.name} in VS Code"]
+        if last_file:
+            parts.append(f"opened {last_file.name}")
+        if when:
+            parts.append(f"(last active {when})")
+        out = ", ".join(parts) + "."
+        if git_msg:
+            out += " " + git_msg
+        return out
+
+    bits = [f"Last project: {proj.name}"]
+    if last_file:
+        bits.append(f"file {last_file.name}")
+    if when:
+        bits.append(f"active {when}")
+    out = ", ".join(bits) + "."
+    if git_msg:
+        out += " " + git_msg
+    return out
+
+
 def compact_memory_context() -> str:
     """Compact token-efficient contact/focus hint for the LLM prompt (empty if nothing stored)."""
+    from pathlib import Path
+
     parts: list[str] = []
     contacts = list_contacts()[:10]
     if contacts:
@@ -369,6 +477,12 @@ def compact_memory_context() -> str:
     last_routine = get_state("last_routine", "")
     if last_routine:
         parts.append(f"Active routine: {last_routine}")
+    last_proj = get_state("last_project_path", "").strip()
+    if last_proj:
+        last_file = get_state("last_file_path", "").strip()
+        proj_name = Path(last_proj).name
+        file_hint = f" ({Path(last_file).name})" if last_file else ""
+        parts.append(f"Last coding project: {proj_name}{file_hint}")
     return " | ".join(parts)
 
 
@@ -432,6 +546,12 @@ def run(name: str, args: dict[str, Any], said: str) -> Any:
         enabled = bool(args.get("enabled", True))
         minutes = int(args.get("minutes") or 0)
         return set_dnd(enabled, minutes=minutes)
+
+    if name == "workspace_context":
+        return get_workspace_summary(reopen=False)
+
+    if name == "resume_workspace":
+        return get_workspace_summary(reopen=True)
 
     return f"Unknown memory tool {name}"
 

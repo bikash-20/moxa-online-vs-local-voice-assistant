@@ -525,7 +525,14 @@ def _active_folder() -> Path:
 
 
 def _set_active_folder(folder: Path) -> None:
-    _kv("vscode_active_folder", str(folder.resolve()))
+    resolved = str(folder.resolve())
+    _kv("vscode_active_folder", resolved)
+    try:
+        from moxa_persona.server import memory_engine
+
+        memory_engine.record_workspace_activity(project_path=resolved)
+    except Exception:
+        pass
 
 
 def _active_file() -> Path | None:
@@ -538,8 +545,17 @@ def _active_file() -> Path | None:
 
 
 def _set_active_file(file_path: Path) -> None:
-    _kv("vscode_active_file", str(file_path.resolve()))
+    resolved = str(file_path.resolve())
+    _kv("vscode_active_file", resolved)
     _set_active_folder(file_path.parent)
+    try:
+        from moxa_persona.server import memory_engine
+
+        memory_engine.record_workspace_activity(
+            project_path=str(file_path.parent.resolve()), file_path=resolved
+        )
+    except Exception:
+        pass
 
 
 def sanitize_folder_name(raw: str) -> str:

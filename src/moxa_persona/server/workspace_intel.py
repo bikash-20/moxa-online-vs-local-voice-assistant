@@ -304,6 +304,13 @@ def git_status_summary(repo: str = "", *, quiet_if_not_repo: bool = False) -> st
     root = _resolve_git_repo(repo)
     if root is None:
         return "" if quiet_if_not_repo else f"I couldn't find a git repository{f' named {repo}' if repo else ''}."
+    if not quiet_if_not_repo:
+        try:
+            from moxa_persona.server import memory_engine
+
+            memory_engine.record_workspace_activity(project_path=str(root))
+        except Exception:
+            pass
     proc = _git(root, "status", "--porcelain=v1", "-b", "-z")
     if proc.returncode != 0:
         return "" if quiet_if_not_repo else f"Git status failed in {root.name}: {proc.stderr.strip()[:120]}"
