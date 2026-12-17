@@ -78,7 +78,7 @@ _YES = re.compile(
     r"(?:"
     r"(?:yes|yeah|yep|yup|ok(?:ay)?|sure|alright|all\s+right|of\s+course|definitely|absolutely|confirm(?:ed)?|haan?|ha|ji)"
     r"(?:[\s,!.;-]+(?:please|sir|moxa|moksha|and|go\s+ahead(?:\s+and)?|do\s+it|confirm(?:ed)?|"
-    r"send(?:\s+(?:it|that|the\s+e-?mail|the\s+mail|the\s+message))?(?:\s+now)?|"
+    r"send(?:\s+(?:it|that|the\s+e-?mail|the\s+mail|the\s+message|the\s+reply|reply))?(?:\s+now)?|"
     r"(?:commit|push|organize|empty|run|kill|terminate)(?:\s+(?:it|that|them|(?:the\s+|my\s+)?(?:trash|shortcut|process)))?(?:\s+now)?|"
     r"(?:free\s+port\s+\d{1,5})(?:\s+now)?|"
     r"(?:turn\s+(?:(?:it|(?:my\s+)?wi-?fi)\s+off|off\s+(?:my\s+)?wi-?fi))(?:\s+now)?|"
@@ -86,7 +86,7 @@ _YES = re.compile(
     r"bhej(?:\s+(?:do|o))?))*"
     r"|"
     r"(?:go\s+ahead(?:\s+and)?[\s,!.;-]+)?(?:do\s+it|"
-    r"send(?:\s+(?:it|that|the\s+e-?mail|the\s+mail|the\s+message))?(?:\s+now)?|"
+    r"send(?:\s+(?:it|that|the\s+e-?mail|the\s+mail|the\s+message|the\s+reply|reply))?(?:\s+now)?|"
     r"(?:commit|push|organize|empty|run|kill|terminate)(?:\s+(?:it|that|them|(?:the\s+|my\s+)?(?:trash|shortcut|process)))?(?:\s+now)?|"
     r"(?:free\s+port\s+\d{1,5})(?:\s+now)?|"
     r"(?:turn\s+(?:(?:it|(?:my\s+)?wi-?fi)\s+off|off\s+(?:my\s+)?wi-?fi))(?:\s+now)?|"
@@ -668,7 +668,8 @@ def web_search(query: str) -> list[dict[str, str]]:
 
 _GUARD_INTRO = (
     "You are Moxa, a capable personal AI voice assistant created by Bikash Talukder running in dual online/offline mode. "
-    "You have tools for live data (get_weather, get_news, web_search), Gmail (check_email, draft_email), "
+    "You have tools for live data (get_weather, get_news, web_search), "
+    "Gmail (check_email, draft_email, gmail_open_email, gmail_reply_email), "
     "Google Classroom updates (check_classroom), "
     "the user's computer app usage (app_usage), system control (open_app, open_website, focus_moxa_ui, "
     "switch_chrome_tab, chrome_new_tab, chrome_search, youtube_play, chrome_click_item, youtube_control, chrome_read_tab, "
@@ -749,6 +750,7 @@ def _modules() -> tuple[Any, ...]:
         assistant_tools,
         autonomy_daemon,
         browser_control,
+        gmail_agent,
         macos_native,
         macos_power,
         memory_engine,
@@ -763,6 +765,7 @@ def _modules() -> tuple[Any, ...]:
         pc_control,
         macos_native,
         macos_power,
+        gmail_agent,
         whatsapp_control,
         vscode_coder,
         workspace_intel,
@@ -901,6 +904,8 @@ _LOCAL_TOOL_GROUPS: dict[str, tuple[re.Pattern[str], frozenset[str]]] = {
             {
                 "check_email",
                 "draft_email",
+                "gmail_open_email",
+                "gmail_reply_email",
                 "check_classroom",
                 "calendar_events",
                 "set_reminder",
@@ -2052,6 +2057,28 @@ def _scroll_and_click_instant(
     return c_res
 
 
+def _parse_gmail_reply_instant(
+    *,
+    ord_raw: str = "",
+    query: str = "",
+    body: str = "",
+    instruction: str = "",
+    unread_only: bool = False,
+) -> tuple[str, dict[str, Any]]:
+    from moxa_persona.server import gmail_agent
+
+    return (
+        "gmail_reply_email",
+        {
+            "index": gmail_agent.parse_ordinal(ord_raw, 0) if ord_raw else 0,
+            "query": query.strip(),
+            "body": body.strip(),
+            "instruction": instruction.strip(),
+            "unread_only": unread_only,
+        },
+    )
+
+
 def _parse_timer_start_instant(m: re.Match[str]) -> tuple[str, dict[str, Any]] | None:
     raw = m.group(0).lower()
     is_pomo = "pomodoro" in raw
@@ -3122,6 +3149,48 @@ _INSTANT: list[tuple[re.Pattern[str], Any]] = [
         ),
         lambda m: ("resume_workspace", {}),
     ),
+    # -- Gmail Threaded Context-Aware Reply (Tier-2 voice confirmed) ----------
+    (
+        re.compile(
+            r"(?:open\s+(?:the\s+|my\s+)?(1st|first|2nd|second|3rd|third|4th|fourth|5th|fifth|latest|last|top|recent|\d{1,2})\s+"
+            r"(unread\s+)?e-?mail\s+and\s+)?"
+            r"(?:write\s+(?:a\s+)?reply\s+to|reply\s+to)\s+"
+            r"(?:the\s+|my\s+|this\s+)?(?:(1st|first|2nd|second|3rd|third|4th|fourth|5th|fifth|latest|last|top|recent|\d{1,2})\s+)?"
+            r"(unread\s+)?(?:e-?mail|mail|it)\s+"
+            r"(?:saying|that|:)\s*(.{2,400})",
+            re.I,
+        ),
+        lambda m: _parse_gmail_reply_instant(
+            ord_raw=m.group(1) or m.group(3) or "",
+            body=m.group(5) or "",
+            unread_only=bool(m.group(2) or m.group(4)),
+        ),
+    ),
+    (
+        re.compile(
+            r"(?:write\s+(?:a\s+)?reply\s+to|reply\s+to)\s+(?:the\s+|my\s+)?e-?mail\s+"
+            r"(?:from|by)\s+([A-Za-z0-9 ._@'-]{2,50}?)\s+(?:saying|that|:)\s*(.{2,400})",
+            re.I,
+        ),
+        lambda m: _parse_gmail_reply_instant(
+            query=m.group(1) or "", body=m.group(2) or ""
+        ),
+    ),
+    (
+        re.compile(
+            r"(?:open\s+(?:the\s+|my\s+)?(1st|first|2nd|second|3rd|third|4th|fourth|5th|fifth|latest|last|top|recent|\d{1,2})\s+"
+            r"(unread\s+)?e-?mail\s+and\s+)?"
+            r"(?:write\s+(?:a\s+|an?\s+)?(?:polite\s+|short\s+|professional\s+)?reply(?:\s+to\s+(?:the\s+|my\s+|this\s+)?(?:(1st|first|2nd|second|3rd|third|4th|fourth|5th|fifth|latest|last|top|recent|\d{1,2})\s+)?(?:(unread)\s+)?(?:e-?mail|mail|it))?|"
+            r"reply\s+to\s+(?:the\s+|my\s+|this\s+)?(?:(1st|first|2nd|second|3rd|third|4th|fourth|5th|fifth|latest|last|top|recent|\d{1,2})\s+)?(?:(unread)\s+)?(?:e-?mail|mail|it))"
+            r"(?:\s+(.{2,180}))?",
+            re.I,
+        ),
+        lambda m: _parse_gmail_reply_instant(
+            ord_raw=m.group(1) or m.group(3) or m.group(5) or "",
+            instruction=(m.group(7) or m.group(0)).strip(),
+            unread_only=bool(m.group(2) or m.group(4) or m.group(6)),
+        ),
+    ),
     # -- WhatsApp Web instant paths (<80 ms read, Tier-2 confirmed send) ------
     (
         re.compile(
@@ -3968,6 +4037,13 @@ _SYS_STATUS_Q = re.compile(
 )
 
 
+_GMAIL_OPEN_Q = re.compile(
+    r"\b(?:open|read|show\s+me|summarize|check)\s+(?:the\s+|my\s+)?"
+    r"(1st|first|2nd|second|3rd|third|4th|fourth|5th|fifth|6th|sixth|7th|seventh|8th|eighth|9th|ninth|10th|tenth|latest|last|top|newest|recent)\s+"
+    r"(unread\s+)?(?:e-?mail|mail)\b"
+    r"|\b(?:open|read|show\s+me|summarize)\s+(?:the\s+|my\s+)?(unread\s+)?(?:e-?mail|mail)\s+(?:from|by|about)\s+(.{2,60})",
+    re.I,
+)
 _SCREEN_OCR_Q = re.compile(
     r"\b(?:ocr|extract\s+(?:the\s+)?text\s+(?:from|on)|read\s+(?:the\s+)?text\s+(?:from|on)|"
     r"explain\s+(?:the\s+|this\s+)?(?:error|code|traceback|message)\s+on)\s+"
@@ -3994,6 +4070,25 @@ _PAGE_READ_Q = re.compile(
 def _prefetch(conv: str, said: str) -> str | None:
     """Live data for the user's question (weather, news, email, calendar, system, active tab, or web search)."""
     ask = _ASK.sub("", said.strip())
+    if _GMAIL_OPEN_Q.search(ask) and gmail_configured():
+        gm = _GMAIL_OPEN_Q.search(ask)
+        if gm:
+            from moxa_persona.server import gmail_agent
+
+            idx = gmail_agent.parse_ordinal(gm.group(1), 0) if gm.group(1) else 0
+            q = (gm.group(4) or "").strip(" ?!.,;:")
+            unread_only = bool(gm.group(2) or gm.group(3))
+            return _run_tool(
+                conv,
+                "gmail_open_email",
+                {
+                    "index": idx,
+                    "query": q,
+                    "unread_only": unread_only,
+                    "open_in_chrome": True,
+                },
+                said,
+            )
     if _SCREEN_OCR_Q.search(ask):
         om = _SCREEN_OCR_Q.search(ask)
         if om:

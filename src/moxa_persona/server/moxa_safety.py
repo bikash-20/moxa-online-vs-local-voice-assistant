@@ -141,6 +141,7 @@ TIER_3_BLOCKED = "tier_3_blocked"
 TOOL_TIERS: dict[str, str] = {
     # Tier 2: always preview & require explicit voice confirmation before commit
     "draft_email": TIER_2_CONFIRM,
+    "gmail_reply_email": TIER_2_CONFIRM,
     "whatsapp_send_message": TIER_2_CONFIRM,
     "vscode_delete_file": TIER_2_CONFIRM,
     "vscode_delete_folder": TIER_2_CONFIRM,
