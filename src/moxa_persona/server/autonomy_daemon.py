@@ -264,10 +264,11 @@ def run_proactive_tick(*, force: bool = False) -> list[str]:
     alerts.extend(_check_new_classroom_alert())
     alerts.extend(_check_vip_whatsapp_alert())
     if alerts:
-        from moxa_persona.server import assistant_tools
+        from moxa_persona.server import assistant_tools, macos_native
 
         for msg in alerts:
             assistant_tools.push_event("proactive", msg)
+            macos_native.mac_notify("Moxa Alert", msg)
     return alerts
 
 

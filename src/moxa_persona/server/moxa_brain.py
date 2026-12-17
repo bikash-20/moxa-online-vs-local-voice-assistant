@@ -79,13 +79,15 @@ _YES = re.compile(
     r"(?:yes|yeah|yep|yup|ok(?:ay)?|sure|alright|all\s+right|of\s+course|definitely|absolutely|confirm(?:ed)?|haan?|ha|ji)"
     r"(?:[\s,!.;-]+(?:please|sir|moxa|moksha|and|go\s+ahead(?:\s+and)?|do\s+it|confirm(?:ed)?|"
     r"send(?:\s+(?:it|that|the\s+e-?mail|the\s+mail|the\s+message))?(?:\s+now)?|"
-    r"(?:commit|push|organize)(?:\s+(?:it|that|them))?(?:\s+now)?|"
+    r"(?:commit|push|organize|empty|run)(?:\s+(?:it|that|them|trash))?(?:\s+now)?|"
+    r"(?:turn\s+(?:it|wi-?fi)\s+off)(?:\s+now)?|"
     r"(?:delete|remove|trash)(?:\s+(?:it|that|them|(?:the\s+|this\s+|my\s+)?[A-Za-z0-9._-]{1,40}(?:\s+[A-Za-z0-9._-]{1,30}){0,2}(?:\s+(?:folder|directory|file))?))?(?:\s+now)?|"
     r"bhej(?:\s+(?:do|o))?))*"
     r"|"
     r"(?:go\s+ahead(?:\s+and)?[\s,!.;-]+)?(?:do\s+it|"
     r"send(?:\s+(?:it|that|the\s+e-?mail|the\s+mail|the\s+message))?(?:\s+now)?|"
-    r"(?:commit|push|organize)(?:\s+(?:it|that|them))?(?:\s+now)?|"
+    r"(?:commit|push|organize|empty|run)(?:\s+(?:it|that|them|trash))?(?:\s+now)?|"
+    r"(?:turn\s+(?:it|wi-?fi)\s+off)(?:\s+now)?|"
     r"(?:delete|remove|trash)(?:\s+(?:it|that|them|(?:the\s+|this\s+|my\s+)?(?:folder|directory|file)|"
     r"(?:the\s+|this\s+|my\s+)?[A-Za-z0-9._-]{1,40}(?:\s+[A-Za-z0-9._-]{1,30}){0,2}\s+(?:folder|directory|file)))?(?:\s+now)?|"
     r"bhej(?:\s+(?:do|o))?|haan\s+bhej(?:\s+do)?)"
@@ -675,7 +677,10 @@ _GUARD_INTRO = (
     "WhatsApp Web automation (whatsapp_updates, whatsapp_read_chat, whatsapp_send_message with confirmation), "
     "Voice Git & local PDF/document intelligence (git_status_summary, git_diff_summary, git_commit, git_push, "
     "search_documents, read_document, organize_downloads), autonomous routines & proactive alerts "
-    "(run_routine, proactive_alerts, save_contact, list_contacts, delete_contact, set_focus_dnd), and Moxa's own browser "
+    "(run_routine, proactive_alerts, save_contact, list_contacts, delete_contact, set_focus_dnd), "
+    "native macOS controls (mac_battery_status, mac_dark_mode, mac_wifi_control, mac_window_manage, "
+    "mac_screenshot, mac_keep_awake, mac_apple_notes, mac_clipboard_copy, mac_shortcut_run, "
+    "mac_finder_open, mac_empty_trash), and Moxa's own browser "
     "(browser_open, browser_read, browser_scroll, browser_click, browser_type, browser_key, browser_devtools) "
     "for reading, scrolling, clicking and typing on websites. "
 )
@@ -740,6 +745,7 @@ def _modules() -> tuple[Any, ...]:
         assistant_tools,
         autonomy_daemon,
         browser_control,
+        macos_native,
         memory_engine,
         pc_control,
         sentinel_mode,
@@ -750,6 +756,7 @@ def _modules() -> tuple[Any, ...]:
 
     modules: list[Any] = [
         pc_control,
+        macos_native,
         whatsapp_control,
         vscode_coder,
         workspace_intel,
@@ -896,6 +903,31 @@ _LOCAL_TOOL_GROUPS: dict[str, tuple[re.Pattern[str], frozenset[str]]] = {
             }
         ),
     ),
+    "macos": (
+        re.compile(
+            r"\b(battery|charge|charging|dark\s+mode|light\s+mode|appearance|wi-?fi|"
+            r"screenshot|screen\s*shot|capture\s+screen|keep\s+(?:my\s+)?mac\s+awake|"
+            r"awake|caffeinate|apple\s+notes?|notes?\s+app|copy\s+.+\s+clipboard|"
+            r"left\s+half|right\s+half|snap\s+(?:left|right)|maximize|minimize|center\s+window|"
+            r"hide\s+(?:window|app)|finder|empty\s+trash|shortcut|shortcuts)\b",
+            re.I,
+        ),
+        frozenset(
+            {
+                "mac_battery_status",
+                "mac_dark_mode",
+                "mac_wifi_control",
+                "mac_window_manage",
+                "mac_screenshot",
+                "mac_keep_awake",
+                "mac_apple_notes",
+                "mac_clipboard_copy",
+                "mac_shortcut_run",
+                "mac_finder_open",
+                "mac_empty_trash",
+            }
+        ),
+    ),
     "system_live": (
         re.compile(
             r"\b(weather|temperature|forecast|rain|humidity|news|headline|breaking|"
@@ -932,7 +964,9 @@ _LOCAL_TOOL_INTENT_RE = re.compile(
     r"folder|directory|volume|brightness|mute|unmute|lock|sleep|restart|play|pause|"
     r"resume|replay|skip|clipboard|battery|cpu\s+usage|ram\s+usage|disk\s+space|"
     r"morning\s+brief|routine|study\s+mode|coding\s+mode|focus\s+mode|do\s+not\s+disturb|"
-    r"dnd|proactive|alert|contact|vip|git|commit|push|diff|pdf|document|organize)\b",
+    r"dnd|proactive|alert|contact|vip|git|commit|push|diff|pdf|document|organize|"
+    r"dark\s+mode|light\s+mode|wi-?fi|screenshot|awake|caffeinate|apple\s+note|notes|"
+    r"maximize|minimize|left\s+half|right\s+half|snap|finder|trash|shortcut|copy)\b",
     re.I,
 )
 
@@ -2635,7 +2669,7 @@ _INSTANT: list[tuple[re.Pattern[str], Any]] = [
     ),
     (
         re.compile(
-            r"search\s+(?:for\s+)?(.{2,160})",
+            r"search\s+(?:for\s+)?(?!(?:my\s+|the\s+)?(?:apple\s+notes?|documents?|files?|pdfs?|contacts?)\b)(.{2,160})",
             re.I,
         ),
         lambda m: (
@@ -2700,6 +2734,150 @@ _INSTANT: list[tuple[re.Pattern[str], Any]] = [
             re.I,
         ),
         lambda m: _parse_scroll_instant(m.group(0)),
+    ),
+    # -- Native macOS Power Controls (<60 ms instant paths) -------------------
+    (
+        re.compile(
+            r"(?:what(?:'s|\s+is)\s+(?:my\s+|the\s+)?)?battery(?:\s+(?:level|percentage|status|life|left))?"
+            r"|how\s+much\s+battery(?:\s+(?:do\s+i\s+have|is\s+left))?"
+            r"|check\s+(?:my\s+)?battery",
+            re.I,
+        ),
+        lambda m: ("mac_battery_status", {}),
+    ),
+    (
+        re.compile(
+            r"(?:turn\s+on|enable|switch\s+to|set)\s+(dark|light)\s+mode"
+            r"|toggle\s+(?:dark|light)\s+mode"
+            r"|(dark|light)\s+mode(?:\s+(on|off))?",
+            re.I,
+        ),
+        lambda m: (
+            "mac_dark_mode",
+            {
+                "mode": (
+                    "light"
+                    if (m.group(3) and m.group(3).lower() == "off" and (m.group(2) or "").lower() == "dark")
+                    else "dark"
+                    if (m.group(3) and m.group(3).lower() == "off" and (m.group(2) or "").lower() == "light")
+                    else (m.group(1) or m.group(2) or "toggle").lower()
+                )
+            },
+        ),
+    ),
+    (
+        re.compile(
+            r"(?:turn|switch)\s+(on|off)\s+(?:my\s+)?wi-?fi"
+            r"|(?:turn|switch)\s+(?:my\s+)?wi-?fi\s+(on|off)"
+            r"|(?:check\s+)?wi-?fi\s+status",
+            re.I,
+        ),
+        lambda m: (
+            "mac_wifi_control",
+            {"action": (m.group(1) or m.group(2) or "status").lower()},
+        ),
+    ),
+    (
+        re.compile(
+            r"(?:take|capture|grab)\s+(?:a\s+)?screen\s*shot(?:\s+(?:to|on|in)\s+(?:my\s+)?(clipboard|desktop))?",
+            re.I,
+        ),
+        lambda m: ("mac_screenshot", {"target": (m.group(1) or "desktop").lower()}),
+    ),
+    (
+        re.compile(
+            r"(?:keep\s+(?:my\s+)?(?:mac|laptop|screen)\s+awake|prevent\s+sleep|enable\s+caffeinate)"
+            r"(?:\s+for\s+(\d{1,3})\s*(hours?|hrs?|minutes?|mins?))?",
+            re.I,
+        ),
+        lambda m: (
+            "mac_keep_awake",
+            {
+                "action": "start",
+                "minutes": int(m.group(1) or 60)
+                * (60 if (m.group(2) or "").lower().startswith("h") else 1),
+            },
+        ),
+    ),
+    (
+        re.compile(
+            r"(?:stop\s+keeping\s+(?:my\s+)?(?:mac|laptop|screen)\s+awake|let\s+(?:my\s+)?(?:mac|laptop)\s+sleep|disable\s+caffeinate|stop\s+caffeinate)",
+            re.I,
+        ),
+        lambda m: ("mac_keep_awake", {"action": "stop"}),
+    ),
+    (
+        re.compile(
+            r"(?:snap|tile|move|put)\s+(?:(?:this|the|my)\s+window|([A-Za-z0-9 ]{2,25}?))\s+"
+            r"(?:to\s+(?:the\s+)?)?(left|right|top|bottom|center)(?:\s+half)?"
+            r"|(maximize|minimize|center|hide)\s+(?:(?:this|the|my)\s+window|([A-Za-z0-9 ]{2,25}))",
+            re.I,
+        ),
+        lambda m: (
+            "mac_window_manage",
+            {
+                "action": (m.group(2) or m.group(3) or "maximize").lower(),
+                "app": (m.group(1) or m.group(4) or "").strip(),
+            },
+        ),
+    ),
+    (
+        re.compile(
+            r"(?:create|make|add|new|write)\s+(?:an?\s+)?apple\s+note\s+(?:titled\s+|called\s+)?(.{2,70}?)\s+(?:with|saying|:)\s+(.{2,240})"
+            r"|(?:create|make|add|new)\s+(?:an?\s+)?apple\s+note(?:\s+(?:saying|with|about|:))?\s+(.{2,240})",
+            re.I,
+        ),
+        lambda m: (
+            "mac_apple_notes",
+            {
+                "action": "create",
+                "title": (m.group(1) or "").strip(),
+                "body": (m.group(2) or m.group(3) or "").strip(),
+            },
+        ),
+    ),
+    (
+        re.compile(
+            r"(?:list|show(?:\s+me)?)\s+(?:my\s+)?apple\s+notes"
+            r"|search\s+(?:my\s+)?apple\s+notes\s+(?:for\s+)?(.{2,60})",
+            re.I,
+        ),
+        lambda m: (
+            "mac_apple_notes",
+            {
+                "action": "search" if m.group(1) else "list",
+                "query": (m.group(1) or "").strip(),
+            },
+        ),
+    ),
+    (
+        re.compile(r"copy\s+(.{1,200}?)\s+to\s+(?:my\s+|the\s+)?clipboard", re.I),
+        lambda m: ("mac_clipboard_copy", {"text": m.group(1).strip()}),
+    ),
+    (
+        re.compile(
+            r"(?:list|show(?:\s+me)?)\s+(?:my\s+)?(?:apple\s+|mac\s+)?shortcuts"
+            r"|run\s+(?:the\s+|my\s+)?(?:apple\s+|mac\s+)?shortcut\s+(.{2,60})",
+            re.I,
+        ),
+        lambda m: (
+            "mac_shortcut_run",
+            {
+                "action": "run" if m.group(1) else "list",
+                "name": (m.group(1) or "").strip(),
+            },
+        ),
+    ),
+    (
+        re.compile(
+            r"open\s+(?:my\s+|the\s+)?(downloads|desktop|documents|docs|coding|home|applications)\s+(?:folder\s+)?in\s+finder",
+            re.I,
+        ),
+        lambda m: ("mac_finder_open", {"location": m.group(1).strip()}),
+    ),
+    (
+        re.compile(r"empty\s+(?:my\s+|the\s+)?(?:mac\s+)?trash(?:\s+bin)?", re.I),
+        lambda m: ("mac_empty_trash", {}),
     ),
     # -- WhatsApp Web instant paths (<80 ms read, Tier-2 confirmed send) ------
     (
