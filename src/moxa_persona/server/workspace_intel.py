@@ -267,22 +267,56 @@ def _git(repo: Path, *args: str, timeout: int = 10) -> subprocess.CompletedProce
     )
 
 
+def _is_blocked_relpath(rel_path: str) -> bool:
+    """True if any path component looks hidden or secret (e.g. .env, .moxa/..., secrets/...)."""
+    return any(_BLOCKED_FILE_RE.search(part) for part in Path(rel_path).parts if part)
+
+
+def _parse_porcelain_z(stdout: str) -> list[tuple[str, str]]:
+    """Parse `git status --porcelain=v1 -z` safely (unquoted paths with spaces & renames)."""
+    tokens = stdout.split("\0")
+    out: list[tuple[str, str]] = []
+    i = 0
+    while i < len(tokens):
+        entry = tokens[i]
+        if not entry or len(entry) < 4:
+            i += 1
+            continue
+        xy = entry[:2]
+        path = entry[3:]
+        out.append((xy, path))
+        # Renames/copies emit an extra NUL-terminated original path token right after
+        if xy[0] in ("R", "C") or xy[1] in ("R", "C"):
+            i += 2
+        else:
+            i += 1
+    return out
+
+
+def _safe_mtime(p: Path) -> float:
+    try:
+        return p.stat().st_mtime
+    except OSError:
+        return 0.0
+
+
 def git_status_summary(repo: str = "", *, quiet_if_not_repo: bool = False) -> str:
     root = _resolve_git_repo(repo)
     if root is None:
         return "" if quiet_if_not_repo else f"I couldn't find a git repository{f' named {repo}' if repo else ''}."
-    proc = _git(root, "status", "--porcelain=v1", "-b")
+    proc = _git(root, "status", "--porcelain=v1", "-b", "-z")
     if proc.returncode != 0:
         return "" if quiet_if_not_repo else f"Git status failed in {root.name}: {proc.stderr.strip()[:120]}"
-    lines = [ln for ln in proc.stdout.splitlines() if ln.strip()]
-    branch_line = lines[0][3:] if lines and lines[0].startswith("## ") else "unknown"
-    changed = lines[1:]
+    tokens = proc.stdout.split("\0")
+    branch_line = tokens[0][3:] if tokens and tokens[0].startswith("## ") else "unknown"
+    body = "\0".join(tokens[1:]) if tokens and tokens[0].startswith("## ") else proc.stdout
+    changed = _parse_porcelain_z(body)
     if not changed:
         return f"Git in {root.name} ({branch_line}): working tree is clean."
-    staged = sum(1 for ln in changed if ln[0] not in (" ", "?"))
-    unstaged = sum(1 for ln in changed if len(ln) > 1 and ln[1] not in (" ", "?"))
-    untracked = sum(1 for ln in changed if ln.startswith("??"))
-    names = [ln[3:].strip() for ln in changed[:5]]
+    staged = sum(1 for xy, _p in changed if xy[0] not in (" ", "?"))
+    unstaged = sum(1 for xy, _p in changed if xy[1] not in (" ", "?"))
+    untracked = sum(1 for xy, _p in changed if xy == "??")
+    names = [p for _xy, p in changed[:5]]
     counts = []
     if staged:
         counts.append(f"{staged} staged")
@@ -329,13 +363,16 @@ def search_documents(
 
     # Fast Tier 1: macOS Spotlight mdfind (<40 ms)
     if sys.platform == "darwin" and shutil.which("mdfind") and (q or ext):
+        safe_q = re.sub(r"[^A-Za-z0-9 _.-]+", "", q).strip()
+        safe_ext = re.sub(r"[^a-z0-9.]+", "", ext)
         for root in roots:
             preds = []
-            if q:
-                safe_q = q.replace('"', "").replace("'", "")
+            if safe_q:
                 preds.append(f'kMDItemDisplayName == "*{safe_q}*"cd')
-            if ext:
-                preds.append(f'kMDItemFSName == "*{ext}"cd')
+            if safe_ext:
+                preds.append(f'kMDItemFSName == "*{safe_ext}"cd')
+            if not preds:
+                continue
             expr = " && ".join(preds)
             try:
                 proc = subprocess.run(
@@ -391,7 +428,7 @@ def search_documents(
                     seen.add(p)
                     hits.append(p)
 
-    hits.sort(key=lambda p: p.stat().st_mtime if p.exists() else 0.0, reverse=True)
+    hits.sort(key=_safe_mtime, reverse=True)
     _LAST_DOC_RESULTS = hits[: max(1, min(limit, 15))]
     return _LAST_DOC_RESULTS
 
@@ -448,7 +485,7 @@ def _plan_organize(folder_name: str) -> tuple[Path | None, dict[str, list[Path]]
         return None, {}
     plan: dict[str, list[Path]] = {}
     for entry in sorted(target_dir.iterdir()):
-        if not entry.is_file() or entry.name.startswith("."):
+        if entry.is_symlink() or not entry.is_file() or entry.name.startswith("."):
             continue
         if _BLOCKED_FILE_RE.search(entry.name):
             continue
@@ -478,11 +515,19 @@ def run(name: str, args: dict[str, Any], said: str) -> Any:
         root = _resolve_git_repo(repo_arg)
         if root is None:
             return f"I couldn't find a git repository{f' named {repo_arg}' if repo_arg else ''}."
-        st = _git(root, "status", "--porcelain=v1")
-        files = [ln[3:].strip() for ln in st.stdout.splitlines() if ln.strip()]
+        st = _git(root, "status", "--porcelain=v1", "-z")
+        entries = _parse_porcelain_z(st.stdout)
+        if add_all:
+            files = [p for _xy, p in entries]
+        else:
+            files = [p for xy, p in entries if xy[0] not in (" ", "?")]
         if not files:
-            return f"{root.name} has no changes to commit."
-        safe_files = [f for f in files if not _BLOCKED_FILE_RE.search(Path(f).name)]
+            return (
+                f"{root.name} has no staged changes to commit."
+                if not add_all
+                else f"{root.name} has no changes to commit."
+            )
+        safe_files = [f for f in files if not _is_blocked_relpath(f)]
         if not safe_files:
             return "Only secret or hidden files are modified; I won't stage those automatically."
         return {
@@ -504,7 +549,12 @@ def run(name: str, args: dict[str, Any], said: str) -> Any:
         root = _resolve_git_repo(repo_arg)
         if root is None:
             return f"I couldn't find a git repository{f' named {repo_arg}' if repo_arg else ''}."
-        br = _git(root, "rev-parse", "--abbrev-ref", "HEAD").stdout.strip() or "main"
+        br = _git(root, "rev-parse", "--abbrev-ref", "HEAD").stdout.strip()
+        if not br or br == "HEAD":
+            return f"{root.name} is on a detached HEAD. Switch to a branch before pushing."
+        remote = (
+            _git(root, "config", "--get", f"branch.{br}.remote").stdout.strip() or "origin"
+        )
         ahead = _git(root, "log", "@{u}..HEAD", "--oneline")
         commits = [ln.strip() for ln in ahead.stdout.splitlines() if ln.strip()] if ahead.returncode == 0 else []
         detail = (
@@ -514,11 +564,11 @@ def run(name: str, args: dict[str, Any], said: str) -> Any:
         )
         return {
             "confirm": (
-                f"I'm about to push {root.name} branch {br}{detail} to GitHub. "
+                f"I'm about to push {root.name} branch {br}{detail} to {remote}. "
                 "Say yes to push, or cancel."
             ),
             "action": "git_push",
-            "args": {"repo": str(root), "branch": br},
+            "args": {"repo": str(root), "branch": br, "remote": remote},
         }
 
     if name == "search_documents":
@@ -594,10 +644,11 @@ def execute(action: str, args: dict[str, Any]) -> str:
     if action == "git_commit":
         root = Path(str(args.get("repo") or ""))
         msg = str(args.get("message") or "").strip()
-        files = [str(f) for f in (args.get("files") or []) if not _BLOCKED_FILE_RE.search(Path(str(f)).name)]
+        add_all = bool(args.get("add_all", True))
+        files = [str(f) for f in (args.get("files") or []) if not _is_blocked_relpath(str(f))]
         if not root.is_dir() or not msg:
             return "Missing repository or commit message."
-        if files:
+        if add_all and files:
             _git(root, "add", "--", *files)
         proc = _git(root, "commit", "-m", msg)
         if proc.returncode != 0:
@@ -607,12 +658,13 @@ def execute(action: str, args: dict[str, Any]) -> str:
     if action == "git_push":
         root = Path(str(args.get("repo") or ""))
         br = str(args.get("branch") or "main")
+        remote = str(args.get("remote") or "origin")
         if not root.is_dir():
             return "Repository not found."
-        proc = _git(root, "push", "origin", br, timeout=30)
+        proc = _git(root, "push", remote, br, timeout=30)
         if proc.returncode != 0:
             return f"Git push failed: {(proc.stderr or proc.stdout).strip()[:200]}"
-        return f"Pushed {root.name} ({br}) to origin."
+        return f"Pushed {root.name} ({br}) to {remote}."
 
     if action == "organize_folder":
         root = Path(str(args.get("folder") or "")).resolve()
@@ -621,9 +673,17 @@ def execute(action: str, args: dict[str, Any]) -> str:
             return "Refused to organize outside Downloads or Desktop."
         moved = 0
         for item in args.get("moves") or []:
-            src = Path(str(item.get("src") or "")).resolve()
+            raw_src = Path(str(item.get("src") or ""))
+            if raw_src.is_symlink():
+                continue
+            src = raw_src.resolve()
             bucket = str(item.get("bucket") or "").strip()
-            if not src.is_file() or src.parent != root or not bucket or _BLOCKED_FILE_RE.search(src.name):
+            if (
+                not src.is_file()
+                or src.parent != root
+                or not bucket
+                or _BLOCKED_FILE_RE.search(src.name)
+            ):
                 continue
             dest_dir = root / bucket
             dest_dir.mkdir(exist_ok=True)

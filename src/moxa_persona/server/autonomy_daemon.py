@@ -12,8 +12,10 @@ Provides:
 
 from __future__ import annotations
 
+import json
 import logging
 import os
+import re
 import threading
 import time
 from concurrent.futures import ThreadPoolExecutor, as_completed
@@ -110,8 +112,24 @@ def _poll_interval() -> int:
 # -- proactive signal detectors (deduplicated, baseline-seeded, DND-aware) ---
 
 
+def _load_seen_set(state_key: str) -> list[str]:
+    raw = memory_engine.get_state(state_key, "")
+    if not raw:
+        return []
+    try:
+        data = json.loads(raw)
+        return [str(x) for x in data] if isinstance(data, list) else []
+    except json.JSONDecodeError:
+        return [raw]
+
+
+def _save_seen_set(state_key: str, items: list[str], *, max_items: int = 30) -> None:
+    dedup = list(dict.fromkeys(items))[-max_items:]
+    memory_engine.set_state(state_key, json.dumps(dedup))
+
+
 def _check_upcoming_calendar_alert() -> list[str]:
-    """Alert once when a Google Calendar event starts within the next 1-15 minutes."""
+    """Alert once per event when a Google Calendar event starts within 1-15 minutes."""
     if not os.environ.get("GOOGLE_CALENDAR_ICS", "").strip().startswith("https://"):
         return []
     alerts: list[str] = []
@@ -123,6 +141,9 @@ def _check_upcoming_calendar_alert() -> list[str]:
         now = datetime.now().astimezone()
         end = now + timedelta(minutes=16)
         cal = assistant_tools._calendar()
+        seen = _load_seen_set("seen_cal_alerts")
+        seen_set = set(seen)
+        changed = False
         for ev in recurring_ical_events.of(cal).between(now, end):
             dt = ev.get("DTSTART").dt
             if not isinstance(dt, datetime):
@@ -133,10 +154,14 @@ def _check_upcoming_calendar_alert() -> list[str]:
                 continue
             title = str(ev.get("SUMMARY", "Upcoming event")).strip()[:100]
             sig = f"{title}|{start_dt.strftime('%Y-%m-%d %H:%M')}"
-            if memory_engine.get_state("seen_cal_alert", "") == sig:
+            if sig in seen_set:
                 continue
-            memory_engine.set_state("seen_cal_alert", sig)
+            seen.append(sig)
+            seen_set.add(sig)
+            changed = True
             alerts.append(f"Upcoming in {mins} minutes: {title}.")
+        if changed:
+            _save_seen_set("seen_cal_alerts", seen, max_items=30)
     except Exception as exc:
         logger.debug("Proactive calendar check skipped: %s", exc)
     return alerts
@@ -149,26 +174,44 @@ def _check_new_classroom_alert() -> list[str]:
 
         if not moxa_brain.gmail_configured():
             return []
-        cls = moxa_brain.check_classroom(limit=2)
+        cls = moxa_brain.check_classroom(limit=6)
         updates = cls.get("updates") or []
         if not updates:
             return []
+        sigs = [
+            f"{u.get('teacher', '')}|{u.get('subject', '')}|{u.get('date', '')}"
+            for u in updates
+        ]
+        seen = _load_seen_set("seen_classroom_sigs")
+        if not seen:
+            # First run: seed baseline with recent 6 items so old/archived notices never replay.
+            _save_seen_set("seen_classroom_sigs", sigs, max_items=40)
+            return []
+        seen_set = set(seen)
         newest = updates[0]
-        sig = f"{newest.get('teacher', '')}|{newest.get('subject', '')}|{newest.get('date', '')}"
-        prev = memory_engine.get_state("seen_classroom_sig", "")
-        if not prev:
-            # First run: seed baseline silently so old unread items never spam the user.
-            memory_engine.set_state("seen_classroom_sig", sig)
+        newest_sig = sigs[0]
+        if newest_sig in seen_set or not newest.get("unread"):
             return []
-        if sig == prev or not newest.get("unread"):
-            return []
-        memory_engine.set_state("seen_classroom_sig", sig)
+        seen.append(newest_sig)
+        _save_seen_set("seen_classroom_sigs", seen, max_items=40)
         teacher = redact(str(newest.get("teacher") or "A teacher")).strip()
         subj = redact(str(newest.get("subject") or "new announcement")).strip()[:100]
         return [f"New Google Classroom update from {teacher}: {subj}."]
     except Exception as exc:
         logger.debug("Proactive Classroom check skipped: %s", exc)
         return []
+
+
+def _matches_vip(chat_name: str, vip_tokens: set[str]) -> bool:
+    low = chat_name.strip().lower()
+    if not low:
+        return False
+    for tok in vip_tokens:
+        if len(tok) < 2:
+            continue
+        if low == tok or re.search(rf"\b{re.escape(tok)}\b", low):
+            return True
+    return False
 
 
 def _check_vip_whatsapp_alert() -> list[str]:
@@ -185,20 +228,20 @@ def _check_vip_whatsapp_alert() -> list[str]:
         if data.get("error"):
             return []
         vip_tokens = {
-            v["whatsapp_name"].lower() for v in vips if v.get("whatsapp_name")
-        } | {v["alias"].lower() for v in vips if v.get("alias")}
+            v["whatsapp_name"].strip().lower() for v in vips if v.get("whatsapp_name")
+        } | {v["alias"].strip().lower() for v in vips if v.get("alias")}
         alerts: list[str] = []
         for chat in data.get("chats") or []:
             cname = str(chat.get("name") or "").strip()
             unread = int(chat.get("unread") or 0)
             if unread <= 0 or not cname:
                 continue
-            low = cname.lower()
-            if not any(tok in low or low in tok for tok in vip_tokens):
+            if not _matches_vip(cname, vip_tokens):
                 continue
+            low = cname.lower()
             prev = str(chat.get("preview") or "")[:80]
             sig = f"{cname}|{unread}|{prev}"
-            state_key = f"seen_vip_wa_{low[:30]}"
+            state_key = f"seen_vip_wa_{re.sub(r'[^a-z0-9]+', '_', low)[:30]}"
             if memory_engine.get_state(state_key, "") == sig:
                 continue
             memory_engine.set_state(state_key, sig)
@@ -366,7 +409,7 @@ def run_routine(routine: str, *, minutes: int = 45, folder: str = "") -> str:
     key = (routine or "").strip().lower()
     if key in ("study", "study mode", "focus", "focus mode", "deep work"):
         mins = max(5, min(int(minutes or 45), 240))
-        from moxa_persona.server import assistant_tools, pc_control, vscode_coder
+        from moxa_persona.server import assistant_tools, vscode_coder
 
         memory_engine.set_dnd(True, minutes=mins)
         memory_engine.set_state("last_routine", f"study ({mins}m)")
@@ -375,7 +418,9 @@ def run_routine(routine: str, *, minutes: int = 45, folder: str = "") -> str:
             {"in_minutes": mins, "text": f"Your {mins}-minute study session is done — time for a break"},
             f"remind me in {mins} minutes",
         )
-        pc_control.run("media_control", {"action": "set_volume", "level": 25}, "set volume to 25")
+        assistant_tools.run(
+            "media_control", {"action": "set_volume", "level": 25}, "set volume to 25"
+        )
         vscode_coder.run("vscode_open", {"folder": folder}, "open vs code")
         return (
             f"Study mode started for {mins} minutes: focus alerts paused, break timer set, "

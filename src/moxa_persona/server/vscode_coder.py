@@ -1068,27 +1068,29 @@ def _run_code_checked(file_path: Path) -> tuple[bool, str]:
 
 
 def _self_heal_file(
-    file_path: Path, lang_display: str, *, max_retries: int = 2
+    file_path: Path, lang_display: str, *, max_retries: int = 2, topic: str = ""
 ) -> tuple[bool, int, str]:
     """Run *file_path* and auto-repair compile/runtime errors up to *max_retries* times."""
     ok, run_out = _run_code_checked(file_path)
     if ok:
         return True, 0, run_out
     fixes = 0
+    topic_ctx = f" Original goal: {topic}." if topic else ""
     for _attempt in range(max(0, min(max_retries, 3))):
         broken = file_path.read_text(encoding="utf-8", errors="replace")
         instruction = (
-            f"Fix the following compilation or runtime error cleanly while preserving all intended functionality. "
-            f"Error output: {run_out}"
+            f"Fix the following compilation or runtime error cleanly while preserving all intended functionality."
+            f"{topic_ctx} Error output: {run_out}"
         )
-        repaired, _provider = _generate_code(
+        repaired, provider = _generate_code(
             instruction,
             file_path.name,
             lang_display,
             existing_code=broken,
             mode="update",
         )
-        if not repaired.strip() or repaired.strip() == broken.strip():
+        # Never overwrite the user's code with a generic fallback starter template if LLMs failed!
+        if provider == "template" or not repaired.strip() or repaired.strip() == broken.strip():
             break
         file_path.write_text(repaired, encoding="utf-8")
         fixes += 1
@@ -1249,7 +1251,9 @@ def run(name: str, args: dict[str, Any], said: str) -> Any:
         verify = bool(args.get("verify", False))
         verify_note = ""
         if verify:
-            ok_v, fixes, run_out = _self_heal_file(file_path, lang_display, max_retries=2)
+            ok_v, fixes, run_out = _self_heal_file(
+                file_path, lang_display, max_retries=2, topic=topic
+            )
             fix_tag = (
                 f" (auto-fixed {fixes} error{'s' if fixes != 1 else ''})"
                 if fixes

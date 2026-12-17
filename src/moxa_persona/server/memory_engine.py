@@ -16,6 +16,7 @@ import re
 import time
 from typing import Any
 
+from moxa_persona.server import moxa_safety
 from moxa_persona.server.moxa_safety import _lock, db, looks_secret
 
 logger = logging.getLogger(__name__)
@@ -97,12 +98,12 @@ TOOLS = [
 ]
 NAMES = {t["function"]["name"] for t in TOOLS}
 
-_SCHEMA_READY = False
+_SCHEMA_DB_PATH: Any = None
 _EMAIL_RE = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
 
 
 def _ensure_tables(con: Any) -> None:
-    global _SCHEMA_READY
+    global _SCHEMA_DB_PATH
     con.executescript(
         """
         CREATE TABLE IF NOT EXISTS contacts (
@@ -123,19 +124,13 @@ def _ensure_tables(con: Any) -> None:
         );
         """
     )
-    _SCHEMA_READY = True
+    _SCHEMA_DB_PATH = moxa_safety.DB_PATH
 
 
 def _conn() -> Any:
     con = db()
-    if not _SCHEMA_READY:
+    if _SCHEMA_DB_PATH != moxa_safety.DB_PATH:
         _ensure_tables(con)
-    else:
-        # Handle test suites that swap moxa_safety.DB_PATH at runtime
-        try:
-            con.execute("SELECT 1 FROM contacts LIMIT 1")
-        except Exception:
-            _ensure_tables(con)
     return con
 
 
@@ -237,14 +232,22 @@ def resolve_contact(name: str) -> dict[str, Any] | None:
                 "WHERE lower(whatsapp_name)=? OR lower(email)=?",
                 (key, key),
             ).fetchone()
-        if not row:
+        if not row and len(key) >= 2:
             rows = con.execute(
                 "SELECT alias, whatsapp_name, email, vip, notes FROM contacts ORDER BY updated_ts DESC"
             ).fetchall()
+            # Pass 1: word-prefix match (e.g. "rahul" -> "Rahul Sharma", avoids "ra" matching "Imran")
             for r in rows:
-                if key in r[0].lower() or key in (r[1] or "").lower():
+                tokens = re.split(r"\s+", f"{r[0]} {r[1] or ''}".lower())
+                if any(tok.startswith(key) for tok in tokens if tok):
                     row = r
                     break
+            # Pass 2: substring match only for longer keys (>=4 chars)
+            if not row and len(key) >= 4:
+                for r in rows:
+                    if key in r[0].lower() or key in (r[1] or "").lower():
+                        row = r
+                        break
     if not row:
         return None
     return {

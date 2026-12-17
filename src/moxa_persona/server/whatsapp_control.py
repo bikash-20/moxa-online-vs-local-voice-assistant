@@ -227,9 +227,11 @@ def _build_scrape_updates_js(limit: int, unread_only: bool) -> str:
         "} "
         "let rows = Array.from(pane.querySelectorAll('[role=\"listitem\"]')); "
         "if (!rows.length) rows = Array.from(pane.querySelectorAll('[role=\"row\"], [data-testid=\"cell-frame-container\"]')); "
+        "rows.sort((a, b) => a.getBoundingClientRect().top - b.getBoundingClientRect().top); "
         "const clean = s => (s || '').replace(/\\s+/g, ' ').trim(); "
         "const timeRe = /^(\\d{1,2}:\\d{2}(\\s*[ap]m)?|yesterday|monday|tuesday|wednesday|thursday|friday|saturday|sunday|\\d{1,2}\\/\\d{1,2}\\/\\d{2,4})$/i; "
         "const chats = []; "
+        "const seenNames = new Set(); "
         "let totalUnreadMsgs = 0; "
         "let unreadChats = 0; "
         "for (const row of rows) { "
@@ -239,7 +241,8 @@ def _build_scrape_updates_js(limit: int, unread_only: bool) -> str:
         "    const autoSpans = Array.from(row.querySelectorAll('span[dir=\"auto\"]')).map(el => clean(el.innerText)).filter(Boolean); "
         "    name = autoSpans.find(s => !timeRe.test(s)) || ''; "
         "  } "
-        "  if (!name) continue; "
+        "  if (!name || seenNames.has(name)) continue; "
+        "  seenNames.add(name); "
         "  let unread = 0; "
         "  const unreadEl = row.querySelector('span[aria-label*=\"unread\" i], [data-testid=\"icon-unread-count\"]'); "
         "  if (unreadEl) { "
@@ -249,7 +252,6 @@ def _build_scrape_updates_js(limit: int, unread_only: bool) -> str:
         "  } "
         "  const muted = Boolean(row.querySelector('[data-icon=\"muted\"], [aria-label*=\"muted\" i]')); "
         "  let timeStr = ''; "
-        "  const lines = clean(row.innerText).split('\\n').map(s => s.trim()).filter(Boolean); "
         "  for (const el of row.querySelectorAll('div, span')) { "
         "    if (el.children.length === 0) { "
         "      const t = clean(el.innerText); "
@@ -277,18 +279,53 @@ def _build_scrape_updates_js(limit: int, unread_only: bool) -> str:
     )
 
 
+_WA_HEADER_NAME_JS = (
+    "(() => { "
+    "const main = document.querySelector('#main'); "
+    "if (!main) return ''; "
+    "const el = main.querySelector('[data-testid=\"conversation-info-header-chat-title\"], "
+    "header span[title], header [role=\"button\"] span[dir=\"auto\"]'); "
+    "return el ? (el.getAttribute('title') || el.innerText || '').replace(/\\s+/g, ' ').trim() : ''; "
+    "})()"
+)
+
+_WA_SET_EDITABLE_FN = (
+    "const setEditable = (box, text) => { "
+    "  box.focus(); "
+    "  const sel = window.getSelection(); "
+    "  if (sel) { "
+    "    const rng = document.createRange(); "
+    "    rng.selectNodeContents(box); "
+    "    sel.removeAllRanges(); "
+    "    sel.addRange(rng); "
+    "  } "
+    "  document.execCommand('delete', false, null); "
+    "  if (!text) return true; "
+    "  document.execCommand('insertText', false, text); "
+    "  const got = (box.innerText || '').replace(/\\s+/g, ' ').trim(); "
+    "  if (got === text.replace(/\\s+/g, ' ').trim()) return true; "
+    "  try { "
+    "    const dt = new DataTransfer(); "
+    "    dt.setData('text/plain', text); "
+    "    box.dispatchEvent(new ClipboardEvent('paste', {bubbles: true, cancelable: true, clipboardData: dt})); "
+    "  } catch (_e) {} "
+    "  return Boolean((box.innerText || '').replace(/\\s+/g, ' ').trim()); "
+    "}; "
+)
+
+
 def _build_select_visible_chat_js(contact: str) -> str:
     cfg = json.dumps({"query": contact.strip().lower()})
     return (
         f"(() => {{ const cfg = {cfg}; "
         "const clean = s => (s || '').replace(/\\s+/g, ' ').trim(); "
-        "const hdr = document.querySelector('#main header span[title], #main header span[dir=\"auto\"]'); "
-        "const curHdr = hdr ? clean(hdr.getAttribute('title') || hdr.innerText) : ''; "
+        f"const curHdr = {_WA_HEADER_NAME_JS}; "
         "if (curHdr && curHdr.toLowerCase() === cfg.query) "
         "  return JSON.stringify({status: 'selected', name: curHdr}); "
         "const pane = document.querySelector('#pane-side'); "
         "if (!pane) return JSON.stringify({status: 'not_ready'}); "
         "const rows = Array.from(pane.querySelectorAll('[role=\"listitem\"], [role=\"row\"]')); "
+        "rows.sort((a, b) => a.getBoundingClientRect().top - b.getBoundingClientRect().top); "
         "const exact = [], partial = []; "
         "for (const row of rows) { "
         "  const el = row.querySelector('span[title]') || row.querySelector('span[dir=\"auto\"]'); "
@@ -319,18 +356,17 @@ def _build_search_contact_js(contact: str) -> str:
     cfg = json.dumps({"query": contact.strip()})
     return (
         f"(() => {{ const cfg = {cfg}; "
+        "if (!cfg.query) { "
+        "  const cancelBtn = document.querySelector('#side button[aria-label*=\"Cancel search\" i], #side [data-icon=\"x-alt\"], #side button[aria-label*=\"Back\" i]'); "
+        "  if (cancelBtn) { (cancelBtn.closest('button') || cancelBtn).click(); return JSON.stringify({status: 'cleared'}); } "
+        "} "
         "const box = document.querySelector('#side div[contenteditable=\"true\"][role=\"textbox\"], "
         "  #side div[contenteditable=\"true\"][data-tab=\"3\"], "
         "  div[contenteditable=\"true\"][aria-label*=\"Search\" i]'); "
         "if (!box) return JSON.stringify({status: 'no_search_box'}); "
-        "box.focus(); "
-        "document.execCommand('selectAll', false, null); "
-        "document.execCommand('delete', false, null); "
-        "if (cfg.query) { "
-        "  document.execCommand('insertText', false, cfg.query); "
-        "  box.dispatchEvent(new InputEvent('input', {bubbles: true, data: cfg.query, inputType: 'insertText'})); "
-        "} "
-        "return JSON.stringify({status: 'searched'}); "
+        f"{_WA_SET_EDITABLE_FN}"
+        "setEditable(box, cfg.query); "
+        "return JSON.stringify({status: cfg.query ? 'searched' : 'cleared'}); "
         "})()"
     )
 
@@ -342,8 +378,7 @@ def _build_read_active_chat_js(limit: int) -> str:
         "const main = document.querySelector('#main'); "
         "if (!main) return JSON.stringify({status: 'no_chat'}); "
         "const clean = s => (s || '').replace(/\\s+/g, ' ').trim(); "
-        "const hdrEl = main.querySelector('header span[title], header span[dir=\"auto\"]'); "
-        "const chatName = hdrEl ? clean(hdrEl.getAttribute('title') || hdrEl.innerText) : 'this chat'; "
+        f"const chatName = {_WA_HEADER_NAME_JS} || 'this chat'; "
         "const bubbles = Array.from(main.querySelectorAll('div.message-in, div.message-out')); "
         "const msgs = []; "
         "for (const b of bubbles.slice(-cfg.limit)) { "
@@ -368,18 +403,16 @@ def _build_type_draft_js(expected_contact: str, message: str) -> str:
         "const clean = s => (s || '').replace(/\\s+/g, ' ').trim(); "
         "const main = document.querySelector('#main'); "
         "if (!main) return JSON.stringify({status: 'no_chat'}); "
-        "const hdrEl = main.querySelector('header span[title], header span[dir=\"auto\"]'); "
-        "const activeName = hdrEl ? clean(hdrEl.getAttribute('title') || hdrEl.innerText) : ''; "
+        f"const activeName = {_WA_HEADER_NAME_JS}; "
         "if (!activeName || (!activeName.toLowerCase().includes(cfg.contact) && !cfg.contact.includes(activeName.toLowerCase()))) "
         "  return JSON.stringify({status: 'wrong_chat', active: activeName}); "
         "const box = main.querySelector('footer div[contenteditable=\"true\"][role=\"textbox\"], footer div[contenteditable=\"true\"]'); "
         "if (!box) return JSON.stringify({status: 'no_composer'}); "
-        "box.focus(); "
-        "document.execCommand('selectAll', false, null); "
-        "document.execCommand('delete', false, null); "
-        "document.execCommand('insertText', false, cfg.message); "
-        "box.dispatchEvent(new InputEvent('input', {bubbles: true, data: cfg.message, inputType: 'insertText'})); "
-        "return JSON.stringify({status: 'drafted', active: activeName, typed: clean(box.innerText).slice(0, 200)}); "
+        f"{_WA_SET_EDITABLE_FN}"
+        "const typedOk = setEditable(box, cfg.message); "
+        "const typed = clean(box.innerText).slice(0, 200); "
+        "if (!typedOk || !typed) return JSON.stringify({status: 'type_failed', active: activeName}); "
+        "return JSON.stringify({status: 'drafted', active: activeName, typed}); "
         "})()"
     )
 
@@ -391,16 +424,14 @@ def _build_commit_send_js(expected_contact: str, message: str) -> str:
         "const clean = s => (s || '').replace(/\\s+/g, ' ').trim(); "
         "const main = document.querySelector('#main'); "
         "if (!main) return JSON.stringify({status: 'no_chat'}); "
-        "const hdrEl = main.querySelector('header span[title], header span[dir=\"auto\"]'); "
-        "const activeName = hdrEl ? clean(hdrEl.getAttribute('title') || hdrEl.innerText) : ''; "
+        f"const activeName = {_WA_HEADER_NAME_JS}; "
         "if (!activeName || (!activeName.toLowerCase().includes(cfg.contact) && !cfg.contact.includes(activeName.toLowerCase()))) "
         "  return JSON.stringify({status: 'wrong_chat', active: activeName}); "
         "const box = main.querySelector('footer div[contenteditable=\"true\"][role=\"textbox\"], footer div[contenteditable=\"true\"]'); "
         "if (!box) return JSON.stringify({status: 'no_composer'}); "
-        "if (!clean(box.innerText)) { "
-        "  box.focus(); "
-        "  document.execCommand('insertText', false, cfg.message); "
-        "  box.dispatchEvent(new InputEvent('input', {bubbles: true, data: cfg.message, inputType: 'insertText'})); "
+        f"{_WA_SET_EDITABLE_FN}"
+        "if (clean(box.innerText) !== clean(cfg.message)) { "
+        "  if (!setEditable(box, cfg.message)) return JSON.stringify({status: 'type_failed', active: activeName}); "
         "} "
         "const sendBtn = main.querySelector('footer button[aria-label=\"Send\" i], footer span[data-icon=\"send\"], footer button[data-tab=\"11\"]'); "
         "if (sendBtn) { "
@@ -447,10 +478,11 @@ def _ensure_whatsapp_ready(*, activate: bool = False, auto_open: bool = True) ->
 
 
 def _resolve_wa_contact_name(raw_contact: str) -> str:
-    rec = memory_engine.resolve_contact(raw_contact)
+    cleaned = raw_contact.strip().strip(".,!?:;\"'")
+    rec = memory_engine.resolve_contact(cleaned)
     if rec and rec.get("whatsapp_name"):
         return str(rec["whatsapp_name"])
-    return raw_contact.strip()
+    return cleaned
 
 
 def _select_chat(contact: str, *, activate: bool = True) -> tuple[bool, str]:

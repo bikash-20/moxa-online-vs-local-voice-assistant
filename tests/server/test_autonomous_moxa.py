@@ -32,7 +32,7 @@ from moxa_persona.server import (
 def isolated_db(tmp_path, monkeypatch):
     db_file = tmp_path / "moxa_test.db"
     monkeypatch.setattr(moxa_safety, "DB_PATH", db_file)
-    monkeypatch.setattr(memory_engine, "_SCHEMA_READY", False)
+    monkeypatch.setattr(memory_engine, "_SCHEMA_DB_PATH", None)
     moxa_brain._DRAFTS.clear()
     assistant_tools._EVENTS.clear()
     return db_file
@@ -266,20 +266,25 @@ def test_parallel_morning_brief_and_study_routine(isolated_db, monkeypatch):
     assert "Dhaka" in brief and "22°C" in brief
     assert "3 unread messages across 2 chats" in brief
 
-    # Study routine sets DND + reminder + volume + opens VS Code
+    # Study routine sets DND + reminder + assistant_tools volume + opens VS Code
     called = []
     monkeypatch.setattr(
         vscode_coder, "run", lambda n, a, s: called.append(n) or "Opened VS Code."
     )
-    from moxa_persona.server import pc_control
+    orig_at_run = assistant_tools.run
 
-    monkeypatch.setattr(
-        pc_control, "run", lambda n, a, s: called.append(n) or "Volume 25%."
-    )
+    def fake_at_run(n, a, s):
+        called.append(n)
+        if n == "media_control":
+            return "Volume 25%."
+        return orig_at_run(n, a, s)
+
+    monkeypatch.setattr(assistant_tools, "run", fake_at_run)
     res = autonomy_daemon.run_routine("study", minutes=30)
     assert "Study mode started for 30 minutes" in res
     assert memory_engine.is_dnd_active() is True
     assert "vscode_open" in called and "media_control" in called
+    assert "set_reminder" in called
 
 
 # -- 4. Voice Git, Document/PDF Reader, & Safe Downloads Organizer ------------
@@ -501,3 +506,117 @@ def test_dynamic_local_tool_gating_keeps_tool_count_tiny():
         )
         is False
     )
+
+
+# -- 7. Audit Regression Tests (all 12 bug fixes) -----------------------------
+
+
+def test_audit_regressions_git_spaces_add_all_symlinks_and_secrets(
+    isolated_db, tmp_path, monkeypatch
+):
+    repo = tmp_path / "space_repo"
+    repo.mkdir()
+    subprocess.run(["git", "init", "-q", str(repo)], check=True)
+    subprocess.run(
+        ["git", "-C", str(repo), "config", "user.email", "dev@example.com"], check=True
+    )
+    subprocess.run(
+        ["git", "-C", str(repo), "config", "user.name", "Dev"], check=True
+    )
+    # File with spaces + secret inside subdirectory
+    (repo / "my notes.py").write_text("print('v1')\n", encoding="utf-8")
+    (repo / "unstaged.py").write_text("print('skip')\n", encoding="utf-8")
+    sec_dir = repo / "secrets"
+    sec_dir.mkdir()
+    (sec_dir / "key.txt").write_text("secret", encoding="utf-8")
+    monkeypatch.setattr(workspace_intel, "_resolve_git_repo", lambda r="": repo)
+
+    # Stage only "my notes.py" and commit with add_all=False
+    subprocess.run(["git", "-C", str(repo), "add", "--", "my notes.py"], check=True)
+    prep = workspace_intel.run(
+        "git_commit",
+        {"message": "Commit spaced file", "add_all": False},
+        "git commit",
+    )
+    assert isinstance(prep, dict) and prep["args"]["files"] == ["my notes.py"]
+    done = workspace_intel.execute("git_commit", prep["args"])
+    assert "Committed changes in space_repo" in done
+    # unstaged.py and secrets/key.txt must remain untracked!
+    st = subprocess.check_output(
+        ["git", "-C", str(repo), "status", "--porcelain=v1"], text=True
+    )
+    assert "unstaged.py" in st
+    assert "secrets/" in st
+
+    # add_all=True still blocks secrets/key.txt
+    prep2 = workspace_intel.run(
+        "git_commit", {"message": "Add rest", "add_all": True}, "git commit"
+    )
+    assert isinstance(prep2, dict)
+    assert all("secrets" not in f for f in prep2["args"]["files"])
+
+    # Organizer ignores symlinks pointing outside Downloads
+    dl = tmp_path / "Downloads"
+    dl.mkdir()
+    outside = tmp_path / "outside.pdf"
+    outside.write_text("do not move", encoding="utf-8")
+    (dl / "link.pdf").symlink_to(outside)
+    monkeypatch.setattr(workspace_intel.Path, "home", classmethod(lambda cls: tmp_path))
+    org_res = workspace_intel.run("organize_downloads", {"folder": "Downloads"}, "org")
+    assert isinstance(org_res, str) and "already tidy" in org_res
+
+
+def test_audit_regressions_self_heal_never_clobbers_with_template(
+    tmp_path, monkeypatch
+):
+    monkeypatch.setenv("MOXA_CODE_WORKSPACE", str(tmp_path))
+    f = tmp_path / "broken.py"
+    orig_code = "def important_work(:\n    pass\n"
+    f.write_text(orig_code, encoding="utf-8")
+    monkeypatch.setattr(
+        vscode_coder,
+        "_generate_code",
+        lambda *a, **kw: ("print('Hello from Moxa!')\n", "template"),
+    )
+    ok, fixes, _out = vscode_coder._self_heal_file(f, "Python", max_retries=2)
+    assert ok is False and fixes == 0
+    assert f.read_text(encoding="utf-8") == orig_code
+
+
+def test_audit_regressions_vip_matching_contact_prefix_and_regex_guards(
+    isolated_db, monkeypatch
+):
+    # Contact prefix avoids short substring false-positives
+    memory_engine.upsert_contact("Imran", whatsapp_name="Imran Khan")
+    memory_engine.upsert_contact("Rahul", whatsapp_name="Rahul Sharma")
+    assert memory_engine.resolve_contact("ra")["alias"] == "Rahul"
+    assert memory_engine.resolve_contact("a") is None
+
+    # VIP matching requires word boundary, never matches unrelated single-letter chats
+    assert autonomy_daemon._matches_vip("Amma", {"amma"}) is True
+    assert autonomy_daemon._matches_vip("A", {"amma"}) is False
+    assert autonomy_daemon._matches_vip("Drama Club", {"ram"}) is False
+
+    # Non-git phrases must NOT hijack git_commit or git_push
+    monkeypatch.setattr(moxa_brain, "_run_tool", lambda *a, **kw: "SHOULD_NOT_RUN")
+    assert moxa_brain._instant("t", "Commit to studying every day") is None
+    assert moxa_brain._instant("t", "push") is None
+
+    # Natural WhatsApp & fix-my-code phrasings MUST route cleanly
+    seen: list[tuple[str, dict]] = []
+    monkeypatch.setattr(
+        moxa_brain,
+        "_run_tool",
+        lambda conv, name, args, said="": seen.append((name, args)) or f"OK:{name}",
+    )
+    assert (
+        moxa_brain._instant(
+            "t", "Go to WhatsApp and send a message to Rahul saying I am coming"
+        )
+        == "OK:whatsapp_send_message"
+    )
+    assert seen[-1] == (
+        "whatsapp_send_message",
+        {"contact": "Rahul", "message": "I am coming"},
+    )
+    assert moxa_brain._instant("t", "Fix my code") == "OK:vscode_fix_code"

@@ -861,7 +861,8 @@ _LOCAL_TOOL_GROUPS: dict[str, tuple[re.Pattern[str], frozenset[str]]] = {
     "autonomy": (
         re.compile(
             r"\b(routine|study\s+mode|coding\s+mode|focus\s+mode|do\s+not\s+disturb|dnd|"
-            r"proactive|alert|alerts|contact|contacts|vip|morning\s+brief|morning\s+routine)\b",
+            r"proactive|alert|alerts|contact|contacts|vip|morning\s+brief|morning\s+routine)\b"
+            r"|\bsave\b.*\b(e-?mail|whatsapp|contact|vip)\b",
             re.I,
         ),
         frozenset(
@@ -922,7 +923,7 @@ _THINKING_MODEL_RE = re.compile(
     r"(qwen3|deepseek-r1|nemotron|qwq|gpt-oss|cogito|openthinker|r1)", re.I
 )
 _LOCAL_TOOL_INTENT_RE = re.compile(
-    r"\b(open|launch|close|quit|create|make|delete|remove|write|edit|update|modify|fix|debug|"
+    r"\b(open|launch|close|quit|create|make|delete|remove|write|edit|update|modify|fix|debug|save|"
     r"run|compile|scroll|click|search\s+(?:for|on|in|google|youtube|chrome|the\s+web)|"
     r"google|find|fetch|check|show\s+me|list|send|draft|compose|reply|e-?mail|gmail|inbox|"
     r"whatsapp|whats\s+app|classroom|assignment|teacher|calendar|schedule|meeting|event|"
@@ -2704,13 +2705,13 @@ _INSTANT: list[tuple[re.Pattern[str], Any]] = [
     (
         re.compile(
             r"(?:(?:open|go\s+to)\s+(?:whats\s*app|whatsapp)\s+and\s+)?"
-            r"(?:send\s+(?:a\s+)?(?:whats\s*app|whatsapp)\s+message\s+to|message|text|write\s+(?:a\s+)?message\s+to|whats\s*app)\s+"
+            r"(?:send\s+(?:a\s+)?(?:(?:whats\s*app|whatsapp)\s+)?message\s+to|message|text|write\s+(?:a\s+)?message\s+to|whats\s*app)\s+"
             r"([A-Za-z0-9 _.'-]{2,45}?)(?:\s+on\s+(?:whats\s*app|whatsapp))?\s+"
             r"(?:saying|that|:)\s*(.{2,240})"
             r"|(?:send\s+(?:a\s+)?message\s+to|message|text|write\s+(?:a\s+)?message\s+to)\s+"
             r"([A-Za-z0-9 _.'-]{2,45}?)\s+on\s+(?:whats\s*app|whatsapp)\s+(.{2,240})"
             r"|(?:(?:open|go\s+to)\s+(?:whats\s*app|whatsapp)\s+and\s+)?"
-            r"(?:send\s+(?:a\s+)?(?:whats\s*app|whatsapp)\s+message\s+to|message|text|write\s+(?:a\s+)?message\s+to|whats\s*app)\s+"
+            r"(?:send\s+(?:a\s+)?(?:(?:whats\s*app|whatsapp)\s+)?message\s+to|message|text|write\s+(?:a\s+)?message\s+to|whats\s*app)\s+"
             r"([A-Za-z0-9_.'-]{2,30})\s+(.{2,240})",
             re.I,
         ),
@@ -2859,14 +2860,17 @@ _INSTANT: list[tuple[re.Pattern[str], Any]] = [
     ),
     (
         re.compile(
-            r"(?:git\s+)?commit(?:\s+(?:my\s+)?(?:changes|work))?(?:\s+with\s+message|\s+message)?\s+[\"']?(.{3,120}?)[\"']?",
+            r"git\s+commit(?:\s+(?:my\s+|the\s+)?(?:changes|work|code))?(?:\s+with\s+message|\s+message|\s+-m)?\s+[\"']?(.{3,120}?)[\"']?"
+            r"|commit\s+(?:my\s+|the\s+)?(?:changes|work|code|files|repo)(?:\s+with\s+message|\s+message)?\s+[\"']?(.{3,120}?)[\"']?",
             re.I,
         ),
-        lambda m: ("git_commit", {"message": m.group(1).strip()}),
+        lambda m: ("git_commit", {"message": (m.group(1) or m.group(2) or "").strip()}),
     ),
     (
         re.compile(
-            r"(?:git\s+push|push\s+(?:my\s+)?(?:changes|code|commits?)?\s*(?:to\s+github|to\s+origin)?)",
+            r"git\s+push(?:\s+(?:to\s+)?(?:github|origin))?"
+            r"|push\s+(?:my\s+|the\s+)?(?:changes|code|commits?)(?:\s+to\s+(?:github|origin|remote))?"
+            r"|push\s+to\s+(?:github|origin)",
             re.I,
         ),
         lambda m: ("git_push", {}),
@@ -2899,10 +2903,10 @@ _INSTANT: list[tuple[re.Pattern[str], Any]] = [
     ),
     (
         re.compile(
-            r"(?:fix|debug|repair)\s+(?:this\s+(?:code|file)|the\s+(?:code|file|errors?)|("
+            r"(?:fix|debug|repair)\s+(?:(?:this|the|my)\s+(?:code|file)|the\s+errors?|("
             + _CODE_EXT_TOKEN_RE
             + r"))"
-            r"|fix\s+(?:the\s+)?errors?\s+in\s+(?:this\s+file|("
+            r"|fix\s+(?:the\s+)?errors?\s+in\s+(?:(?:this|the|my)\s+file|("
             + _CODE_EXT_TOKEN_RE
             + r"))",
             re.I,
@@ -3434,6 +3438,7 @@ _SYS_STATUS_Q = re.compile(
 
 _DOC_READ_Q = re.compile(
     r"\b(?:read|summarize|explain)\s+(?:my\s+|the\s+)?(.{2,60}?)\s+(?:pdf|docx?|document)(?:\s+page\s+(\d{1,3}))?"
+    r"|\b(?:read|summarize|explain)\s+(?:my\s+|the\s+)?(?:pdf|docx?|document)\s+(?:about\s+|called\s+|named\s+)?(.{2,60})"
     r"|(?:summarize|read)\s+page\s+(\d{1,3})\s+of\s+(?:my\s+|the\s+)?(.{2,60})",
     re.I,
 )
@@ -3450,8 +3455,8 @@ def _prefetch(conv: str, said: str) -> str | None:
     if _DOC_READ_Q.search(ask):
         dm = _DOC_READ_Q.search(ask)
         if dm:
-            target = (dm.group(1) or dm.group(4) or "").strip()
-            page = int(dm.group(2) or dm.group(3) or 0)
+            target = (dm.group(1) or dm.group(3) or dm.group(5) or "").strip()
+            page = int(dm.group(2) or dm.group(4) or 0)
             return _run_tool(conv, "read_document", {"target": target, "page": page}, said)
     if _PAGE_READ_Q.search(ask):
         target = (
