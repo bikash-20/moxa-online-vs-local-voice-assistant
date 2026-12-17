@@ -163,19 +163,24 @@ TOOLS = [
         "function": {
             "name": "switch_chrome_tab",
             "description": (
-                "Switch between open Google Chrome tabs by site/title name, move to next/previous tab, "
-                "or list open tabs."
+                "Manage open Google Chrome tabs: switch by site/title name, move to next/previous tab, "
+                "list open tabs, or close the current tab, a named tab, or all matching tabs."
             ),
             "parameters": {
                 "type": "object",
                 "properties": {
                     "action": {
                         "type": "string",
-                        "description": "'switch', 'next', 'previous', or 'list' (default 'switch')",
+                        "description": (
+                            "'switch', 'next', 'previous', 'list', 'close', or 'close_all' (default 'switch')"
+                        ),
                     },
                     "target": {
                         "type": "string",
-                        "description": "Tab name or site keyword (e.g. 'youtube', 'facebook', 'linkedin', 'moxa')",
+                        "description": (
+                            "Tab name or site keyword (e.g. 'whatsapp', 'youtube', 'facebook', 'linkedin'; "
+                            "leave empty with action='close' to close the current active tab)"
+                        ),
                     },
                 },
             },
@@ -664,15 +669,15 @@ def _normalize_chrome_hint(target: str) -> str:
     return _SITE_HOST_HINTS.get(low, low)
 
 
+def _is_moxa_hud_url(url: str) -> bool:
+    u = (url or "").lower()
+    return ("127.0.0.1:" in u or "localhost:" in u) and ("/moxa" in u or "/ultron" in u)
+
+
 def _remember_chrome_url(url: str) -> None:
     global _LAST_CHROME_TAB_URL
     u = (url or "").strip()
-    if (
-        u.startswith(("http://", "https://"))
-        and "127.0.0.1:5173/moxa" not in u
-        and "localhost:5173/moxa" not in u
-        and ":5173/ultron" not in u
-    ):
+    if u.startswith(("http://", "https://")) and not _is_moxa_hud_url(u):
         _LAST_CHROME_TAB_URL = u
 
 
@@ -776,7 +781,7 @@ on run argv
           repeat with cand from tabCount to 1 by -1
             set t to tab cand of w1
             set u to URL of t
-            if (u starts with "http") and (u does not contain "127.0.0.1:5173/moxa") and (u does not contain "localhost:5173/moxa") and (u does not contain ":5173/ultron") then
+            if (u starts with "http") and not ((u contains "127.0.0.1:" or u contains "localhost:") and (u contains "/moxa" or u contains "/ultron")) then
               set targetWin to w1
               set targetTabIdx to cand
               set targetLabel to title of t
@@ -792,7 +797,7 @@ on run argv
             repeat with t in tabs of w
               set idx to idx + 1
               set u to URL of t
-              if (u starts with "http") and (u does not contain "127.0.0.1:5173/moxa") and (u does not contain "localhost:5173/moxa") and (u does not contain ":5173/ultron") then
+              if (u starts with "http") and not ((u contains "127.0.0.1:" or u contains "localhost:") and (u contains "/moxa" or u contains "/ultron")) then
                 set targetWin to w
                 set targetTabIdx to idx
                 set targetLabel to title of t
@@ -1147,7 +1152,7 @@ tell application "Google Chrome"
     repeat with t in tabs of w
       set idx to idx + 1
       set u to URL of t
-      if (u contains "127.0.0.1:5173/moxa") or (u contains "localhost:5173/moxa") or (u contains ":5173/ultron") then
+      if ((u contains "127.0.0.1:" or u contains "localhost:") and (u contains "/moxa" or u contains "/ultron")) then
         set active tab index of w to idx
         set index of w to 1
         activate
@@ -1174,6 +1179,81 @@ end tell
     return "Opened the Moxa voice interface."
 
 
+_MAC_CLOSE_CHROME_TAB_APPLESCRIPT = r'''
+on isMoxaTab(u)
+  return ((u contains "127.0.0.1:" or u contains "localhost:") and (u contains "/moxa" or u contains "/ultron"))
+end isMoxaTab
+
+on run argv
+  set hintStr to item 1 of argv
+  set closeAll to (item 2 of argv) is "1"
+  tell application "System Events"
+    if not (exists process "Google Chrome") then return "NO_CHROME"
+  end tell
+  tell application "Google Chrome"
+    if (count of windows) is 0 then return "NO_WINDOW"
+    if hintStr is "" then
+      set w1 to front window
+      set aTab to active tab of w1
+      set u to URL of aTab
+      set ttl to title of aTab
+      if my isMoxaTab(u) then return "PROTECTED_MOXA"
+      close aTab
+      return "CLOSED|||" & ttl
+    end if
+    if closeAll then
+      set closedCount to 0
+      repeat with w in (windows as list)
+        set n to count of tabs of w
+        repeat with idx from n to 1 by -1
+          set t to tab idx of w
+          set u to URL of t
+          set ttl to title of t
+          if not my isMoxaTab(u) then
+            if (u contains hintStr) or (ttl contains hintStr) then
+              close t
+              set closedCount to closedCount + 1
+            end if
+          end if
+        end repeat
+      end repeat
+      if closedCount > 0 then return "CLOSED_ALL|||" & closedCount
+      return "NOT_FOUND"
+    end if
+    set w1 to front window
+    set aTab to active tab of w1
+    set au to URL of aTab
+    set attl to title of aTab
+    if (not my isMoxaTab(au)) and ((au contains hintStr) or (attl contains hintStr)) then
+      close aTab
+      return "CLOSED|||" & attl
+    end if
+    repeat with w in windows
+      repeat with t in (tabs of w as list)
+        set u to URL of t
+        if (not my isMoxaTab(u)) and (u contains hintStr) then
+          set ttl to title of t
+          close t
+          return "CLOSED|||" & ttl
+        end if
+      end repeat
+    end repeat
+    repeat with w in windows
+      repeat with t in (tabs of w as list)
+        set u to URL of t
+        set ttl to title of t
+        if (not my isMoxaTab(u)) and (ttl contains hintStr) then
+          close t
+          return "CLOSED|||" & ttl
+        end if
+      end repeat
+    end repeat
+    return "NOT_FOUND"
+  end tell
+end run
+'''
+
+
 _MAC_SWITCH_CHROME_TAB_APPLESCRIPT = r'''
 on run argv
   set hintStr to item 1 of argv
@@ -1188,7 +1268,7 @@ on run argv
       repeat with t in tabs of w
         set idx to idx + 1
         set u to URL of t
-        if (u does not contain "127.0.0.1:5173/moxa") and (u does not contain "localhost:5173/moxa") and (u does not contain ":5173/ultron") then
+        if not ((u contains "127.0.0.1:" or u contains "localhost:") and (u contains "/moxa" or u contains "/ultron")) then
           if u contains hintStr then
             set active tab index of w to idx
             set index of w to 1
@@ -1205,7 +1285,7 @@ on run argv
         set idx to idx + 1
         set u to URL of t
         set ttl to title of t
-        if (u does not contain "127.0.0.1:5173/moxa") and (u does not contain "localhost:5173/moxa") and (u does not contain ":5173/ultron") then
+        if not ((u contains "127.0.0.1:" or u contains "localhost:") and (u contains "/moxa" or u contains "/ultron")) then
           if ttl contains hintStr then
             set active tab index of w to idx
             set index of w to 1
@@ -1256,7 +1336,7 @@ tell application "Google Chrome"
       set idx to idx + 1
       set u to URL of t
       set ttl to title of t
-      if (u does not contain "127.0.0.1:5173/moxa") and (u does not contain "localhost:5173/moxa") and (u does not contain ":5173/ultron") then
+      if not ((u contains "127.0.0.1:" or u contains "localhost:") and (u contains "/moxa" or u contains "/ultron")) then
         if idx is aIdx then
           set end of out to (ttl & " (active)")
         else
@@ -1313,6 +1393,48 @@ end tell
             _remember_chrome_url(u)
             return f"Switched to {_clean_tab_label(ttl)}."
         return f"Switched to {_clean_tab_label(out)}."
+
+    if action in ("close", "close_all"):
+        cleaned_target = _clean_tab_target(target)
+        low_target = cleaned_target.lower()
+        if low_target in ("moxa", "moksha", "moxa ui", "moxa voice", "moxa voice ui"):
+            return (
+                "I won't close the Moxa voice tab while we're talking. "
+                "Close it manually if you want to exit."
+            )
+        if low_target in ("", "this", "current", "active", "tab", "the", "it"):
+            hint = ""
+        else:
+            hint = _SITE_HOST_HINTS.get(low_target, low_target)
+        close_all_flag = "1" if action == "close_all" else "0"
+        proc = subprocess.run(
+            ["osascript", "-", hint, close_all_flag],
+            input=_MAC_CLOSE_CHROME_TAB_APPLESCRIPT,
+            capture_output=True,
+            text=True,
+            timeout=5,
+            check=False,
+        )
+        out = (proc.stdout or "").strip()
+        if out == "NO_CHROME":
+            return "Google Chrome isn't running."
+        if out == "NO_WINDOW":
+            return "No Chrome window is open."
+        if out == "PROTECTED_MOXA":
+            return (
+                "You're currently on the Moxa voice tab, so I won't close it. "
+                "Say which tab to close, like 'close WhatsApp' or 'close YouTube'."
+            )
+        if out.startswith("CLOSED|||"):
+            ttl = _clean_tab_label(out.split("|||", 1)[1])
+            return f"Closed {ttl or cleaned_target or 'the current tab'}."
+        if out.startswith("CLOSED_ALL|||"):
+            cnt = out.split("|||", 1)[1].strip()
+            label = cleaned_target or "matching"
+            return f"Closed {cnt} {label} tab{'s' if cnt != '1' else ''}."
+        if cleaned_target:
+            return f"I couldn't find an open Chrome tab matching {cleaned_target}."
+        return "Couldn't close the active Chrome tab."
 
     cleaned_target = _clean_tab_target(target)
     low_target = cleaned_target.lower()
@@ -1522,7 +1644,7 @@ on run argv
       set t to tab cand of w1
       set u to URL of t
       set ttl to title of t
-      if (u starts with "http") and (u does not contain "127.0.0.1:5173/moxa") and (u does not contain "localhost:5173/moxa") and (u does not contain ":5173/ultron") then
+      if (u starts with "http") and not ((u contains "127.0.0.1:" or u contains "localhost:") and (u contains "/moxa" or u contains "/ultron")) then
         set end of tabList to (ttl & " [" & u & "]")
         if focusU is "" then
           if (lastUrl is not "") and ((u is lastUrl) or (u starts with lastUrl)) then
@@ -1536,7 +1658,7 @@ on run argv
       repeat with cand from tabCount to 1 by -1
         set t to tab cand of w1
         set u to URL of t
-        if (u starts with "http") and (u does not contain "127.0.0.1:5173/moxa") and (u does not contain "localhost:5173/moxa") and (u does not contain ":5173/ultron") then
+        if (u starts with "http") and not ((u contains "127.0.0.1:" or u contains "localhost:") and (u contains "/moxa" or u contains "/ultron")) then
           set focusU to u
           set focusT to title of t
           exit repeat
@@ -1868,7 +1990,7 @@ on run argv
         set idx to idx + 1
         set u to URL of t
         set ttl to title of t
-        if (u starts with "http") and (u does not contain "127.0.0.1:5173/moxa") and (u does not contain "localhost:5173/moxa") and (u does not contain ":5173/ultron") then
+        if (u starts with "http") and not ((u contains "127.0.0.1:" or u contains "localhost:") and (u contains "/moxa" or u contains "/ultron")) then
           set okHint to true
           if hintStr is not "" then
             if (u does not contain hintStr) and (ttl does not contain hintStr) then

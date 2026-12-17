@@ -796,7 +796,7 @@ def persona(text: str) -> str:
 _LOCAL_TOOL_GROUPS: dict[str, tuple[re.Pattern[str], frozenset[str]]] = {
     "browser": (
         re.compile(
-            r"\b(open|launch|visit|go\s+to|switch|tab|chrome|browser|google|youtube|yt|"
+            r"\b(open|launch|visit|go\s+to|switch|close|tab|tabs|chrome|browser|google|youtube|yt|"
             r"facebook|fb|instagram|insta|ig|linkedin|twitter|reddit|wikipedia|github|"
             r"scroll|click|link|result|search|video|reel|reels|short|shorts|pause|play|"
             r"resume|replay|restart|mute|unmute|fullscreen|skip\s+ad|forward|rewind|moxa\s+ui)\b",
@@ -2487,6 +2487,47 @@ _INSTANT: list[tuple[re.Pattern[str], Any]] = [
         ),
     ),
     (
+        re.compile(
+            r"close\s+(?:the\s+|this\s+|my\s+)?(?:current\s+|active\s+)?tab(?:\s+now)?",
+            re.I,
+        ),
+        lambda m: ("switch_chrome_tab", {"action": "close", "target": ""}),
+    ),
+    (
+        re.compile(
+            r"close\s+all\s+(?:the\s+|my\s+)?(.{2,45}?)\s+tabs?",
+            re.I,
+        ),
+        lambda m: (
+            "switch_chrome_tab",
+            {"action": "close_all", "target": m.group(1).strip()},
+        ),
+    ),
+    (
+        re.compile(
+            r"close\s+(?:the\s+|my\s+|that\s+)?(.{2,50}?)\s+tab(?:\s+now)?",
+            re.I,
+        ),
+        lambda m: (
+            "switch_chrome_tab",
+            {"action": "close", "target": m.group(1).strip()},
+        ),
+    ),
+    (
+        re.compile(
+            r"close\s+(?:the\s+|my\s+|that\s+)?"
+            r"(whats\s*app|whatsapp|youtube|you\s+tube|yt|facebook|fb|instagram|insta|ig|"
+            r"linkedin|linked\s+in|chatgpt|chat\s+gpt|gmail|classroom|google\s+classroom|"
+            r"github|git\s+hub|reddit|twitter|netflix|amazon|deepseek|wikipedia)"
+            r"(?:\s+(?:page|site|website|feed|now))?",
+            re.I,
+        ),
+        lambda m: (
+            "switch_chrome_tab",
+            {"action": "close", "target": m.group(1).strip()},
+        ),
+    ),
+    (
         re.compile(r"(?:go\s+to\s+)?(?:the\s+)?(next|previous|prev)\s+tab", re.I),
         lambda m: (
             "switch_chrome_tab",
@@ -3826,6 +3867,14 @@ _HEARD_FIXES = [
     (
         re.compile(r"\b(?:posit|paws\s+it)\b", re.I),
         "pause it",
+    ),
+    (
+        re.compile(
+            r"\b(open|close|switch\s+to|go\s+to|back\s+to|check|updates?\s+from)"
+            r"[\s,]+(?:my\s+|the\s+)?what'?s\s+up\b",
+            re.I,
+        ),
+        r"\1 WhatsApp",
     ),
     (
         re.compile(

@@ -459,3 +459,66 @@ def test_switch_chrome_tab_updates_last_url_across_loop(monkeypatch):
         res = pc_control._switch_chrome_tab("switch", target)
         assert res == f"Switched to {want_label}."
         assert pc_control._LAST_CHROME_TAB_URL == want_url
+
+
+@pytest.mark.parametrize(
+    ("phrase", "want_args"),
+    [
+        ("Close this tab", {"action": "close", "target": ""}),
+        ("Close the current tab", {"action": "close", "target": ""}),
+        ("Close tab", {"action": "close", "target": ""}),
+        ("Close WhatsApp", {"action": "close", "target": "WhatsApp"}),
+        ("Close, what's up.", {"action": "close", "target": "WhatsApp"}),
+        ("Close the YouTube tab", {"action": "close", "target": "YouTube"}),
+        ("Close Facebook tab", {"action": "close", "target": "Facebook"}),
+        ("Close all YouTube tabs", {"action": "close_all", "target": "YouTube"}),
+    ],
+)
+def test_instant_close_chrome_tab_and_stt_whatsapp_fix(monkeypatch, phrase, want_args):
+    captured: list[tuple[str, dict]] = []
+    monkeypatch.setattr(
+        moxa_brain,
+        "_run_tool",
+        lambda conv, name, args, said="": captured.append((name, args)) or f"OK:{name}",
+    )
+    out = moxa_brain._instant("tab", phrase)
+    assert out == "OK:switch_chrome_tab", (phrase, out, captured)
+    assert captured == [("switch_chrome_tab", want_args)]
+    # Normal greeting must NEVER be rewritten to WhatsApp
+    assert moxa_brain._fix_heard("Hey Moxa, what's up?") == "Hey Moxa, what's up?"
+
+
+def test_close_chrome_tab_behavior_and_moxa_protection(monkeypatch):
+    monkeypatch.setattr(pc_control.sys, "platform", "darwin")
+
+    # Closing Moxa itself is refused before AppleScript runs
+    assert "won't close the Moxa voice tab" in pc_control._switch_chrome_tab(
+        "close", "moxa"
+    )
+
+    seen_args: list[list[str]] = []
+
+    def fake_run(cmd, **kw):
+        seen_args.append(cmd)
+        hint, all_flag = cmd[2], cmd[3]
+        if hint == "":
+            return subprocess.CompletedProcess(
+                cmd, 0, stdout="PROTECTED_MOXA\n", stderr=""
+            )
+        if all_flag == "1":
+            return subprocess.CompletedProcess(
+                cmd, 0, stdout="CLOSED_ALL|||3\n", stderr=""
+            )
+        return subprocess.CompletedProcess(
+            cmd, 0, stdout="CLOSED|||(4) WhatsApp\n", stderr=""
+        )
+
+    monkeypatch.setattr(pc_control.subprocess, "run", fake_run)
+    assert "Moxa voice tab" in pc_control._switch_chrome_tab("close", "")
+    assert pc_control._switch_chrome_tab("close", "WhatsApp") == "Closed WhatsApp."
+    assert seen_args[-1][2:] == ["web.whatsapp.com", "0"]
+    assert (
+        pc_control._switch_chrome_tab("close_all", "YouTube")
+        == "Closed 3 YouTube tabs."
+    )
+    assert seen_args[-1][2:] == ["youtube.com", "1"]
