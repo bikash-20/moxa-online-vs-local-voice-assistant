@@ -266,9 +266,11 @@ def run_proactive_tick(*, force: bool = False) -> list[str]:
     if alerts:
         from moxa_persona.server import assistant_tools, macos_native
 
+        in_pytest = bool(os.environ.get("PYTEST_CURRENT_TEST"))
         for msg in alerts:
             assistant_tools.push_event("proactive", msg)
-            macos_native.mac_notify("Moxa Alert", msg)
+            if not in_pytest:
+                macos_native.mac_notify("Moxa Alert", msg)
     return alerts
 
 

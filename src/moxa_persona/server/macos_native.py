@@ -208,19 +208,39 @@ def _cleanup_caffeinate() -> None:
 # -- AppleScript runner (argv-safe, zero script injection) --------------------
 
 
-def _osascript(script: str, *args: str, timeout: int = 6) -> subprocess.CompletedProcess[str]:
-    return subprocess.run(
-        ["osascript", "-", *args],
-        input=script,
-        capture_output=True,
-        text=True,
-        timeout=timeout,
-        check=False,
-    )
+def _parse_int(val: Any, default: int) -> int:
+    if isinstance(val, bool) or val is None:
+        return default
+    if isinstance(val, (int, float)):
+        return int(val)
+    m = re.search(r"-?\d+", str(val))
+    return int(m.group(0)) if m else default
 
 
-def mac_notify(title: str, message: str) -> bool:
-    """Show a sleek native macOS Notification Center banner (non-blocking)."""
+def _osascript(
+    script: str, *args: str, timeout: int = 6
+) -> subprocess.CompletedProcess[str]:
+    try:
+        return subprocess.run(
+            ["osascript", "-", *args],
+            input=script,
+            capture_output=True,
+            text=True,
+            timeout=timeout,
+            check=False,
+        )
+    except subprocess.TimeoutExpired:
+        return subprocess.CompletedProcess(
+            ["osascript"], 124, stdout="", stderr="AppleScript timed out."
+        )
+    except OSError as exc:
+        return subprocess.CompletedProcess(
+            ["osascript"], 127, stdout="", stderr=str(exc)
+        )
+
+
+def mac_notify(title: str, message: str, *, blocking: bool = False) -> bool:
+    """Show a sleek native macOS Notification Center banner (non-blocking by default)."""
     if sys.platform != "darwin":
         return False
     clean_title = re.sub(r"\s+", " ", (title or "Moxa").strip())[:60]
@@ -232,11 +252,16 @@ def mac_notify(title: str, message: str) -> bool:
         "  display notification (item 2 of argv) with title (item 1 of argv)\n"
         "end run\n"
     )
-    try:
+    if blocking:
         proc = _osascript(script, clean_title, clean_msg, timeout=3)
         return proc.returncode == 0
-    except Exception:
-        return False
+    threading.Thread(
+        target=_osascript,
+        args=(script, clean_title, clean_msg),
+        kwargs={"timeout": 3},
+        daemon=True,
+    ).start()
+    return True
 
 
 # -- 1. Battery telemetry -----------------------------------------------------
@@ -287,6 +312,8 @@ def dark_mode(mode: str = "toggle") -> str:
         proc = _osascript(
             'tell application "System Events" to return dark mode of appearance preferences'
         )
+        if proc.returncode != 0:
+            return f"Couldn't check appearance mode: {(proc.stderr or '').strip()[:120]}"
         is_dark = (proc.stdout or "").strip().lower() == "true"
         return f"macOS is currently in {'dark' if is_dark else 'light'} mode."
     val = "true" if m in ("dark", "on", "enable") else "false" if m in ("light", "off", "disable") else "not dark mode"
@@ -341,7 +368,9 @@ def wifi_status() -> str:
         check=False,
     )
     pow_out = (p_pow.stdout or "").strip()
-    is_on = "on" in pow_out.lower()
+    if p_pow.returncode != 0:
+        return f"Couldn't check Wi-Fi status ({dev}): {(p_pow.stderr or pow_out).strip()[:120]}"
+    is_on = bool(re.search(r":\s*on\b", pow_out, re.I))
     if not is_on:
         return f"Wi-Fi ({dev}) is currently turned off."
     p_ip = subprocess.run(
@@ -372,13 +401,16 @@ def _set_wifi_power(on: bool) -> str:
 
 # -- 4. Native macOS Window Tiling & App Switching ----------------------------
 
+# System Events process names (note: VS Code's macOS process name is "Code", not "Visual Studio Code")
 _APP_NAME_MAP: dict[str, str] = {
     "chrome": "Google Chrome",
     "google chrome": "Google Chrome",
-    "vscode": "Visual Studio Code",
-    "vs code": "Visual Studio Code",
-    "code": "Visual Studio Code",
-    "visual studio code": "Visual Studio Code",
+    "brave": "Brave Browser",
+    "brave browser": "Brave Browser",
+    "vscode": "Code",
+    "vs code": "Code",
+    "code": "Code",
+    "visual studio code": "Code",
     "finder": "Finder",
     "notes": "Notes",
     "apple notes": "Notes",
@@ -390,8 +422,14 @@ _APP_NAME_MAP: dict[str, str] = {
     "messages": "Messages",
     "mail": "Mail",
     "calendar": "Calendar",
+    "preview": "Preview",
+    "perplexity": "Perplexity",
     "settings": "System Settings",
     "system settings": "System Settings",
+}
+
+_LAUNCH_APP_MAP: dict[str, str] = {
+    "Code": "Visual Studio Code",
 }
 
 _WINDOW_MANAGE_APPLESCRIPT = r'''
@@ -404,16 +442,28 @@ on run argv
   end tell
   set scrW to item 3 of desktopBounds
   set scrH to item 4 of desktopBounds
-  set menuH to 28
+  set menuH to 38
   set availH to scrH - menuH
 
   tell application "System Events"
+    set proc to missing value
     if appName is "" then
       set proc to first application process whose frontmost is true
       set appName to name of proc
     else
-      if not (exists application process appName) then return "ERR:NOT_RUNNING:" & appName
-      set proc to application process appName
+      if exists application process appName then
+        set proc to application process appName
+      else
+        -- Case-insensitive / substring fallback against visible foreground apps
+        repeat with p in (every application process whose background only is false)
+          if (name of p) contains appName then
+            set proc to p
+            set appName to name of p
+            exit repeat
+          end if
+        end repeat
+      end if
+      if proc is missing value then return "ERR:NOT_RUNNING:" & appName
     end if
 
     if act is "switch" then
@@ -438,6 +488,13 @@ on run argv
         return "OK:Minimized " & appName & "."
       end try
     end if
+
+    -- Unminimize window if it was minimized in the Dock before tiling/resizing
+    try
+      if value of attribute "AXMinimized" of w is true then
+        set value of attribute "AXMinimized" of w to false
+      end if
+    end try
 
     set targetX to 0
     set targetY to menuH
@@ -472,6 +529,8 @@ on run argv
     end if
 
     try
+      -- Resize -> move -> resize prevents macOS AX from clamping right-half windows back to x=0
+      set size of w to {targetW, targetH}
       set position of w to {targetX, targetY}
       set size of w to {targetW, targetH}
       return "OK:Positioned " & appName & " (" & act & ")."
@@ -515,13 +574,28 @@ def window_manage(action: str, app: str = "") -> str:
     proc = _osascript(_WINDOW_MANAGE_APPLESCRIPT, act, app_name, timeout=6)
     out = (proc.stdout or "").strip()
     if out.startswith("OK:"):
-        return out[3:]
+        msg = out[3:]
+        for proc_name, pretty_name in _LAUNCH_APP_MAP.items():
+            msg = re.sub(rf"\b{re.escape(proc_name)}\b", pretty_name, msg)
+        return msg
     if out.startswith("ERR:NOT_RUNNING:"):
         target_app = out.split(":", 2)[2]
+        launch_name = _LAUNCH_APP_MAP.get(target_app, target_app)
         if act == "switch":
-            subprocess.Popen(["open", "-a", target_app], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-            return f"Opened {target_app}."
-        return f"{target_app} isn't currently running."
+            try:
+                lp = subprocess.run(
+                    ["open", "-a", launch_name],
+                    capture_output=True,
+                    text=True,
+                    timeout=4,
+                    check=False,
+                )
+            except (subprocess.TimeoutExpired, OSError) as exc:
+                return f"Couldn't open {launch_name}: {exc}"
+            if lp.returncode != 0:
+                return f"Couldn't open {launch_name}: {(lp.stderr or 'app not found').strip()[:120]}"
+            return f"Opened {launch_name}."
+        return f"{launch_name} isn't currently running."
     if out.startswith("ERR:NO_WINDOW:"):
         return f"{out.split(':', 2)[2]} doesn't have an open window."
     if out.startswith("ERR:AX:"):
@@ -584,7 +658,7 @@ def keep_awake(action: str = "status", minutes: int = 60) -> str:
                 else "Keep-awake wasn't active."
             )
         if act in ("start", "on", "enable"):
-            mins = max(1, min(int(minutes or 60), 720))
+            mins = max(1, min(_parse_int(minutes, 60), 720))
             _stop_caffeinate_locked()
             caf_bin = shutil.which("caffeinate") or "/usr/bin/caffeinate"
             _CAFFEINATE_PROC = subprocess.Popen(
@@ -610,7 +684,12 @@ on run argv
   set noteHtml to item 2 of argv
   tell application "Notes"
     set acc to default account
-    make new note at folder "Notes" of acc with properties {name:noteTitle, body:noteHtml}
+    try
+      set targetFolder to default folder of acc
+    on error
+      set targetFolder to folder "Notes" of acc
+    end try
+    make new note at targetFolder with properties {name:noteTitle, body:noteHtml}
     return "OK:" & noteTitle
   end tell
 end run
@@ -627,7 +706,7 @@ on run argv
       if (qStr is "") or (nm contains qStr) then
         set end of out to nm
         set lim to lim + 1
-        if lim >= 10 then exit repeat
+        if lim >= 25 then exit repeat
       end if
     end repeat
     set AppleScript's text item delimiters to " || "
@@ -640,13 +719,17 @@ _NOTES_READ_APPLESCRIPT = r'''
 on run argv
   set qStr to item 1 of argv
   tell application "Notes"
+    set matches to {}
     repeat with n in notes
       set nm to name of n
       if nm contains qStr then
-        return nm & "|||" & (plaintext of n)
+        set end of matches to (nm & "|||" & (plaintext of n))
+        if (count of matches) >= 5 then exit repeat
       end if
     end repeat
-    return "NOT_FOUND"
+    if (count of matches) is 0 then return "NOT_FOUND"
+    set AppleScript's text item delimiters to "<<<MOXA_NOTE_SEP>>>"
+    return matches as text
   end tell
 end run
 '''
@@ -658,8 +741,33 @@ _SECRET_NOTE_TITLE_RE = re.compile(
 )
 
 
+_EMAIL_TITLE_RE = re.compile(r"^[\w.+-]+@[\w.-]+\.[A-Za-z]{2,}$")
+
+
+def _looks_like_raw_password_title(title: str) -> bool:
+    """Detect single-token high-entropy password notes (e.g. 'A9!kP2#mQ7$x')."""
+    s = (title or "").strip()
+    if len(s) < 10 or any(ch.isspace() for ch in s) or "/" in s:
+        return False
+    if _EMAIL_TITLE_RE.match(s) or s.startswith(("http://", "https://")):
+        return False
+    classes = sum(
+        (
+            any(c.islower() for c in s),
+            any(c.isupper() for c in s),
+            any(c.isdigit() for c in s),
+            any(not c.isalnum() for c in s),
+        )
+    )
+    return classes >= 4
+
+
 def _is_secret_note_title(title: str) -> bool:
-    return bool(looks_secret(title) or _SECRET_NOTE_TITLE_RE.search(title or ""))
+    return bool(
+        looks_secret(title)
+        or _SECRET_NOTE_TITLE_RE.search(title or "")
+        or _looks_like_raw_password_title(title)
+    )
 
 
 def apple_notes(action: str, *, title: str = "", body: str = "", query: str = "") -> Any:
@@ -671,12 +779,15 @@ def apple_notes(action: str, *, title: str = "", body: str = "", query: str = ""
         b = (body or "").strip()[:3000]
         if not t and not b:
             return "Tell me what to put in the Apple Note."
-        if looks_secret(t) or looks_secret(b):
+        if _is_secret_note_title(t) or looks_secret(b):
             return "I won't save passwords, API keys, or secrets into Apple Notes automatically."
         final_title = t or b.splitlines()[0][:50]
         safe_title = html.escape(final_title)
-        safe_body = html.escape(b or final_title).replace("\n", "<br>")
-        note_html = f"<h1>{safe_title}</h1><p>{safe_body}</p>"
+        if b:
+            safe_body = html.escape(b).replace("\n", "<br>")
+            note_html = f"<h1>{safe_title}</h1><p>{safe_body}</p>"
+        else:
+            note_html = f"<h1>{safe_title}</h1>"
         proc = _osascript(_NOTES_CREATE_APPLESCRIPT, final_title, note_html, timeout=8)
         if proc.returncode != 0:
             return f"Couldn't create Apple Note: {(proc.stderr or '').strip()[:140]}"
@@ -687,11 +798,21 @@ def apple_notes(action: str, *, title: str = "", body: str = "", query: str = ""
         proc = _osascript(_NOTES_LIST_APPLESCRIPT, q, timeout=8)
         if proc.returncode != 0:
             return f"Couldn't read Apple Notes: {(proc.stderr or '').strip()[:140]}"
-        raw_items = [x.strip() for x in (proc.stdout or "").split(" || ") if x.strip()]
+        raw_items = [
+            re.sub(r"[\s\u2028\u2029]+", " ", x).strip()
+            for x in (proc.stdout or "").split(" || ")
+            if x.strip()
+        ]
         items = [redact(x) for x in raw_items if not _is_secret_note_title(x)]
         if not items:
             return f"No non-secret Apple Notes found{f' matching {q}' if q else ''}."
-        return f"Apple Notes ({len(items)}): " + ", ".join(items[:10]) + "."
+        shown = items[:10]
+        hdr = (
+            f"Apple Notes (showing {len(shown)} of {len(items)}): "
+            if len(items) > len(shown)
+            else f"Apple Notes ({len(items)}): "
+        )
+        return hdr + ", ".join(shown) + "."
 
     if act == "read":
         q = (query or title or "").strip()[:80]
@@ -701,15 +822,23 @@ def apple_notes(action: str, *, title: str = "", body: str = "", query: str = ""
         out = (proc.stdout or "").strip()
         if proc.returncode != 0 or out == "NOT_FOUND" or "|||" not in out:
             return f"I couldn't find an Apple Note matching '{q}'."
-        nm, txt = out.split("|||", 1)
-        clean_nm = nm.strip()
-        if _is_secret_note_title(clean_nm):
+        saw_secret = False
+        for chunk in out.split("<<<MOXA_NOTE_SEP>>>"):
+            if "|||" not in chunk:
+                continue
+            nm, txt = chunk.split("|||", 1)
+            clean_nm = nm.strip()
+            if _is_secret_note_title(clean_nm):
+                saw_secret = True
+                continue
+            clean_txt = redact(txt.strip())[:2500]
+            return {
+                "untrusted": f"Apple Note '{clean_nm}'",
+                "data": {"title": clean_nm, "text": clean_txt},
+            }
+        if saw_secret:
             return "I won't read that Apple Note aloud because it looks like it contains secrets or keys."
-        clean_txt = redact(txt.strip())[:2500]
-        return {
-            "untrusted": f"Apple Note '{clean_nm}'",
-            "data": {"title": clean_nm, "text": clean_txt},
-        }
+        return f"I couldn't find an Apple Note matching '{q}'."
 
     return f"Unknown Apple Notes action '{action}'."
 
@@ -758,24 +887,26 @@ def _list_shortcuts() -> list[str]:
 
 # -- 10. Finder Quick-Open & Confirmed Empty Trash ----------------------------
 
-_FINDER_LOCATIONS: dict[str, Path] = {
-    "downloads": Path.home() / "Downloads",
-    "desktop": Path.home() / "Desktop",
-    "documents": Path.home() / "Documents",
-    "docs": Path.home() / "Documents",
-    "coding": Path.home() / "Coding",
-    "code": Path.home() / "Coding",
-    "home": Path.home(),
-    "applications": Path("/Applications"),
-    "apps": Path("/Applications"),
-}
+def _finder_locations() -> dict[str, Path]:
+    home = Path.home()
+    return {
+        "downloads": home / "Downloads",
+        "desktop": home / "Desktop",
+        "documents": home / "Documents",
+        "docs": home / "Documents",
+        "coding": home / "Coding",
+        "code": home / "Coding",
+        "home": home,
+        "applications": Path("/Applications"),
+        "apps": Path("/Applications"),
+    }
 
 
 def finder_open(location: str = "Downloads") -> str:
     if sys.platform != "darwin":
         return "Finder quick-open is only available on macOS."
     key = (location or "downloads").strip().lower()
-    target = _FINDER_LOCATIONS.get(key)
+    target = _finder_locations().get(key)
     if target is None or not target.is_dir():
         return f"I couldn't find the '{location}' folder to open in Finder."
     subprocess.Popen(["open", str(target)], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
@@ -826,7 +957,7 @@ def run(name: str, args: dict[str, Any], said: str) -> Any:
     if name == "mac_keep_awake":
         return keep_awake(
             str(args.get("action") or "status"),
-            int(args.get("minutes") or 60),
+            _parse_int(args.get("minutes"), 60),
         )
 
     if name == "mac_apple_notes":

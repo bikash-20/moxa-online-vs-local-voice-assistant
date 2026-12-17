@@ -79,15 +79,15 @@ _YES = re.compile(
     r"(?:yes|yeah|yep|yup|ok(?:ay)?|sure|alright|all\s+right|of\s+course|definitely|absolutely|confirm(?:ed)?|haan?|ha|ji)"
     r"(?:[\s,!.;-]+(?:please|sir|moxa|moksha|and|go\s+ahead(?:\s+and)?|do\s+it|confirm(?:ed)?|"
     r"send(?:\s+(?:it|that|the\s+e-?mail|the\s+mail|the\s+message))?(?:\s+now)?|"
-    r"(?:commit|push|organize|empty|run)(?:\s+(?:it|that|them|trash))?(?:\s+now)?|"
-    r"(?:turn\s+(?:it|wi-?fi)\s+off)(?:\s+now)?|"
+    r"(?:commit|push|organize|empty|run)(?:\s+(?:it|that|them|(?:the\s+|my\s+)?(?:trash|shortcut)))?(?:\s+now)?|"
+    r"(?:turn\s+(?:(?:it|(?:my\s+)?wi-?fi)\s+off|off\s+(?:my\s+)?wi-?fi))(?:\s+now)?|"
     r"(?:delete|remove|trash)(?:\s+(?:it|that|them|(?:the\s+|this\s+|my\s+)?[A-Za-z0-9._-]{1,40}(?:\s+[A-Za-z0-9._-]{1,30}){0,2}(?:\s+(?:folder|directory|file))?))?(?:\s+now)?|"
     r"bhej(?:\s+(?:do|o))?))*"
     r"|"
     r"(?:go\s+ahead(?:\s+and)?[\s,!.;-]+)?(?:do\s+it|"
     r"send(?:\s+(?:it|that|the\s+e-?mail|the\s+mail|the\s+message))?(?:\s+now)?|"
-    r"(?:commit|push|organize|empty|run)(?:\s+(?:it|that|them|trash))?(?:\s+now)?|"
-    r"(?:turn\s+(?:it|wi-?fi)\s+off)(?:\s+now)?|"
+    r"(?:commit|push|organize|empty|run)(?:\s+(?:it|that|them|(?:the\s+|my\s+)?(?:trash|shortcut)))?(?:\s+now)?|"
+    r"(?:turn\s+(?:(?:it|(?:my\s+)?wi-?fi)\s+off|off\s+(?:my\s+)?wi-?fi))(?:\s+now)?|"
     r"(?:delete|remove|trash)(?:\s+(?:it|that|them|(?:the\s+|this\s+|my\s+)?(?:folder|directory|file)|"
     r"(?:the\s+|this\s+|my\s+)?[A-Za-z0-9._-]{1,40}(?:\s+[A-Za-z0-9._-]{1,30}){0,2}\s+(?:folder|directory|file)))?(?:\s+now)?|"
     r"bhej(?:\s+(?:do|o))?|haan\s+bhej(?:\s+do)?)"
@@ -2034,6 +2034,21 @@ def _scroll_and_click_instant(
     return c_res
 
 
+def _parse_dark_mode_instant(m: re.Match[str]) -> tuple[str, dict[str, Any]]:
+    raw = m.group(0).lower()
+    if raw.startswith("toggle"):
+        return ("mac_dark_mode", {"mode": "toggle"})
+    theme = (m.group(2) or m.group(3) or m.group(5) or "dark").lower()
+    turn_off = (
+        (m.group(1) or "").lower() == "off"
+        or (m.group(4) or "").lower() == "off"
+        or (m.group(6) or "").lower() == "off"
+        or raw.startswith("disable")
+    )
+    mode = ("light" if theme == "dark" else "dark") if turn_off else theme
+    return ("mac_dark_mode", {"mode": mode})
+
+
 def _parse_scroll_instant(text: str) -> tuple[str, dict[str, Any]]:
     low = text.lower()
     if re.search(r"\b(top|beginning|start of (?:the )?page)\b", low):
@@ -2413,7 +2428,9 @@ _INSTANT: list[tuple[re.Pattern[str], Any]] = [
             r"(?:from\s+.{2,35}?\s+)?to\s+(?:the\s+|my\s+)?"
             r"(?!.*\band\b)"
             r"(?!.*?\b(?:orb|humanoid|sentinel|dark|light|online|offline|local|cloud|"
-            r"vs\s*code|visual\s+studio|top|bottom|beginning|start|end)\b)"
+            r"vs\s*code|vscode|visual\s+studio|terminal|finder|notes|apple\s+notes|"
+            r"safari|spotify|music|messages|preview|perplexity|brave|system\s+settings|"
+            r"left|right|top|bottom|beginning|start|end)\b)"
             r"(.{2,50}?)(?:\s+(?:page|feed|site|website|again|now))?",
             re.I,
         ),
@@ -2739,7 +2756,7 @@ _INSTANT: list[tuple[re.Pattern[str], Any]] = [
     (
         re.compile(
             r"(?:what(?:'s|\s+is)\s+(?:my\s+|the\s+)?)?battery(?:\s+(?:level|percentage|status|life|left))?"
-            r"|how\s+much\s+battery(?:\s+(?:do\s+i\s+have|is\s+left))?"
+            r"|how\s+much\s+battery(?:\s+(?:do\s+i\s+have(?:\s+left)?|is\s+left))?"
             r"|check\s+(?:my\s+)?battery",
             re.I,
         ),
@@ -2747,29 +2764,20 @@ _INSTANT: list[tuple[re.Pattern[str], Any]] = [
     ),
     (
         re.compile(
-            r"(?:turn\s+on|enable|switch\s+to|set)\s+(dark|light)\s+mode"
+            r"(?:turn\s+(on|off)|enable|disable|switch\s+to|set)\s+(dark|light)\s+mode"
+            r"|turn\s+(dark|light)\s+mode\s+(on|off)"
             r"|toggle\s+(?:dark|light)\s+mode"
             r"|(dark|light)\s+mode(?:\s+(on|off))?",
             re.I,
         ),
-        lambda m: (
-            "mac_dark_mode",
-            {
-                "mode": (
-                    "light"
-                    if (m.group(3) and m.group(3).lower() == "off" and (m.group(2) or "").lower() == "dark")
-                    else "dark"
-                    if (m.group(3) and m.group(3).lower() == "off" and (m.group(2) or "").lower() == "light")
-                    else (m.group(1) or m.group(2) or "toggle").lower()
-                )
-            },
-        ),
+        lambda m: _parse_dark_mode_instant(m),
     ),
     (
         re.compile(
             r"(?:turn|switch)\s+(on|off)\s+(?:my\s+)?wi-?fi"
             r"|(?:turn|switch)\s+(?:my\s+)?wi-?fi\s+(on|off)"
-            r"|(?:check\s+)?wi-?fi\s+status",
+            r"|(?:check\s+|what(?:'s|\s+is)\s+(?:my\s+)?)?wi-?fi\s+status"
+            r"|is\s+(?:my\s+)?wi-?fi\s+on",
             re.I,
         ),
         lambda m: (
@@ -2786,7 +2794,7 @@ _INSTANT: list[tuple[re.Pattern[str], Any]] = [
     ),
     (
         re.compile(
-            r"(?:keep\s+(?:my\s+)?(?:mac|laptop|screen)\s+awake|prevent\s+sleep|enable\s+caffeinate)"
+            r"(?:keep\s+(?:(?:my\s+)?(?:mac|laptop|screen)\s+)?awake|prevent\s+sleep|enable\s+caffeinate)"
             r"(?:\s+for\s+(\d{1,3})\s*(hours?|hrs?|minutes?|mins?))?",
             re.I,
         ),
@@ -2801,38 +2809,50 @@ _INSTANT: list[tuple[re.Pattern[str], Any]] = [
     ),
     (
         re.compile(
-            r"(?:stop\s+keeping\s+(?:my\s+)?(?:mac|laptop|screen)\s+awake|let\s+(?:my\s+)?(?:mac|laptop)\s+sleep|disable\s+caffeinate|stop\s+caffeinate)",
+            r"(?:stop\s+keeping\s+(?:(?:my\s+)?(?:mac|laptop|screen)\s+)?awake|let\s+(?:my\s+)?(?:mac|laptop)\s+sleep|disable\s+caffeinate|stop\s+caffeinate)",
             re.I,
         ),
         lambda m: ("mac_keep_awake", {"action": "stop"}),
     ),
     (
         re.compile(
-            r"(?:snap|tile|move|put)\s+(?:(?:this|the|my)\s+window|([A-Za-z0-9 ]{2,25}?))\s+"
-            r"(?:to\s+(?:the\s+)?)?(left|right|top|bottom|center)(?:\s+half)?"
-            r"|(maximize|minimize|center|hide)\s+(?:(?:this|the|my)\s+window|([A-Za-z0-9 ]{2,25}))",
+            r"(?:snap|tile|move|put)\s+(?:(?:this|the|my)\s+window|"
+            r"(chrome|google\s+chrome|brave|vs\s*code|vscode|visual\s+studio\s+code|code|"
+            r"finder|notes|apple\s+notes|terminal|safari|whatsapp|spotify|music|messages|mail|calendar|preview|perplexity|settings))\s+"
+            r"(?:(?:to|on)\s+(?:the\s+)?)?(left|right|top|bottom|center)(?:\s+half)?"
+            r"|(maximize|minimize|center|hide)\s+(?:(?:this|the|my)\s+window|"
+            r"(chrome|google\s+chrome|brave|vs\s*code|vscode|visual\s+studio\s+code|code|"
+            r"finder|notes|apple\s+notes|terminal|safari|whatsapp|spotify|music|messages|mail|calendar|preview|perplexity|settings))"
+            r"|(?:switch|go\s+back|focus)\s+to\s+(?:the\s+)?("
+            r"vs\s*code|vscode|visual\s+studio\s+code|terminal|finder|notes|apple\s+notes|"
+            r"safari|spotify|music|messages|preview|perplexity|brave|system\s+settings)",
             re.I,
         ),
         lambda m: (
             "mac_window_manage",
             {
-                "action": (m.group(2) or m.group(3) or "maximize").lower(),
-                "app": (m.group(1) or m.group(4) or "").strip(),
+                "action": (
+                    "switch"
+                    if m.group(5)
+                    else (m.group(2) or m.group(3) or "maximize").lower()
+                ),
+                "app": (m.group(1) or m.group(4) or m.group(5) or "").strip(),
             },
         ),
     ),
     (
         re.compile(
             r"(?:create|make|add|new|write)\s+(?:an?\s+)?apple\s+note\s+(?:titled\s+|called\s+)?(.{2,70}?)\s+(?:with|saying|:)\s+(.{2,240})"
-            r"|(?:create|make|add|new)\s+(?:an?\s+)?apple\s+note(?:\s+(?:saying|with|about|:))?\s+(.{2,240})",
+            r"|(?:create|make|add|new|write)\s+(?:an?\s+)?apple\s+note\s+(?:titled|called)\s+(.{2,70})"
+            r"|(?:create|make|add|new|write)\s+(?:an?\s+)?apple\s+note(?:\s+(?:saying|with|about|:))?\s+(.{2,240})",
             re.I,
         ),
         lambda m: (
             "mac_apple_notes",
             {
                 "action": "create",
-                "title": (m.group(1) or "").strip(),
-                "body": (m.group(2) or m.group(3) or "").strip(),
+                "title": (m.group(1) or m.group(3) or "").strip(),
+                "body": (m.group(2) or m.group(4) or "").strip(),
             },
         ),
     ),
@@ -2870,7 +2890,7 @@ _INSTANT: list[tuple[re.Pattern[str], Any]] = [
     ),
     (
         re.compile(
-            r"open\s+(?:my\s+|the\s+)?(downloads|desktop|documents|docs|coding|home|applications)\s+(?:folder\s+)?in\s+finder",
+            r"open\s+(?:my\s+|the\s+)?(downloads|desktop|documents|docs|coding|home|applications)\s+(?:folder(?:\s+in\s+finder)?|in\s+finder)",
             re.I,
         ),
         lambda m: ("mac_finder_open", {"location": m.group(1).strip()}),
@@ -3614,6 +3634,10 @@ _SYS_STATUS_Q = re.compile(
 )
 
 
+_APPLE_NOTE_READ_Q = re.compile(
+    r"\b(?:read|summarize|show\s+me)\s+(?:my\s+|the\s+)?apple\s+note\s+(?:about\s+|titled\s+|called\s+|named\s+)?(.{2,60})",
+    re.I,
+)
 _DOC_READ_Q = re.compile(
     r"\b(?:read|summarize|explain)\s+(?:my\s+|the\s+)?(.{2,60}?)\s+(?:pdf|docx?|document)(?:\s+page\s+(\d{1,3}))?"
     r"|\b(?:read|summarize|explain)\s+(?:my\s+|the\s+)?(?:pdf|docx?|document)\s+(?:about\s+|called\s+|named\s+)?(.{2,60})"
@@ -3630,10 +3654,18 @@ _PAGE_READ_Q = re.compile(
 def _prefetch(conv: str, said: str) -> str | None:
     """Live data for the user's question (weather, news, email, calendar, system, active tab, or web search)."""
     ask = _ASK.sub("", said.strip())
+    if _APPLE_NOTE_READ_Q.search(ask):
+        nm = _APPLE_NOTE_READ_Q.search(ask)
+        if nm:
+            note_q = nm.group(1).strip(" ?!.,;:")
+            if note_q:
+                return _run_tool(
+                    conv, "mac_apple_notes", {"action": "read", "query": note_q}, said
+                )
     if _DOC_READ_Q.search(ask):
         dm = _DOC_READ_Q.search(ask)
         if dm:
-            target = (dm.group(1) or dm.group(3) or dm.group(5) or "").strip()
+            target = (dm.group(1) or dm.group(3) or dm.group(5) or "").strip(" ?!.,;:")
             page = int(dm.group(2) or dm.group(4) or 0)
             return _run_tool(conv, "read_document", {"target": target, "page": page}, said)
     if _PAGE_READ_Q.search(ask):
