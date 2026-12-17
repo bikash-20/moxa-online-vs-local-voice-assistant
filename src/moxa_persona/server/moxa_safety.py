@@ -113,6 +113,11 @@ _lock = threading.Lock()
 def db() -> sqlite3.Connection:
     DB_PATH.parent.mkdir(parents=True, exist_ok=True)
     con = sqlite3.connect(DB_PATH, timeout=10)
+    try:
+        con.execute("PRAGMA journal_mode=WAL")
+        con.execute("PRAGMA synchronous=NORMAL")
+    except sqlite3.OperationalError:
+        pass
     con.executescript(
         """
         CREATE TABLE IF NOT EXISTS actions (ts REAL, channel TEXT, tool TEXT, args TEXT, result TEXT);
@@ -122,6 +127,36 @@ def db() -> sqlite3.Connection:
         """
     )
     return con
+
+
+# -- 3-tier autonomy safety policy --------------------------------------------
+# Tier 1: Auto-run silently (read-only / reversible navigation / compile & run)
+# Tier 2: Human-in-the-loop confirmation required via _DRAFTS before execution
+# Tier 3: Hard-blocked (secrets, payment clicks, system/root folder destruction)
+
+TIER_1_AUTO = "tier_1_auto"
+TIER_2_CONFIRM = "tier_2_confirm"
+TIER_3_BLOCKED = "tier_3_blocked"
+
+TOOL_TIERS: dict[str, str] = {
+    # Tier 2: always preview & require explicit voice confirmation before commit
+    "draft_email": TIER_2_CONFIRM,
+    "whatsapp_send_message": TIER_2_CONFIRM,
+    "vscode_delete_file": TIER_2_CONFIRM,
+    "vscode_delete_folder": TIER_2_CONFIRM,
+    "git_commit": TIER_2_CONFIRM,
+    "git_push": TIER_2_CONFIRM,
+    "organize_downloads": TIER_2_CONFIRM,
+    "close_app": TIER_2_CONFIRM,
+    "clean_temp_files": TIER_2_CONFIRM,
+    "move_file": TIER_2_CONFIRM,
+    "power": TIER_2_CONFIRM,
+}
+
+
+def tool_tier(name: str) -> str:
+    """Return the autonomy safety tier for a tool name."""
+    return TOOL_TIERS.get(name, TIER_1_AUTO)
 
 
 def log_action(channel: str, tool: str, args: Any, result: str) -> None:

@@ -136,8 +136,22 @@ TOOLS = [
                 "type": "string",
                 "description": "Optional exact code to write instead of generating",
             },
+            "verify": {
+                "type": "boolean",
+                "description": "True to compile/run immediately and auto-fix any compile/runtime errors (self-healing loop)",
+            },
         },
         ["topic"],
+    ),
+    _fn(
+        "vscode_fix_code",
+        "Compile/run the active or named VS Code file and automatically fix any compilation or runtime errors (up to 2 self-heal retries).",
+        {"filename": _S, "folder": _S},
+    ),
+    _fn(
+        "vscode_read_file",
+        "Read the source code of the active or named file in the user's VS Code workspace so Moxa can explain or review it.",
+        {"filename": _S, "folder": _S},
     ),
     _fn(
         "vscode_list_files",
@@ -1042,6 +1056,48 @@ def _run_code_file(file_path: Path) -> str:
         return f"Couldn't run {file_path.name}: {exc}"
 
 
+def _run_code_checked(file_path: Path) -> tuple[bool, str]:
+    """Compile/run *file_path* and return ``(succeeded, summary_text)``."""
+    out = _run_code_file(file_path)
+    low = out.lower()
+    ok = (
+        "ran cleanly" in low
+        or "isn't supported yet" in low
+    )
+    return ok, out
+
+
+def _self_heal_file(
+    file_path: Path, lang_display: str, *, max_retries: int = 2
+) -> tuple[bool, int, str]:
+    """Run *file_path* and auto-repair compile/runtime errors up to *max_retries* times."""
+    ok, run_out = _run_code_checked(file_path)
+    if ok:
+        return True, 0, run_out
+    fixes = 0
+    for _attempt in range(max(0, min(max_retries, 3))):
+        broken = file_path.read_text(encoding="utf-8", errors="replace")
+        instruction = (
+            f"Fix the following compilation or runtime error cleanly while preserving all intended functionality. "
+            f"Error output: {run_out}"
+        )
+        repaired, _provider = _generate_code(
+            instruction,
+            file_path.name,
+            lang_display,
+            existing_code=broken,
+            mode="update",
+        )
+        if not repaired.strip() or repaired.strip() == broken.strip():
+            break
+        file_path.write_text(repaired, encoding="utf-8")
+        fixes += 1
+        ok, run_out = _run_code_checked(file_path)
+        if ok:
+            return True, fixes, run_out
+    return False, fixes, run_out
+
+
 # -- dispatcher ---------------------------------------------------------------
 
 
@@ -1190,12 +1246,58 @@ def run(name: str, args: dict[str, Any], said: str) -> Any:
 
         file_path.write_text(content, encoding="utf-8")
         _set_active_file(file_path)
+        verify = bool(args.get("verify", False))
+        verify_note = ""
+        if verify:
+            ok_v, fixes, run_out = _self_heal_file(file_path, lang_display, max_retries=2)
+            fix_tag = (
+                f" (auto-fixed {fixes} error{'s' if fixes != 1 else ''})"
+                if fixes
+                else ""
+            )
+            verify_note = f" Verified{fix_tag}: {run_out}" if ok_v else f" {run_out}"
         _open_in_vscode(folder=target_dir, file_path=file_path)
         action_verb = "Updated" if (mode == "update" and existing) else "Wrote"
         return (
             f"{action_verb} {lang_display} code for {topic} in {clean_name} "
-            f"inside {target_dir.name} and opened it in VS Code."
+            f"inside {target_dir.name} and opened it in VS Code.{verify_note}"
         )
+
+    if name == "vscode_fix_code":
+        raw_file = str(args.get("filename") or "").strip()
+        folder_arg = str(args.get("folder") or "").strip()
+        if raw_file and _BLOCKED_NAMES.search(raw_file):
+            return "Refused to access that file."
+        file_path = _find_existing_file(raw_file, folder_arg=folder_arg)
+        if file_path is None:
+            return f"I couldn't find {raw_file or 'an active file'} to debug."
+        lang_display = _EXT_TO_LANG.get(file_path.suffix.lower(), "Code")
+        ok_v, fixes, run_out = _self_heal_file(file_path, lang_display, max_retries=2)
+        _set_active_file(file_path)
+        _open_in_vscode(folder=file_path.parent, file_path=file_path)
+        if ok_v and fixes == 0:
+            return f"{file_path.name} already runs cleanly with no errors. {run_out}"
+        if ok_v:
+            return f"Auto-fixed {file_path.name} in {fixes} attempt{'s' if fixes != 1 else ''}. {run_out}"
+        return f"Tried {fixes} automatic fix{'es' if fixes != 1 else ''} on {file_path.name}, still failing: {run_out}"
+
+    if name == "vscode_read_file":
+        raw_file = str(args.get("filename") or "").strip()
+        folder_arg = str(args.get("folder") or "").strip()
+        if raw_file and _BLOCKED_NAMES.search(raw_file):
+            return "I won't read hidden or secret files."
+        file_path = _find_existing_file(raw_file, folder_arg=folder_arg)
+        if file_path is None:
+            return f"I couldn't find {raw_file or 'an active code file'} in your workspace."
+        code_text = file_path.read_text(encoding="utf-8", errors="replace")[:3500]
+        return {
+            "untrusted": f"VS Code file {file_path.name}",
+            "data": {
+                "file": file_path.name,
+                "folder": file_path.parent.name,
+                "code": code_text,
+            },
+        }
 
     if name == "vscode_list_files":
         folder_arg = str(args.get("folder") or "").strip()
