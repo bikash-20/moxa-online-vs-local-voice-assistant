@@ -299,9 +299,10 @@ def start() -> None:
             target=_daemon_loop, name="moxa-proactive-daemon", daemon=True
         ).start()
         try:
-            from moxa_persona.server import macos_power
+            from moxa_persona.server import macos_knowledge, macos_power
 
             macos_power.start_clipboard_watcher()
+            macos_knowledge.ensure_index_fresh_async()
         except Exception:
             pass
 

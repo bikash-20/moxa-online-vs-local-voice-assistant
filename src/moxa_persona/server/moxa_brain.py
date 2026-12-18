@@ -79,7 +79,7 @@ _YES = re.compile(
     r"(?:yes|yeah|yep|yup|ok(?:ay)?|sure|alright|all\s+right|of\s+course|definitely|absolutely|confirm(?:ed)?|haan?|ha|ji)"
     r"(?:[\s,!.;-]+(?:please|sir|moxa|moksha|and|go\s+ahead(?:\s+and)?|do\s+it|confirm(?:ed)?|"
     r"send(?:\s+(?:it|that|the\s+e-?mail|the\s+mail|the\s+message|the\s+reply|reply))?(?:\s+now)?|"
-    r"(?:commit|push|organize|empty|run|kill|terminate)(?:\s+(?:it|that|them|(?:the\s+|my\s+)?(?:trash|shortcut|process)))?(?:\s+now)?|"
+    r"(?:commit|push|organize|empty|run|kill|terminate|submit|post)(?:\s+(?:it|that|them|(?:the\s+|my\s+)?(?:trash|shortcut|process|form)))?(?:\s+now)?|"
     r"(?:free\s+port\s+\d{1,5})(?:\s+now)?|"
     r"(?:turn\s+(?:(?:it|(?:my\s+)?wi-?fi)\s+off|off\s+(?:my\s+)?wi-?fi))(?:\s+now)?|"
     r"(?:delete|remove|trash)(?:\s+(?:it|that|them|(?:the\s+|this\s+|my\s+)?[A-Za-z0-9._-]{1,40}(?:\s+[A-Za-z0-9._-]{1,30}){0,2}(?:\s+(?:folder|directory|file))?))?(?:\s+now)?|"
@@ -87,7 +87,7 @@ _YES = re.compile(
     r"|"
     r"(?:go\s+ahead(?:\s+and)?[\s,!.;-]+)?(?:do\s+it|"
     r"send(?:\s+(?:it|that|the\s+e-?mail|the\s+mail|the\s+message|the\s+reply|reply))?(?:\s+now)?|"
-    r"(?:commit|push|organize|empty|run|kill|terminate)(?:\s+(?:it|that|them|(?:the\s+|my\s+)?(?:trash|shortcut|process)))?(?:\s+now)?|"
+    r"(?:commit|push|organize|empty|run|kill|terminate|submit|post)(?:\s+(?:it|that|them|(?:the\s+|my\s+)?(?:trash|shortcut|process|form)))?(?:\s+now)?|"
     r"(?:free\s+port\s+\d{1,5})(?:\s+now)?|"
     r"(?:turn\s+(?:(?:it|(?:my\s+)?wi-?fi)\s+off|off\s+(?:my\s+)?wi-?fi))(?:\s+now)?|"
     r"(?:delete|remove|trash)(?:\s+(?:it|that|them|(?:the\s+|this\s+|my\s+)?(?:folder|directory|file)|"
@@ -684,7 +684,9 @@ _GUARD_INTRO = (
     "workspace_context, resume_workspace), "
     "native macOS controls (mac_battery_status, mac_dark_mode, mac_wifi_control, mac_window_manage, "
     "mac_screenshot, mac_keep_awake, mac_apple_notes, mac_clipboard_copy, mac_shortcut_run, "
-    "mac_finder_open, mac_empty_trash, mac_screen_ocr, mac_dev_inspector, mac_timer, mac_clipboard_history), "
+    "mac_finder_open, mac_empty_trash, mac_screen_ocr, mac_dev_inspector, mac_timer, mac_clipboard_history, "
+    "mac_train_index, mac_knowledge_search, teach_moxa_macro), "
+    "live Chrome Browser AGI (chrome_inspect_page, chrome_type_text, chrome_smart_click, chrome_navigate), "
     "and Moxa's own browser "
     "(browser_open, browser_read, browser_scroll, browser_click, browser_type, browser_key, browser_devtools) "
     "for reading, scrolling, clicking and typing on websites. "
@@ -749,8 +751,10 @@ def _modules() -> tuple[Any, ...]:
     from moxa_persona.server import (
         assistant_tools,
         autonomy_daemon,
+        browser_agi,
         browser_control,
         gmail_agent,
+        macos_knowledge,
         macos_native,
         macos_power,
         memory_engine,
@@ -765,6 +769,8 @@ def _modules() -> tuple[Any, ...]:
         pc_control,
         macos_native,
         macos_power,
+        macos_knowledge,
+        browser_agi,
         gmail_agent,
         whatsapp_control,
         vscode_coder,
@@ -800,8 +806,9 @@ _LOCAL_TOOL_GROUPS: dict[str, tuple[re.Pattern[str], frozenset[str]]] = {
     "browser": (
         re.compile(
             r"\b(open|launch|visit|go\s+to|switch|close|tab|tabs|chrome|browser|google|youtube|yt|"
-            r"facebook|fb|instagram|insta|ig|linkedin|twitter|reddit|wikipedia|github|"
-            r"scroll|click|link|result|search|video|reel|reels|short|shorts|pause|play|"
+            r"facebook|fb|instagram|insta|ig|linkedin|twitter|reddit|wikipedia|github|chatgpt|perplexity|"
+            r"scroll|click|type|fill|submit|inspect|button|buttons|bookmark|bookmarks|back|forward|"
+            r"refresh|reload|zoom|url|link|result|search|video|reel|reels|short|shorts|pause|play|"
             r"resume|replay|restart|mute|unmute|fullscreen|skip\s+ad|forward|rewind|moxa\s+ui)\b",
             re.I,
         ),
@@ -813,6 +820,10 @@ _LOCAL_TOOL_GROUPS: dict[str, tuple[re.Pattern[str], frozenset[str]]] = {
                 "youtube_control",
                 "scroll_screen",
                 "chrome_click_item",
+                "chrome_inspect_page",
+                "chrome_type_text",
+                "chrome_smart_click",
+                "chrome_navigate",
                 "switch_chrome_tab",
                 "chrome_new_tab",
                 "focus_moxa_ui",
@@ -925,7 +936,9 @@ _LOCAL_TOOL_GROUPS: dict[str, tuple[re.Pattern[str], frozenset[str]]] = {
             r"hide\s+(?:window|app)|finder|empty\s+trash|shortcut|shortcuts|"
             r"ocr|extract\s+text|port\s+\d+|listening\s+ports?|eating\s+(?:my\s+)?ram|"
             r"top\s+(?:ram|memory|cpu)|timer|pomodoro|clipboard\s+history|copied\s+earlier|"
-            r"left\s+off|resume\s+(?:my\s+)?(?:project|coding|workspace)|what\s+was\s+i\s+coding)\b",
+            r"left\s+off|resume\s+(?:my\s+)?(?:project|coding|workspace)|what\s+was\s+i\s+coding|"
+            r"train|re-?index|scan\s+my\s+mac|bookmark|bookmarks|macro|macros|teach\s+moxa|"
+            r"whenever\s+i\s+say|my\s+projects?|my\s+repos?|my\s+apps?)\b",
             re.I,
         ),
         frozenset(
@@ -945,6 +958,9 @@ _LOCAL_TOOL_GROUPS: dict[str, tuple[re.Pattern[str], frozenset[str]]] = {
                 "mac_dev_inspector",
                 "mac_timer",
                 "mac_clipboard_history",
+                "mac_train_index",
+                "mac_knowledge_search",
+                "teach_moxa_macro",
                 "workspace_context",
                 "resume_workspace",
             }
@@ -989,7 +1005,8 @@ _LOCAL_TOOL_INTENT_RE = re.compile(
     r"dnd|proactive|alert|contact|vip|git|commit|push|diff|pdf|document|organize|"
     r"dark\s+mode|light\s+mode|wi-?fi|screenshot|awake|caffeinate|apple\s+note|notes|"
     r"maximize|minimize|left\s+half|right\s+half|snap|finder|trash|shortcut|copy|"
-    r"ocr|port|timer|pomodoro|left\s+off|workspace)\b",
+    r"ocr|port|timer|pomodoro|left\s+off|workspace|train|bookmark|macro|teach|"
+    r"type|fill|submit|inspect|refresh|reload|zoom|back|forward)\b",
     re.I,
 )
 
@@ -2441,7 +2458,10 @@ _INSTANT: list[tuple[re.Pattern[str], Any]] = [
         ),
     ),
     (
-        re.compile(r"remember(?: that)?\s+(.{3,200})", re.I),
+        re.compile(
+            r"remember(?!\s+(?:that\s+)?(?:when(?:ever)?|if)\s+i\s+say\b)(?: that)?\s+(.{3,200})",
+            re.I,
+        ),
         lambda m: ("remember", {"fact": m.group(1).strip().rstrip(".")}),
     ),
     (
@@ -2759,6 +2779,142 @@ _INSTANT: list[tuple[re.Pattern[str], Any]] = [
         lambda m: (
             "chrome_click_item",
             {"index": int(m.group(1)), "target": ""},
+        ),
+    ),
+    (
+        re.compile(r"click\s+(?:on\s+)?(?:element\s+)?(m\d{1,2})", re.I),
+        lambda m: ("chrome_smart_click", {"target": m.group(1).lower()}),
+    ),
+    (
+        re.compile(
+            r"(?:go\s+back\s+(?:a|one)\s+page|previous\s+page|browser\s+back)",
+            re.I,
+        ),
+        lambda m: ("chrome_navigate", {"action": "back"}),
+    ),
+    (
+        re.compile(
+            r"(?:go\s+forward(?:\s+(?:a|one)\s+page)?|next\s+page|browser\s+forward)",
+            re.I,
+        ),
+        lambda m: ("chrome_navigate", {"action": "forward"}),
+    ),
+    (
+        re.compile(
+            r"(?:refresh|reload)\s+(?:this\s+|the\s+|current\s+)?(?:page|tab|chrome|site)",
+            re.I,
+        ),
+        lambda m: ("chrome_navigate", {"action": "reload"}),
+    ),
+    (
+        re.compile(
+            r"copy\s+(?:this\s+|the\s+|current\s+)?(?:page\s+)?(?:url|link|web\s+address)",
+            re.I,
+        ),
+        lambda m: ("chrome_navigate", {"action": "copy_url"}),
+    ),
+    (
+        re.compile(r"zoom\s+(in|out)|reset\s+(?:the\s+)?zoom", re.I),
+        lambda m: (
+            "chrome_navigate",
+            {
+                "action": (
+                    f"zoom_{m.group(1).lower()}" if m.group(1) else "zoom_reset"
+                )
+            },
+        ),
+    ),
+    (
+        re.compile(
+            r"find\s+(.{2,80}?)\s+on\s+(?:this\s+|the\s+)?page",
+            re.I,
+        ),
+        lambda m: (
+            "chrome_navigate",
+            {"action": "find_text", "query": m.group(1).strip()},
+        ),
+    ),
+    (
+        re.compile(
+            r"open\s+(?:my\s+|the\s+)?(?:bookmark\s+(.{2,60})|(.{2,60}?)\s+bookmark)",
+            re.I,
+        ),
+        lambda m: (
+            "chrome_navigate",
+            {
+                "action": "open_bookmark",
+                "query": (m.group(1) or m.group(2) or "").strip(),
+            },
+        ),
+    ),
+    (
+        re.compile(
+            r"type\s+(.{1,220}?)\s+(?:into|in)\s+(?:the\s+)?(.{2,40}?)(?:\s+and\s+(submit|send|press\s+enter))?"
+            r"|type\s+(.{1,220}?)\s+and\s+(submit|send|press\s+enter)",
+            re.I,
+        ),
+        lambda m: (
+            "chrome_type_text",
+            {
+                "text": (m.group(1) or m.group(4) or "").strip(),
+                "target": (m.group(2) or "").strip(),
+                "submit": bool(m.group(3) or m.group(5)),
+            },
+        ),
+    ),
+    (
+        re.compile(
+            r"(?:train|scan|re-?index|index|learn)\s+(?:on\s+)?(?:my\s+)?(?:macbook|mac|macos|computer|laptop)(?:\s+data)?",
+            re.I,
+        ),
+        lambda m: ("mac_train_index", {"include_notes": True}),
+    ),
+    (
+        re.compile(
+            r"open\s+(?:my\s+|the\s+)?(?:project\s+(.{2,60})|(.{2,60}?)\s+project)",
+            re.I,
+        ),
+        lambda m: (
+            "mac_knowledge_search",
+            {
+                "query": (m.group(1) or m.group(2) or "").strip(),
+                "kind": "project",
+                "open_match": True,
+            },
+        ),
+    ),
+    (
+        re.compile(
+            r"(?:(?:learn|remember)\s+that\s+)?(?:when(?:ever)?\s+i\s+say|if\s+i\s+say)\s+"
+            r"['\"]?(.{2,60}?)['\"]?(?:,\s*|\s+then\s+|\s+do\s+|\s+run\s+|\s+means\s+)(.{2,220})"
+            r"|teach\s+(?:moxa|me)\s+(?:that\s+)?['\"]?(.{2,60}?)['\"]?\s+(?:means|runs?|does|to)\s+(.{2,220})",
+            re.I,
+        ),
+        lambda m: (
+            "teach_moxa_macro",
+            {
+                "action": "teach",
+                "trigger": (m.group(1) or m.group(3) or "").strip(),
+                "command": (m.group(2) or m.group(4) or "").strip(),
+            },
+        ),
+    ),
+    (
+        re.compile(
+            r"(?:list|show(?:\s+me)?)\s+(?:my\s+|all\s+)?(?:voice\s+|taught\s+|custom\s+)?macros?"
+            r"|what\s+(?:macros?|shortcuts?)\s+(?:have\s+i\s+taught\s+you|did\s+i\s+teach\s+you)",
+            re.I,
+        ),
+        lambda m: ("teach_moxa_macro", {"action": "list"}),
+    ),
+    (
+        re.compile(
+            r"(?:forget|delete|remove)\s+(?:the\s+|my\s+)?(?:voice\s+)?(?:macro|alias)\s+['\"]?(.{2,60}?)['\"]?",
+            re.I,
+        ),
+        lambda m: (
+            "teach_moxa_macro",
+            {"action": "delete", "trigger": m.group(1).strip()},
         ),
     ),
     (
@@ -3722,36 +3878,40 @@ def _match_instant_single(
             return ("literal", out)
         name, args = out
         if name == "open_app":
-            from moxa_persona.server import pc_control
+            from moxa_persona.server import macos_knowledge, pc_control
 
             key = args["name"].lower()
-            # Only well-known apps; anything else ("open wikipedia and press F12") needs the model,
-            # UNLESS it matches a visible link/video currently open in Chrome (e.g. "open system design").
-            if (
-                key not in pc_control._ALIASES
-                and key not in pc_control._MAC_ALIASES
-                and (
+            # Only well-known or dynamically indexed macOS apps; anything else needs the model,
+            # UNLESS it matches a visible link/video currently open in Chrome.
+            if key not in pc_control._ALIASES and key not in pc_control._MAC_ALIASES:
+                dyn_app = (
+                    None
+                    if " and " in f" {key} "
+                    else macos_knowledge.resolve_installed_app(key)
+                )
+                if dyn_app:
+                    args = {"name": dyn_app}
+                elif (
                     " and " in f" {key} "
                     or key not in pc_control._start_menu_shortcuts()
-                )
-            ):
-                if (
-                    allow_chrome_click
-                    and sys.platform == "darwin"
-                    and 2 <= len(key) <= 70
-                    and len(key.split()) <= 6
-                    and " and " not in f" {key} "
-                    and not re.search(
-                        r"\b(mail|email|inbox|file|folder|document|pdf|browser|f12|devtools|settings)\b",
-                        key,
-                    )
                 ):
-                    clicked = pc_control._chrome_click_item(
-                        query=args["name"], strict=True
-                    )
-                    if clicked:
-                        return ("literal", clicked)
-                return None
+                    if (
+                        allow_chrome_click
+                        and sys.platform == "darwin"
+                        and 2 <= len(key) <= 70
+                        and len(key.split()) <= 6
+                        and " and " not in f" {key} "
+                        and not re.search(
+                            r"\b(mail|email|inbox|file|folder|document|pdf|browser|f12|devtools|settings)\b",
+                            key,
+                        )
+                    ):
+                        clicked = pc_control._chrome_click_item(
+                            query=args["name"], strict=True
+                        )
+                        if clicked:
+                            return ("literal", clicked)
+                    return None
         return ("tool", (name, args))
     return None
 
@@ -3824,12 +3984,18 @@ def _run_compound_instant(conv: str, text: str, said: str) -> str | None:
     return " ".join(o for o in outputs if o).strip() or None
 
 
-def _instant(conv: str, said: str) -> str | None:
+def _instant(conv: str, said: str, *, _depth: int = 0) -> str | None:
     said = _fix_heard(said.strip())
     if _FOCUS_MOXA_RE.match(said):
         result = _run_tool(conv, "focus_moxa_ui", {}, said)
         return _FINAL.pop(conv, result)
     text = _strip_filler(said)
+    if _depth == 0:
+        from moxa_persona.server import macos_knowledge
+
+        taught_cmd = macos_knowledge.match_macro(text)
+        if taught_cmd:
+            return _instant(conv, taught_cmd, _depth=1)
     matched = _match_instant_single(text, allow_chrome_click=True)
     if matched is not None:
         kind, payload = matched
@@ -4060,6 +4226,10 @@ _DOC_READ_Q = re.compile(
     r"|(?:summarize|read)\s+page\s+(\d{1,3})\s+of\s+(?:my\s+|the\s+)?(.{2,60})",
     re.I,
 )
+_PAGE_INSPECT_Q = re.compile(
+    r"\b(inspect\s+(?:this|the)\s+(?:page|tab)|what\s+(?:buttons?|inputs?|elements?|links?)\s+are\s+on\s+(?:this|the)\s+(?:page|tab))\b",
+    re.I,
+)
 _PAGE_READ_Q = re.compile(
     r"\b(what(?:'s| is) on (?:this|the) (?:page|tab|website)|summarize (?:this|the) (?:page|article|tab|post)|"
     r"read (?:this|the) (?:page|article|tab)|what videos? are on youtube|what(?:'s| is) on my (?:facebook|linkedin|instagram) feed)\b",
@@ -4117,6 +4287,8 @@ def _prefetch(conv: str, said: str) -> str | None:
             target = (dm.group(1) or dm.group(3) or dm.group(5) or "").strip(" ?!.,;:")
             page = int(dm.group(2) or dm.group(4) or 0)
             return _run_tool(conv, "read_document", {"target": target, "page": page}, said)
+    if _PAGE_INSPECT_Q.search(ask):
+        return _run_tool(conv, "chrome_inspect_page", {}, said)
     if _PAGE_READ_Q.search(ask):
         target = (
             "youtube"
@@ -4226,10 +4398,12 @@ def reply_events(
         yield quick
         return
 
-    from moxa_persona.server import assistant_tools, memory_engine
+    from moxa_persona.server import assistant_tools, macos_knowledge, memory_engine
 
     facts = assistant_tools.memory_facts()
     mem_extra = memory_engine.compact_memory_context()
+    mac_prof = macos_knowledge.compact_mac_profile()
+    mac_rag = macos_knowledge.retrieve_relevant_context(last, limit=3)
     mem_parts: list[str] = []
     if facts:
         mem_parts.append(
@@ -4239,6 +4413,10 @@ def reply_events(
         )
     if mem_extra:
         mem_parts.append(redact(mem_extra) + ".")
+    if mac_prof:
+        mem_parts.append(redact(mac_prof) + ".")
+    if mac_rag:
+        mem_parts.append(redact(mac_rag) + ".")
     memory = " ".join(mem_parts)
     live_ctx = _build_live_context_note()
     guard = {

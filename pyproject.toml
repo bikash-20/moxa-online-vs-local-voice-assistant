@@ -357,7 +357,7 @@ select = ["E", "F", "I", "W"]
 # prompt strings, regexes and colour tables.
 "src/moxa_persona/moxa_desktop.py" = ["E501"]
 "src/moxa_persona/moxa_voice.py" = ["E501"]
-"src/moxa_persona/server/{moxa_brain,assistant_tools,bugbounty,pc_control,browser_control,desktop_control,moxa_safety,app_tracker,vscode_coder,whatsapp_control,memory_engine,autonomy_daemon,workspace_intel,macos_native,macos_power,gmail_agent}.py" = ["E501"]
+"src/moxa_persona/server/{moxa_brain,assistant_tools,bugbounty,pc_control,browser_control,desktop_control,moxa_safety,app_tracker,vscode_coder,whatsapp_control,memory_engine,autonomy_daemon,workspace_intel,macos_native,macos_power,gmail_agent,macos_knowledge,browser_agi}.py" = ["E501"]
 "src/moxa_persona/agents/moxa.py" = ["E501"]
 "src/moxa_persona/channels/telegram.py" = ["E501"]
 "src/moxa_persona/engine/openai_compat_engines.py" = ["E501"]

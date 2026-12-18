@@ -152,6 +152,7 @@ TOOL_TIERS: dict[str, str] = {
     "mac_shortcut_run": TIER_2_CONFIRM,
     "mac_empty_trash": TIER_2_CONFIRM,
     "mac_dev_inspector": TIER_2_CONFIRM,
+    "chrome_type_text": TIER_2_CONFIRM,
     "close_app": TIER_2_CONFIRM,
     "clean_temp_files": TIER_2_CONFIRM,
     "move_file": TIER_2_CONFIRM,

@@ -547,7 +547,18 @@ def _canonical_app_name(raw: str) -> str:
     clean = re.sub(r"\s+(?:window|app|application)$", "", clean, flags=re.I).strip()
     if not clean:
         return ""
-    return _APP_NAME_MAP.get(clean.lower(), clean)
+    mapped = _APP_NAME_MAP.get(clean.lower())
+    if mapped:
+        return mapped
+    try:
+        from moxa_persona.server import macos_knowledge
+
+        dyn = macos_knowledge.resolve_installed_app(clean)
+        if dyn:
+            return dyn
+    except Exception:
+        pass
+    return clean
 
 
 def window_manage(action: str, app: str = "") -> str:
