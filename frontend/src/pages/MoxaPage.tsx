@@ -429,6 +429,8 @@ export function MoxaPage() {
     speechStart: 0,
     recStart: 0,
     lastTick: 0,
+    bargeSince: 0,
+    speakStart: 0,
   });
   const stepVadRef = useRef<(t: number, micLevel: number) => void>(() => {});
 
@@ -506,6 +508,10 @@ export function MoxaPage() {
   });
 
   const go = useCallback((p: Phase) => {
+    if (p === 'speaking' && phaseRef.current !== 'speaking') {
+      vadRef.current.speakStart = performance.now();
+      vadRef.current.bargeSince = 0;
+    }
     phaseRef.current = p;
     setPhase(p);
   }, []);
@@ -653,8 +659,15 @@ export function MoxaPage() {
       if ((p === 'speaking' || p === 'thinking') && settingsRef.current.bargeIn) {
         if (live.split(' ').length >= 2 || STOP_WORDS.test(live)) bargeRef.current();
       }
+      // Smart turn-taking: if the speaker pauses mid-thought on a filler or trailing
+      // conjunction/preposition ("um", "uh", "and", "because", "wait"...), grant +1.6 s
+      // patience instead of cutting them off mid-sentence.
+      const thinkingPause = /\b(um+|uh+|hmm+|er+|and|but|or|so|like|because|about|for|to|the|a|my|that|if|when|wait|let\s+me\s+think)\s*$/i.test(
+        live,
+      );
+      const waitMs = settingsRef.current.pauseMs + (thinkingPause ? 1600 : 0);
       window.clearTimeout(timer);
-      timer = window.setTimeout(commit, settingsRef.current.pauseMs);
+      timer = window.setTimeout(commit, waitMs);
     };
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     r.onerror = (e: any) => {
@@ -940,8 +953,10 @@ export function MoxaPage() {
 
       let full = '';
       let pending = '';
+      let firstSpoken = false;
       say({ role: 'ultron', text: '' });
       // Show and voice text as it arrives, one finished sentence at a time.
+      // Flush the first long clause early (>=85 chars at comma/semicolon/dash) for snappier TTFA.
       const feed = (delta: string) => {
         full += delta;
         pending += delta;
@@ -950,8 +965,17 @@ export function MoxaPage() {
         setLog((l) => [...l.slice(0, -1), { role: 'ultron', text: shown }]);
         let m: RegExpMatchArray | null;
         while ((m = pending.match(/^([\s\S]*?[.!?…।])(\s+)/))) {
+          firstSpoken = true;
           speak(m[1]);
           pending = pending.slice(m[0].length);
+        }
+        if (!firstSpoken && pending.length >= 85) {
+          const cm = pending.match(/^([\s\S]{65,}?[,;:\u2014])(\s+)/);
+          if (cm) {
+            firstSpoken = true;
+            speak(cm[1]);
+            pending = pending.slice(cm[0].length);
+          }
         }
       };
       // The Moxa brain streams cloud (OmniRoute / OpenRouter) with automatic local Ollama
@@ -1199,8 +1223,11 @@ export function MoxaPage() {
         }
         ring.pos += x.length;
         // Audio thread stays unthrottled in background tabs (unlike rAF / setInterval),
-        // so driving VAD directly here keeps cross-tab voice detection real-time.
-        if (phaseRef.current === 'listening' && recorderRef.current) {
+        // so driving VAD directly here keeps cross-tab listening AND echo-aware Whisper barge-in real-time.
+        if (
+          (phaseRef.current === 'listening' && recorderRef.current) ||
+          (phaseRef.current === 'speaking' && settingsRef.current.bargeIn && !recogRef.current)
+        ) {
           stepVadRef.current(performance.now(), Math.sqrt(sumSq / x.length));
         }
       };
@@ -1328,11 +1355,38 @@ export function MoxaPage() {
     };
 
     const stepVad = (t: number, micLevel: number) => {
-      if (phaseRef.current !== 'listening' || !recorderRef.current) return;
       const v = vadRef.current;
       if (t - v.lastTick < 40) return;
       v.lastTick = t;
       const baseThr = THRESHOLDS[settingsRef.current.sensitivity - 1] ?? 0.018;
+
+      // Echo-aware Whisper barge-in: let the user cut Moxa off mid-sentence even in local Whisper mode.
+      if (phaseRef.current === 'speaking') {
+        if (!settingsRef.current.bargeIn || !streamRef.current || recogRef.current) {
+          v.bargeSince = 0;
+          return;
+        }
+        // 600 ms onset guard avoids self-triggering on initial playback transients
+        if (t - v.speakStart < 600) {
+          v.bargeSince = 0;
+          return;
+        }
+        const outLvl =
+          outAnalyserRef.current && sourceRef.current ? rms(outAnalyserRef.current) : 0.04;
+        const bargeThr = Math.max(baseThr * 2.4, v.floor * 3.0 + 0.02, outLvl * 1.45 + 0.035);
+        if (micLevel > bargeThr) {
+          if (!v.bargeSince) v.bargeSince = t;
+          if (t - v.bargeSince >= 240) {
+            v.bargeSince = 0;
+            bargeRef.current();
+          }
+        } else {
+          v.bargeSince = 0;
+        }
+        return;
+      }
+
+      if (phaseRef.current !== 'listening' || !recorderRef.current) return;
       // Adaptive ambient noise floor: drops quickly when room quiets, rises slowly so speech onset stands out.
       if (!v.speech) {
         const clamped = Math.min(micLevel, 0.08);
@@ -1355,7 +1409,12 @@ export function MoxaPage() {
         v.aboveSince = 0;
         if (!v.belowSince) v.belowSince = t;
       }
-      if (v.speech && ((v.belowSince && t - v.belowSince > settingsRef.current.pauseMs) || t - v.speechStart > MAX_UTTERANCE_MS)) {
+      // Smart turn-taking for Whisper: give +450 ms thinking grace on short (<1.1 s) opening phrases
+      const effectivePauseMs =
+        v.speech && t - v.speechStart < 1100
+          ? settingsRef.current.pauseMs + 450
+          : settingsRef.current.pauseMs;
+      if (v.speech && ((v.belowSince && t - v.belowSince > effectivePauseMs) || t - v.speechStart > MAX_UTTERANCE_MS)) {
         void finishUtterance();
       } else if (!v.speech && t - v.recStart > IDLE_RECORDER_RESET_MS) {
         void stopRecorder().then(() => phaseRef.current === 'listening' && startRecorder());
@@ -1422,10 +1481,14 @@ export function MoxaPage() {
       drawSphere(g, mesh, c, size * 0.26, t, lvl, col);
     };
     raf = requestAnimationFrame(frame);
-    // Keep Whisper VAD listening even when the user switches to YouTube/Facebook/another app
-    // (Chrome pauses requestAnimationFrame on background tabs).
+    // Keep Whisper VAD listening AND echo-aware barge-in active even when the user switches to
+    // YouTube/Facebook/another app (Chrome pauses requestAnimationFrame on background tabs).
     const bgVad = window.setInterval(() => {
-      if (document.hidden && phaseRef.current === 'listening' && recorderRef.current) {
+      if (
+        document.hidden &&
+        ((phaseRef.current === 'listening' && recorderRef.current) ||
+          (phaseRef.current === 'speaking' && settingsRef.current.bargeIn && !recogRef.current))
+      ) {
         stepVad(performance.now(), rms(micAnalyserRef.current));
       }
     }, 80);

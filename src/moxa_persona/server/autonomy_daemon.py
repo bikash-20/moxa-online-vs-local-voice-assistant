@@ -67,7 +67,11 @@ TOOLS = [
             },
             "folder": {
                 "type": "string",
-                "description": "Optional VS Code folder name for coding mode",
+                "description": "Optional VS Code folder name for coding/study mode",
+            },
+            "topic": {
+                "type": "string",
+                "description": "Optional study topic to track on the topic stack (e.g. 'graphs', 'DBMS')",
             },
         },
         ["routine"],
@@ -415,12 +419,25 @@ def run_morning_brief_parallel(city: str = "") -> str:
 # -- one-command autonomous routines -----------------------------------------
 
 
-def run_routine(routine: str, *, minutes: int = 45, folder: str = "") -> str:
+def run_routine(
+    routine: str,
+    *,
+    minutes: int = 45,
+    folder: str = "",
+    topic: str = "",
+    conv: str = "voice",
+) -> str:
     key = (routine or "").strip().lower()
     if key in ("study", "study mode", "focus", "focus mode", "deep work"):
         mins = max(5, min(int(minutes or 45), 240))
-        from moxa_persona.server import assistant_tools, vscode_coder
+        from moxa_persona.server import (
+            assistant_tools,
+            companion_state,
+            macos_power,
+            vscode_coder,
+        )
 
+        focus_label = (topic or folder or "study session").strip()
         memory_engine.set_dnd(True, minutes=mins)
         memory_engine.set_state("last_routine", f"study ({mins}m)")
         assistant_tools.run(
@@ -428,21 +445,49 @@ def run_routine(routine: str, *, minutes: int = 45, folder: str = "") -> str:
             {"in_minutes": mins, "text": f"Your {mins}-minute study session is done — time for a break"},
             f"remind me in {mins} minutes",
         )
+        try:
+            macos_power.manage_timer("start", minutes=mins, label=f"Study: {focus_label[:24]}")
+        except Exception:
+            pass
         assistant_tools.run(
             "media_control", {"action": "set_volume", "level": 25}, "set volume to 25"
         )
         vscode_coder.run("vscode_open", {"folder": folder}, "open vs code")
+        if not os.environ.get("PYTEST_CURRENT_TEST"):
+            try:
+                from moxa_persona.server import macos_native
+
+                macos_native.window_manage("switch", "Notes")
+            except Exception:
+                pass
+        companion_state.update_user_state(
+            mood="focused",
+            mood_confirmed=True,
+            current_focus=f"Studying {focus_label}",
+        )
+        companion_state.push_topic(
+            conv,
+            focus_label,
+            mode="study",
+            detail=f"{mins}-minute focus block",
+        )
         return (
-            f"Study mode started for {mins} minutes: focus alerts paused, break timer set, "
-            "volume lowered to 25%, and VS Code opened."
+            f"Study mode started for {mins} minutes on {focus_label}: Focus DND enabled, "
+            "timer running, volume lowered to 25%, and workspace ready."
         )
 
     if key in ("coding", "coding mode", "code", "dev", "dev mode"):
-        from moxa_persona.server import vscode_coder, workspace_intel
+        from moxa_persona.server import companion_state, vscode_coder, workspace_intel
 
         memory_engine.set_state("last_routine", "coding")
         open_msg = str(vscode_coder.run("vscode_open", {"folder": folder}, "open vs code"))
         git_msg = workspace_intel.git_status_summary(repo=folder, quiet_if_not_repo=True)
+        companion_state.push_topic(
+            conv,
+            folder.strip() or "coding workspace",
+            mode="coding",
+            detail="VS Code session",
+        )
         return f"Coding mode ready. {open_msg}" + (f" {git_msg}" if git_msg else "")
 
     if key in ("morning", "morning brief", "morning briefing", "morning routine", "daily brief"):
@@ -450,7 +495,17 @@ def run_routine(routine: str, *, minutes: int = 45, folder: str = "") -> str:
         return run_morning_brief_parallel()
 
     if key in ("end_focus", "end focus", "end_study", "end study", "stop study", "stop focus", "break"):
+        from moxa_persona.server import companion_state, macos_power
+
         memory_engine.set_state("last_routine", "")
+        try:
+            macos_power.manage_timer("cancel", label="Study")
+        except Exception:
+            pass
+        top = companion_state.current_topic(conv)
+        if top and top.get("mode") == "study":
+            companion_state.pop_topic(conv)
+        companion_state.update_user_state(mood="relaxed", mood_confirmed=True)
         return memory_engine.set_dnd(False)
 
     return (
@@ -467,6 +522,8 @@ def run(name: str, args: dict[str, Any], said: str) -> Any:
             str(args.get("routine") or "study"),
             minutes=int(args.get("minutes") or 45),
             folder=str(args.get("folder") or ""),
+            topic=str(args.get("topic") or ""),
+            conv=str(args.get("_conv") or "voice"),
         )
 
     if name == "proactive_alerts":
