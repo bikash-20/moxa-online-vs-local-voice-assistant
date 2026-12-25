@@ -275,6 +275,105 @@ def test_context_aware_search_uses_active_youtube_tab(monkeypatch):
     assert opened and "google.com/search" in opened[0]
 
 
+def test_moxa_hud_search_never_hijacked_by_background_youtube_tab(monkeypatch):
+    """On the Moxa HUD tab, a background YouTube tab must NOT hijack searches."""
+    monkeypatch.setattr(
+        pc_control,
+        "get_live_browser_context",
+        lambda: {
+            "active_url": "http://127.0.0.1:5173/moxa",
+            "active_title": "Moxa",
+            "focus_url": "https://www.youtube.com/watch?v=abc",
+            "focus_title": "YouTube",
+            "tabs": ["YouTube [https://www.youtube.com/watch?v=abc]"],
+        },
+    )
+    opened: list[str] = []
+    monkeypatch.setattr(
+        pc_control,
+        "_mac_open_in_chrome_tab",
+        lambda url, *a, **kw: opened.append(url) or True,
+    )
+    yt_calls: list[str] = []
+    monkeypatch.setattr(
+        pc_control,
+        "_youtube_play",
+        lambda q, open_first=True: yt_calls.append(q) or f"Searching YouTube for {q}.",
+    )
+
+    res = pc_control._chrome_search("emustranger", force_google=False)
+    assert res == "Searching Google in Chrome for emustranger."
+    assert yt_calls == []
+    assert opened and "google.com/search?q=emustranger" in opened[0]
+
+    # Even when YouTube IS foreground, "from Google, emustranger" forces Google
+    opened.clear()
+    monkeypatch.setattr(
+        pc_control,
+        "get_live_browser_context",
+        lambda: {
+            "active_url": "https://www.youtube.com/",
+            "active_title": "YouTube",
+            "focus_url": "https://www.youtube.com/",
+            "focus_title": "YouTube",
+            "tabs": [],
+        },
+    )
+    res2 = pc_control._chrome_search("from Google, emustranger", force_google=False)
+    assert res2 == "Searching Google in Chrome for emustranger."
+    assert opened and "google.com/search?q=emustranger" in opened[0]
+
+
+def test_search_from_google_and_not_in_youtube_followup(monkeypatch):
+    """Natural Google phrasing and 'Not in YouTube, search it in Google' fixes."""
+    moxa_brain._LAST_SEARCH_QUERY.clear()
+    opened: list[str] = []
+    monkeypatch.setattr(
+        pc_control,
+        "_mac_open_in_chrome_tab",
+        lambda url, *a, **kw: opened.append(url) or True,
+    )
+    monkeypatch.setattr(
+        pc_control,
+        "get_live_browser_context",
+        lambda: {
+            "active_url": "https://www.youtube.com/",
+            "active_title": "YouTube",
+            "focus_url": "https://www.youtube.com/",
+            "focus_title": "YouTube",
+            "tabs": [],
+        },
+    )
+    monkeypatch.setattr(
+        pc_control,
+        "_youtube_play",
+        lambda q, open_first=True: f"Searching YouTube for {q}.",
+    )
+
+    # 1. Exact phrase from user screenshot: "Search from Google, emustranger."
+    out1 = moxa_brain._instant("search_fix", "Search from Google, emustranger.")
+    assert out1 == "Searching Google in Chrome for emustranger."
+    assert opened and "google.com/search?q=emustranger" in opened[-1]
+
+    # 2. Follow-up correction after an accidental YouTube search:
+    #    "Not in YouTube, search it in Google."
+    moxa_brain._LAST_SEARCH_QUERY["search_fix"] = "MU stranger"
+    opened.clear()
+    out2 = moxa_brain._instant("search_fix", "Not in YouTube, search it in Google.")
+    assert out2 == "Searching Google in Chrome for MU stranger."
+    assert opened and "google.com/search?q=MU+stranger" in opened[-1]
+
+    # 3. Tool selector avoids youtube_play on "Not in YouTube, search it in Google"
+    tools = [
+        t["function"]["name"]
+        for t in moxa_brain._select_local_tools(
+            [{"role": "user", "content": "Not in YouTube, search it in Google."}]
+        )
+    ]
+    assert tools[0] == "chrome_search"
+    assert "youtube_play" not in tools
+
+
 def test_open_gmail_and_check_recent_email_runs_both(monkeypatch):
     calls: list[tuple[str, dict]] = []
     monkeypatch.setattr(moxa_brain, "gmail_configured", lambda: True)

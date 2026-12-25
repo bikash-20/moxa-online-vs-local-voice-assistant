@@ -115,6 +115,7 @@ _PLACEHOLDER = re.compile(
 # (a lost draft is just never sent, which is the safe failure).
 _DRAFTS: dict[str, dict[str, str]] = {}
 _FINAL: dict[str, str] = {}  # conversation id -> private local answer to show as-is
+_LAST_SEARCH_QUERY: dict[str, str] = {}  # conversation id -> last browser/YouTube query for quick corrections
 
 TOOLS = [
     {
@@ -1034,8 +1035,8 @@ MAX_LOCAL_TOOLS = 5
 _TOOL_SCORERS: dict[str, re.Pattern[str]] = {
     # Browser
     "open_website": re.compile(r"\b(open|visit|go\s+to|launch|website|site|url|youtube|facebook|instagram|linkedin|gmail|github|reddit|chatgpt|classroom|whatsapp)\b", re.I),
-    "chrome_search": re.compile(r"\b(search|google|look\s+up|find\s+on\s+google|chrome)\b", re.I),
-    "youtube_play": re.compile(r"\b(youtube|yt|video|play\s+on\s+youtube|watch)\b", re.I),
+    "chrome_search": re.compile(r"\b(search\s+(?:on|in|from|via|using)\s+(?:google|chrome)|google\s+search|chrome\s+search|not\s+(?:on|in)\s+youtube|search|google|look\s+up|chrome)\b", re.I),
+    "youtube_play": re.compile(r"(?<!not in )(?<!not on )\b(youtube|yt|video|play\s+on\s+youtube|watch)\b", re.I),
     "youtube_control": re.compile(r"\b(pause|play|resume|replay|restart|mute|unmute|fullscreen|skip\s+ad|rewind|forward|video|reel|short)\b", re.I),
     "scroll_screen": re.compile(r"\b(scroll|down|up|top|bottom|feed|page)\b", re.I),
     "chrome_click_item": re.compile(r"\b(click|first|second|third|result|link|video)\b", re.I),
@@ -1415,11 +1416,16 @@ def _build_live_context_note() -> str:
         from moxa_persona.server import pc_control
 
         ctx = pc_control.get_live_browser_context()
+        active_u = str(ctx.get("active_url") or "").strip()
+        active_t = str(ctx.get("active_title") or "").strip()
         focus_u = str(ctx.get("focus_url") or "").strip()
         focus_t = str(ctx.get("focus_title") or "").strip()
-        if focus_u:
-            label = f'"{focus_t}" ({focus_u})' if focus_t else focus_u
+        if active_u and not pc_control._is_moxa_hud_url(active_u):
+            label = f'"{active_t}" ({active_u})' if active_t else active_u
             parts.append(f"Active browser tab: {label}")
+        elif focus_u:
+            label = f'"{focus_t}" ({focus_u})' if focus_t else focus_u
+            parts.append(f"Active browser tab: Moxa HUD (last background tab: {label})")
         tabs = ctx.get("tabs") or []
         if len(tabs) > 1:
             short_tabs = [t.split(" [", 1)[0][:35] for t in tabs[:6]]
@@ -1442,10 +1448,10 @@ def _build_live_context_note() -> str:
     return (
         "LIVE WORKSPACE CONTEXT: "
         + " | ".join(parts)
-        + ". Use this context to understand short or indirect requests (e.g. if the user is on YouTube "
-        "and says 'search X', search YouTube via youtube_play; if they ask for multiple actions like "
-        "'open my gmail and check recent emails', call ALL needed tools; NEVER claim you performed an action "
-        "without actually calling the tool)."
+        + ". Use chrome_search (with force_google=true) for Google/Chrome/web searches; "
+        "ONLY use youtube_play when the user explicitly asks for YouTube or a video, or when YouTube is "
+        "their currently active foreground tab and they did not ask for Google/Chrome. "
+        "NEVER claim you performed an action without actually calling the tool."
     )
 
 
@@ -1970,6 +1976,14 @@ def _chat_stream(
 
 def _run_tool(conv: str, name: str, args: dict[str, Any], said: str = "") -> str:
     """Run a tool; the result is redacted (secrets, OTPs, cards) before the cloud sees it, and logged."""
+    if name in ("chrome_search", "youtube_play"):
+        raw_q = str(args.get("query") or "").strip()
+        if raw_q and raw_q.lower() not in ("it", "that", "this", "same", "again"):
+            from moxa_persona.server import pc_control
+
+            cleaned_q = pc_control._clean_search_query(raw_q)
+            if cleaned_q:
+                _LAST_SEARCH_QUERY[conv] = cleaned_q
     result = _run_tool_raw(conv, name, args, said)
     result = redact(result)
     try:
@@ -3018,7 +3032,11 @@ _INSTANT: list[tuple[re.Pattern[str], Any]] = [
         ),
         lambda m: (
             "chrome_search",
-            {"query": (m.group(1) or m.group(2) or "").strip(), "new_tab": True},
+            {
+                "query": (m.group(1) or m.group(2) or "").strip(),
+                "new_tab": True,
+                "force_google": True,
+            },
         ),
     ),
     (
@@ -3283,22 +3301,42 @@ _INSTANT: list[tuple[re.Pattern[str], Any]] = [
     ),
     (
         re.compile(
-            r"(?:open|go\s+to)\s+(?:google\s+)?chrome\s+and\s+search(?:\s+for)?\s+(.{2,160})"
-            r"|(?:google\s+)?chrome\s+search(?:\s+for)?\s+(.{2,160})"
-            r"|search\s+(?:on|in)\s+(?:google\s+)?(?:chrome|google)(?:\s+for)?\s+(.{2,160})"
-            r"|search(?:\s+for)?\s+(.{2,160}?)\s+(?:on|in)\s+(?:google\s+)?(?:chrome|google)"
-            r"|(?:search\s+google|google)\s+(?:for\s+)?(.{2,160})",
+            r"(?:not\s+(?:on|in)\s+youtube[\s,;:.-]+)?"
+            r"(?:"
+            r"(?:open|go\s+to)\s+(?:google\s+)?(?:chrome|google)\s+and\s+search(?:\s+for)?[\s,:-]+(.{2,160})"
+            r"|(?:google\s+chrome|chrome|google)\s+search(?:\s+for)?[\s,:-]+(.{2,160})"
+            r"|search\s+(?:on|in|from|via|using|with|by)\s+(?:google\s+chrome|chrome|google|my\s+browser|the\s+browser|browser)(?:\s+for)?[\s,:-]+(.{2,160})"
+            r"|search(?:\s+for)?\s+(.{2,160}?)\s+(?:on|in|from|via|using|with|by)\s+(?:google\s+chrome|chrome|google|my\s+browser|the\s+browser|browser)(?:\s+instead)?"
+            r"|search\s+google(?:\s+for)?[\s,:-]+(.{2,160})"
+            r"|google(?:\s+for)?[\s,:-]+(?!(?:chrome|classroom|calendar|drive|docs|sheets|slides|meet|maps|translate|mail)\b)(.{2,160})"
+            r")",
             re.I,
         ),
         lambda m: (
             "chrome_search",
             {
                 "query": (
-                    m.group(1) or m.group(2) or m.group(3) or m.group(4) or m.group(5) or ""
-                ).strip(),
+                    m.group(1)
+                    or m.group(2)
+                    or m.group(3)
+                    or m.group(4)
+                    or m.group(5)
+                    or m.group(6)
+                    or ""
+                ).strip(" .,!?;:"),
                 "new_tab": True,
                 "force_google": True,
             },
+        ),
+    ),
+    (
+        re.compile(
+            r"(?:not\s+(?:on|in)\s+youtube[\s,;:.-]+)?(?:search(?:\s+(?:it|that))?\s+(?:on|in|from|via|using)\s+(?:google\s+chrome|chrome|google|browser)(?:\s+instead)?|google\s+(?:it|that)(?:\s+instead)?|try\s+(?:google|chrome)\s+instead)",
+            re.I,
+        ),
+        lambda m: (
+            "chrome_search",
+            {"query": "it", "new_tab": True, "force_google": True},
         ),
     ),
     (
@@ -4562,6 +4600,16 @@ def _instant(conv: str, said: str, *, _depth: int = 0) -> str | None:
         if kind == "literal":
             return str(payload)
         name, args = payload
+        # Resolve pronoun follow-ups ("Not in YouTube, search it in Google" / "Search that on Chrome")
+        # directly to the previous search query so corrections are instant and never hit YouTube again.
+        if name in ("chrome_search", "youtube_play"):
+            q_val = str(args.get("query") or "").strip().lower()
+            if q_val in ("it", "that", "this", "same", "the same", "that again"):
+                prev_q = _LAST_SEARCH_QUERY.get(conv, "")
+                if prev_q:
+                    args = {**args, "query": prev_q}
+                else:
+                    return None
         result = _run_tool(conv, name, args, said)
         if conv in _DRAFTS:
             return _announce(_DRAFTS[conv])
@@ -5476,6 +5524,7 @@ def ultron_reset_conversation(
     _check(request)
     _DRAFTS.pop(conversation_id, None)
     _FINAL.pop(conversation_id, None)
+    _LAST_SEARCH_QUERY.pop(conversation_id, None)
     try:
         from moxa_persona.server import companion_state, uni_life
 

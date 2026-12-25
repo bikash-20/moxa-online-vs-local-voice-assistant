@@ -233,9 +233,10 @@ TOOLS = [
         "function": {
             "name": "chrome_search",
             "description": (
-                "Context-aware search in Google Chrome: if the user is currently on YouTube, GitHub, "
-                "Facebook, LinkedIn, Reddit, or Wikipedia and didn't explicitly ask for Google/Chrome, "
-                "searches INSIDE that active site; otherwise searches Google in Chrome."
+                "Search Google in Google Chrome (default). Pass site='google' (or force_google=true) "
+                "whenever the user asks to search Google, Chrome, or the web. Only searches inside "
+                "another site (like YouTube or GitHub) if the user is actively viewing that site tab "
+                "and did not ask for Google/Chrome."
             ),
             "parameters": {
                 "type": "object",
@@ -251,6 +252,10 @@ TOOLS = [
                     "new_tab": {
                         "type": "boolean",
                         "description": "True to open Google search in a new tab (or reuse an empty New Tab)",
+                    },
+                    "force_google": {
+                        "type": "boolean",
+                        "description": "True to always search Google in Chrome regardless of other open tabs",
                     },
                 },
                 "required": ["query"],
@@ -1725,6 +1730,37 @@ def _detect_site_from_url(url: str) -> str:
     return ""
 
 
+def _is_moxa_hud_url(url: str) -> bool:
+    low = (url or "").strip().lower()
+    return bool(
+        ("127.0.0.1:" in low or "localhost:" in low)
+        and ("/moxa" in low or "/ultron" in low)
+    )
+
+
+def _clean_search_query(raw: str) -> str:
+    q = str(raw or "").strip()
+    q = re.sub(
+        r"^(?:not\s+(?:on|in)\s+youtube[\s,;:.-]*)?",
+        "",
+        q,
+        flags=re.I,
+    )
+    q = re.sub(
+        r"^(?:(?:from|on|in|via|using|with|by)\s+)?(?:google\s+chrome|chrome|google|my\s+browser|the\s+browser|browser)[\s,;:.-]+(?:for\s+)?",
+        "",
+        q,
+        flags=re.I,
+    )
+    q = re.sub(
+        r"[\s,;:.-]+(?:from|on|in|via|using|with|by)\s+(?:google\s+chrome|chrome|google|my\s+browser|the\s+browser|browser)\s*$",
+        "",
+        q,
+        flags=re.I,
+    )
+    return q.strip(" .,!?;:")
+
+
 def _chrome_search(
     query: str,
     new_tab: bool = True,
@@ -1732,18 +1768,16 @@ def _chrome_search(
     site: str = "",
     force_google: bool = False,
 ) -> str:
-    q = re.sub(
-        r"\s+(?:on|in)\s+(?:google\s+chrome|chrome|google|my\s+browser|the\s+browser|browser)\s*$",
-        "",
-        str(query or "").strip(),
-        flags=re.I,
-    )
-    q = re.sub(
-        r"^(?:on|in)\s+(?:google\s+chrome|chrome|google)\s+(?:for\s+)?",
-        "",
-        q,
-        flags=re.I,
-    ).strip(" .,!?")
+    raw_q = str(query or "").strip()
+    # If the query itself explicitly asks for Google/Chrome (or rejects YouTube),
+    # always search Google in Chrome and clean the qualifier out of the query.
+    if re.search(
+        r"\b(?:not\s+(?:on|in)\s+youtube|(?:from|on|in|via|using|with)\s+(?:google\s+chrome|chrome|google|my\s+browser|the\s+browser))\b",
+        raw_q,
+        re.I,
+    ):
+        force_google = True
+    q = _clean_search_query(raw_q)
     if not q:
         return _chrome_new_tab()
 
@@ -1753,7 +1787,19 @@ def _chrome_search(
         chosen_site = ""
     if not chosen_site and not force_google:
         ctx = get_live_browser_context()
-        chosen_site = _detect_site_from_url(str(ctx.get("focus_url") or ""))
+        # Only inherit an in-site search (e.g. YouTube) when the user's ACTUAL
+        # currently active tab is that site — NEVER hijack searches made from
+        # the Moxa HUD, New Tab, or Google just because a YouTube tab is open in
+        # the background.
+        active_url = str(ctx.get("active_url") or "").strip()
+        if active_url:
+            if not _is_moxa_hud_url(active_url) and not active_url.lower().startswith(
+                ("chrome://", "about:")
+            ):
+                chosen_site = _detect_site_from_url(active_url)
+        else:
+            # Compatibility fallback when callers/tests provide focus_url only
+            chosen_site = _detect_site_from_url(str(ctx.get("focus_url") or ""))
 
     if chosen_site in _IN_SITE_SEARCH_URLS and not force_google:
         if chosen_site == "youtube":
@@ -2522,11 +2568,18 @@ def run(name: str, args: dict[str, Any], said: str) -> Any:
         return _chrome_new_tab(str(args.get("url") or ""))
 
     if name == "chrome_search":
+        said_forces_google = bool(
+            re.search(
+                r"\b(?:not\s+(?:on|in)\s+youtube|(?:from|on|in|via|using|with)\s+(?:google\s+chrome|chrome|google|my\s+browser|the\s+browser)|google\s+search|chrome\s+search)\b",
+                said or "",
+                re.I,
+            )
+        )
         return _chrome_search(
             query=str(args.get("query") or ""),
             new_tab=bool(args.get("new_tab", True)),
             site=str(args.get("site") or ""),
-            force_google=bool(args.get("force_google", False)),
+            force_google=bool(args.get("force_google", False)) or said_forces_google,
         )
 
     if name == "chrome_click_item":
